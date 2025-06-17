@@ -1,0 +1,1125 @@
+package com.example.myappy2
+
+import android.content.Context
+import android.graphics.*
+import android.os.Handler
+import android.util.AttributeSet
+import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.*
+import kotlin.math.PI
+import kotlin.math.cos
+
+class GameView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr), View.OnTouchListener {
+
+    interface GameOverListener {
+        fun onGameOver(score: Int, isVictory: Boolean = false)
+    }
+
+    private lateinit var platformBitmap: Bitmap
+    private lateinit var playerBitmap: Bitmap
+    private lateinit var playerWalkBitmap1: Bitmap // Первый спрайт анимации шага
+    private lateinit var playerWalkBitmap2: Bitmap // Второй спрайт анимации шага
+    private var cellSize = 64f // Размер одной клетки
+    private var cols = 6      // Ширина уровня = 6
+    private val rows = 150  // Длина уровня = 150
+    private val paint = Paint()
+    private lateinit var player: Player
+    private lateinit var board: Array<Array<Cell>>
+    private var offsetY = 0f
+    private var scrollSpeed = 1f
+    private var targetScrollSpeed = 1f // Целевая скорость скроллинга
+    private val scrollDeceleration = 0.05f // Скорость замедления
+    private val finalAreaSize = 5 // Количество строк в финальной области
+    private val controlRadius = 80f // Размер всех кнопок одинаковый
+    private var lastTappedDirection: Player.Direction? = null
+    private var tapTime = 0L
+    private var lastTapTime = 0L
+    private var isFirstTap = true
+    private val tapTimeout = 300L // Минимальное время между нажатиями в миллисекундах
+    private var isProcessingTap = false // Флаг для предотвращения множественных нажатий
+    
+    // Новые переменные
+    private var score = 0
+    private var isGameOver = false
+    private var gameOverAlpha = 0f
+    private val gameOverPaint = Paint().apply {
+        color = Color.WHITE
+        textSize = 100f
+        textAlign = Paint.Align.CENTER
+        isAntiAlias = true
+    }
+    private val scorePaint = Paint().apply {
+        color = Color.WHITE
+        textSize = 50f
+        textAlign = Paint.Align.LEFT
+        isAntiAlias = true
+    }
+
+    // Добавим переменные для позиции игрока на сетке
+    private val visibleRows = 4
+    private var playerRow = visibleRows - 1
+    private var playerCol = 3
+
+    private var width = 0
+    private var height = 0
+    private var gameOverListener: GameOverListener? = null
+    private var leftOffset = 0f
+    private var isGameActive = false
+    private val handler = Handler()
+    private var lives = 5 // Количество жизней
+    private var deathRow = 0 // Строка, на которой произошла смерть
+    private var deathCol = 0 // Колонка, на которой произошла смерть
+
+    private var currentLevel = 1 // Текущий уровень
+    private var isLevelComplete = false // Флаг завершения уровня
+    private var levelCompleteTime = 0L // Время завершения уровня
+    private val levelTransitionDelay = 2000L // Задержка перед следующим уровнем
+
+    private var canJumpOverGaps = false // Флаг для режима прыжков через пустоты
+
+    // Добавляем переменные для паузы
+    private var isPaused = false
+    private val pausePaint = Paint().apply {
+        color = Color.WHITE
+        textSize = 100f
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+
+    init {
+        // Загружаем настройки
+        val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
+
+        // Сначала создаём игрока
+        player = Player(0f, 0f).apply {
+            // Устанавливаем начальные значения для поворота
+            currentRotation = 0f
+            targetRotation = 0f
+            direction = Player.Direction.UP
+        }
+
+        // Затем загружаем ресурсы после создания игрока
+        try {
+            platformBitmap = BitmapFactory.decodeResource(resources, R.drawable.platform)
+            cellSize = platformBitmap.width.toFloat()
+        } catch (e: Exception) {
+            cellSize = 64f
+        }
+
+        try {
+            playerBitmap = BitmapFactory.decodeResource(resources, R.drawable.player_arrow)
+            playerWalkBitmap1 = BitmapFactory.decodeResource(resources, R.drawable.player_arrow_walk1)
+            playerWalkBitmap2 = BitmapFactory.decodeResource(resources, R.drawable.player_arrow_walk2)
+            Log.d("GameView", "Спрайты загружены: основной=${playerBitmap != null}, шаг1=${playerWalkBitmap1 != null}, шаг2=${playerWalkBitmap2 != null}")
+        } catch (e: Exception) {
+            Log.e("GameView", "Ошибка загрузки спрайтов: ${e.message}")
+            // Если нет спрайтов — создаем простые квадраты разных цветов
+            playerBitmap = Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawRect(0f, 0f, 50f, 50f, Paint().apply { color = Color.YELLOW })
+            }
+            playerWalkBitmap1 = Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawRect(0f, 0f, 50f, 50f, Paint().apply { color = Color.YELLOW })
+                Canvas(this).drawCircle(15f, 25f, 10f, Paint().apply { color = Color.RED })
+            }
+            playerWalkBitmap2 = Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawRect(0f, 0f, 50f, 50f, Paint().apply { color = Color.YELLOW })
+                Canvas(this).drawCircle(35f, 25f, 10f, Paint().apply { color = Color.RED })
+            }
+        }
+
+        paint.isAntiAlias = true
+        paint.style = Paint.Style.FILL
+        setOnTouchListener(this)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        width = w
+        height = h
+        cellSize = width / cols.toFloat()
+        leftOffset = (width - cols * cellSize) / 2
+        initializeBoard(cellSize)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(Color.rgb(30, 30, 40))
+        if (!::board.isInitialized) return
+
+        // Вычисляем отступ слева для центрирования уровня
+        val totalWidth = cols * cellSize
+        leftOffset = (width - totalWidth) / 2
+
+        // Отрисовка платформ
+        for (i in 0 until cols) {
+            for (j in 0 until rows) {
+                val y = j * cellSize + offsetY
+                if (y + cellSize >= 0 && y <= height) {
+                    if (board[j][i].isPlatform) {
+                        canvas.drawBitmap(platformBitmap, leftOffset + i * cellSize, y, null)
+                        
+                        // Отрисовка "STAGE END" в каждой клетке финальной области
+                        if (j in 0..4) {
+                            val stageEndPaint = Paint().apply {
+                                color = Color.BLACK
+                                textSize = cellSize * 0.25f // Уменьшаем размер текста
+                                textAlign = Paint.Align.CENTER
+                                isFakeBoldText = true
+                            }
+                            
+                            // Рисуем "STAGE" и "END" с небольшим отступом друг от друга
+                            val centerX = leftOffset + i * cellSize + cellSize / 2
+                            val stageY = y + cellSize * 0.4f // Позиция для "STAGE"
+                            val endY = y + cellSize * 0.7f   // Позиция для "END"
+                            
+                            canvas.drawText("STAGE", centerX, stageY, stageEndPaint)
+                            canvas.drawText("END", centerX, endY, stageEndPaint)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Отрисовка игрока
+        drawPlayer(canvas)
+
+        // Отрисовка текущего уровня и статистики только если игра активна
+        if (isGameActive) {
+            val levelPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = 50f
+                textAlign = Paint.Align.LEFT
+            }
+            canvas.drawText("Уровень: $currentLevel", 50f, 50f, levelPaint)
+            canvas.drawText("Жизни: $lives", 50f, 100f, levelPaint)
+            canvas.drawText("Очки: $score", 50f, 150f, levelPaint)
+
+            // Отрисовка индикатора режима прыжков через пустоты
+            if (canJumpOverGaps) {
+                val cheatPaint = Paint().apply {
+                    color = Color.RED
+                    textSize = 40f
+                    textAlign = Paint.Align.LEFT
+                }
+                canvas.drawText("РЕЖИМ ПРЫЖКОВ АКТИВЕН", 50f, 200f, cheatPaint)
+            }
+        }
+
+        // Отрисовка сообщения о завершении уровня
+        if (isLevelComplete) {
+            canvas.drawText(
+                "Уровень ${currentLevel - 1} пройден!",
+                width / 2f,
+                height / 2f,
+                pausePaint
+            )
+        }
+
+        // Отрисовка сообщения о паузе
+        if (isPaused) {
+            // Полупрозрачный черный фон
+            paint.color = Color.argb(128, 0, 0, 0)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            
+            // Текст "ПАУЗА"
+            canvas.drawText("ПАУЗА", width / 2f, height / 2f - 100f, pausePaint)
+            
+            // Подсказка
+            val hintPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = 40f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("Нажмите 'Назад' для продолжения", width / 2f, height / 2f + 50f, hintPaint)
+            canvas.drawText("или 'Меню' для выхода", width / 2f, height / 2f + 100f, hintPaint)
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (isGameOver) {
+                    restart()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun handleTouch(event: MotionEvent) {
+        if (isProcessingTap || isGameOver) return // Игнорируем нажатия, если игра окончена
+        
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - lastTapTime < tapTimeout) return // Игнорируем нажатия, если не прошло достаточно времени
+        
+        isProcessingTap = true
+        lastTapTime = currentTime
+
+        for (i in 0 until event.pointerCount) {
+            val x = event.getX(i)
+            val y = event.getY(i)
+
+            // Координаты центра джойстика
+            val centerX = width - width / 4f
+            val centerY = height - 300f
+
+            // Расстояния до каждой кнопки
+            val distanceUp = hypot(x - centerX, y - (centerY - controlRadius * 2))
+            val distanceDown = hypot(x - centerX, y - (centerY + controlRadius * 2))
+            val distanceLeft = hypot(x - (centerX - controlRadius * 2), y - centerY)
+            val distanceRight = hypot(x - (centerX + controlRadius * 2), y - centerY)
+            val distanceJump = hypot(x - (width / 4f), y - (height - 200f))
+
+            when {
+                distanceUp <= controlRadius -> {
+                    if (lastTappedDirection == Player.Direction.UP && !isFirstTap) {
+                        // Движение вверх по платформе
+                        val newRow = playerRow - 1
+                        if (newRow >= 0 && board.getOrNull(newRow)?.getOrNull(playerCol)?.isPlatform == true) {
+                            playerRow = newRow
+                            updatePlayerPosition()
+                        }
+                    } else {
+                        player.turnUp()
+                        lastTappedDirection = Player.Direction.UP
+                        isFirstTap = false
+                    }
+                }
+                distanceDown <= controlRadius -> {
+                    if (lastTappedDirection == Player.Direction.DOWN && !isFirstTap) {
+                        // Движение вниз по платформе
+                        val newRow = playerRow + 1
+                        if (newRow < rows && board.getOrNull(newRow)?.getOrNull(playerCol)?.isPlatform == true) {
+                            playerRow = newRow
+                            updatePlayerPosition()
+                        }
+                    } else {
+                        player.turnDown()
+                        lastTappedDirection = Player.Direction.DOWN
+                        isFirstTap = false
+                    }
+                }
+                distanceLeft <= controlRadius -> {
+                    if (lastTappedDirection == Player.Direction.LEFT && !isFirstTap) {
+                        // Движение влево по платформе
+                        val newCol = playerCol - 1
+                        if (newCol >= 0 && board.getOrNull(playerRow)?.getOrNull(newCol)?.isPlatform == true) {
+                            playerCol = newCol
+                            updatePlayerPosition()
+                        }
+                    } else {
+                        player.turnLeft()
+                        lastTappedDirection = Player.Direction.LEFT
+                        isFirstTap = false
+                    }
+                }
+                distanceRight <= controlRadius -> {
+                    if (lastTappedDirection == Player.Direction.RIGHT && !isFirstTap) {
+                        // Движение вправо по платформе
+                        val newCol = playerCol + 1
+                        if (newCol < cols && board.getOrNull(playerRow)?.getOrNull(newCol)?.isPlatform == true) {
+                            playerCol = newCol
+                            updatePlayerPosition()
+                        }
+                    } else {
+                        player.turnRight()
+                        lastTappedDirection = Player.Direction.RIGHT
+                        isFirstTap = false
+                    }
+                }
+                distanceJump <= controlRadius * 1.5f -> { // Увеличиваем радиус проверки для кнопки прыжка
+                    // Прыжок на 2 клетки по направлению взгляда
+                    var jumpRow = playerRow
+                    var jumpCol = playerCol
+                    when (player.direction) {
+                        Player.Direction.UP -> jumpRow -= 2
+                        Player.Direction.DOWN -> jumpRow += 2
+                        Player.Direction.LEFT -> jumpCol -= 2
+                        Player.Direction.RIGHT -> jumpCol += 2
+                    }
+                    if (jumpRow in 0 until rows && jumpCol in 0 until cols &&
+                        (canJumpOverGaps || board.getOrNull(jumpRow)?.getOrNull(jumpCol)?.isPlatform == true)) {
+                        playerRow = jumpRow
+                        playerCol = jumpCol
+                        player.isWalking = false // Отключаем анимацию после прыжка
+                        player.walkFrame = 0
+                        updatePlayerPosition()
+                    }
+                }
+            }
+        }
+        
+        // Сбрасываем флаг обработки нажатия через небольшую задержку
+        postDelayed({ isProcessingTap = false }, tapTimeout)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post {
+            initializeBoard(cellSize)
+            post(gameLoop)
+        }
+    }
+
+    private val gameLoop = object : Runnable {
+        override fun run() {
+            update()
+            invalidate()
+            postDelayed(this, 16)
+        }
+    }
+
+    private fun update() {
+        if (!isGameActive || isPaused) return
+        
+        // Обновляем состояние игрока (анимации)
+        player.update(System.currentTimeMillis())
+        
+        // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
+        if (player.isRotating || player.isMoving || player.isDead) {
+            invalidate()
+        }
+        
+        if (player.isDead) {
+            return
+        }
+
+        // Проверяем завершение уровня
+        if (isLevelComplete) {
+            if (System.currentTimeMillis() - levelCompleteTime >= levelTransitionDelay) {
+                startNextLevel()
+            }
+            return
+        }
+
+        // Проверяем, не достигли ли мы финальной области
+        if (playerRow <= finalAreaSize) {
+            // Рассчитываем коэффициент замедления в зависимости от расстояния до конца
+            val slowdownFactor = playerRow.toFloat() / finalAreaSize.toFloat()
+            targetScrollSpeed = scrollSpeed * slowdownFactor
+        }
+
+        // Плавно изменяем скорость скроллинга
+        if (scrollSpeed != targetScrollSpeed) {
+            if (scrollSpeed > targetScrollSpeed) {
+                scrollSpeed = max(targetScrollSpeed, scrollSpeed - scrollDeceleration)
+            } else {
+                scrollSpeed = min(targetScrollSpeed, scrollSpeed + scrollDeceleration)
+            }
+        }
+
+        // Скроллинг уровня
+        val oldOffsetY = offsetY
+        if (scrollSpeed > 0) {
+            offsetY += scrollSpeed
+        }
+        
+        // Проверяем, пересекли ли мы границу клетки
+        if (offsetY >= cellSize) {
+            offsetY -= cellSize
+            playerRow++
+            if (playerRow >= rows) {
+                gameOver()
+                return
+            }
+            // Обновляем позицию только при переходе через границу клетки
+            if (!player.isMoving) {
+                updatePlayerPosition()
+            }
+        } else if ((offsetY - oldOffsetY).absoluteValue > 0.01f && !player.isMoving) {
+            // Плавно обновляем Y-координату игрока при скроллинге
+            player.y = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+        }
+
+        // Проверка выхода за пределы экрана
+        if (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
+            player.y < 0 || player.y + player.size > height) {
+            gameOver()
+            return
+        }
+
+        // Проверка столкновения с платформами
+        val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
+        if (currentCell == null || !currentCell.isPlatform) {
+            gameOver()
+            return
+        }
+
+        // Проверка достижения финальной области
+        if (playerRow <= 1) { // Достигли 0 или 1 строки
+            completeLevel()
+            return
+        }
+
+        score++
+    }
+
+    private fun drawPlayer(canvas: Canvas) {
+        if (!::playerBitmap.isInitialized) return
+
+        val matrix = Matrix()
+        matrix.postTranslate(-playerBitmap.width / 2f, -playerBitmap.height / 2f)
+        
+        // Сохраняем текущее состояние canvas
+        canvas.save()
+        // Перемещаем в центр игрока
+        canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
+        
+        if (player.isDead) {
+            // Вращаем canvas для анимации смерти
+            canvas.rotate(player.deathRotation)
+        } else {
+            // Используем текущий угол поворота для плавной анимации
+            canvas.rotate(player.currentRotation)
+        }
+        
+        // Выбираем спрайт в зависимости от состояния анимации
+        val currentSprite = when {
+            !player.isWalking || player.walkFrame == 0 -> playerBitmap
+            player.walkFrame == 1 -> playerWalkBitmap1
+            player.walkFrame == 2 -> playerWalkBitmap2
+            else -> playerBitmap // На всякий случай
+        }
+        Log.d("GameView", "Выбор спрайта: isWalking=${player.isWalking}, walkFrame=${player.walkFrame}, sprite=${when(currentSprite) {
+            playerBitmap -> "playerBitmap"
+            playerWalkBitmap1 -> "playerWalkBitmap1"
+            playerWalkBitmap2 -> "playerWalkBitmap2"
+            else -> "unknown"
+        }}")
+        
+        if (player.isWalking) {
+            Log.d("GameView", "Анимация: isWalking=${player.isWalking}, frame=${player.walkFrame}")
+        }
+        
+        // Рисуем спрайт относительно центра
+        canvas.drawBitmap(currentSprite, matrix, null)
+        // Восстанавливаем состояние canvas
+        canvas.restore()
+
+        // Отрисовка количества жизней
+        val livesPaint = Paint().apply {
+            color = Color.WHITE
+            textSize = 50f
+            textAlign = Paint.Align.LEFT
+        }
+        canvas.drawText("Жизни: $lives", 50f, 100f, livesPaint)
+    }
+
+    private fun gameOver() {
+        if (!player.isDead) {
+            player.isDead = true
+            player.deathRotation = 0f
+            deathRow = playerRow
+            deathCol = playerCol
+
+            // Запускаем таймер для возрождения или окончательного завершения игры
+            handler.postDelayed({
+                respawnPlayer()
+            }, 2000) // 2 секунды на анимацию смерти
+        }
+    }
+
+    private fun respawnPlayer() {
+        if (lives > 0) {
+            // Создаем платформы на текущей и предыдущей линии
+            for (col in 0 until cols) {
+                // Текущая линия (где произошла смерть)
+                board[deathRow][col] = Cell(true, deathRow * cellSize)
+                // Предыдущая линия
+                if (deathRow > 0) {
+                    board[deathRow - 1][col] = Cell(true, (deathRow - 1) * cellSize)
+                }
+            }
+            
+            // Возрождаем игрока на том же месте
+            playerRow = deathRow
+            playerCol = deathCol
+            player.isDead = false
+            player.deathRotation = 0f
+            lives--
+            
+            // Обновляем offsetY, чтобы игрок был в центре экрана
+            offsetY = (height / 2f) - (playerRow * cellSize)
+            updatePlayerPosition()
+        } else {
+            // Если жизней нет, заканчиваем игру
+            isGameOver = true
+            isGameActive = false
+            gameOverListener?.onGameOver(score)
+        }
+    }
+
+    fun restart() {
+        isGameOver = false
+        score = 0
+        isFirstTap = true
+        lastTappedDirection = null
+        isProcessingTap = false
+        initializeBoard(cellSize)
+    }
+
+    fun setGameOverListener(listener: GameOverListener) {
+        gameOverListener = listener
+    }
+
+    fun resetGame() {
+        score = 0
+        isGameOver = false
+        lives = 5
+        currentLevel = 1
+        isLevelComplete = false
+        player = Player(0f, 0f)
+        playerRow = rows - 1
+        playerCol = cols / 2
+        offsetY = (height / 2f) - (playerRow * cellSize)
+        scrollSpeed = 1f
+        targetScrollSpeed = 1f
+        initializeBoard(cellSize)
+        invalidate()
+    }
+
+    private fun startGameLoop() {
+        handler.post(object : Runnable {
+            override fun run() {
+                if (isGameActive) {
+                    update()
+                    invalidate()
+                    handler.postDelayed(this, 16) // ~60 FPS
+                }
+            }
+        })
+    }
+
+    fun startGame() {
+        // Сбрасываем состояние игры
+        score = 0
+        isGameOver = false
+        isGameActive = true
+        playerRow = rows - 1
+        playerCol = cols / 2
+        offsetY = (height / 2f) - (playerRow * cellSize)
+        
+        // Создаем игрока с правильной начальной позицией
+        val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+        val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+        player = Player(startX, startY)
+        player.turnUp() // Устанавливаем начальное направление вверх
+        
+        // Проверяем, что начальная позиция находится на платформе
+        if (board[playerRow][playerCol].isPlatform) {
+            updatePlayerPosition()
+            invalidate()
+            startGameLoop()
+        } else {
+            // Если начальная позиция не на платформе, ищем ближайшую платформу
+            var foundPlatform = false
+            for (row in rows - 1 downTo 0) {
+                if (board[row][playerCol].isPlatform) {
+                    playerRow = row
+                    offsetY = (height / 2f) - (playerRow * cellSize)
+                    val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+                    val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+                    player = Player(newX, newY)
+                    player.turnUp() // Устанавливаем начальное направление вверх
+                    updatePlayerPosition()
+                    invalidate()
+                    startGameLoop()
+                    foundPlatform = true
+                    break
+                }
+            }
+            
+            // Если платформа не найдена, создаем базовый уровень
+            if (!foundPlatform) {
+                createBasicPassableLevel()
+                playerRow = rows - 1
+                playerCol = cols / 2
+                offsetY = (height / 2f) - (playerRow * cellSize)
+                val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+                val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+                player = Player(newX, newY)
+                player.turnUp() // Устанавливаем начальное направление вверх
+                updatePlayerPosition()
+                invalidate()
+                startGameLoop()
+            }
+        }
+    }
+
+    fun handleDirectionButton(direction: Player.Direction) {
+        if (isProcessingTap || isGameOver) return
+        
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - lastTapTime < tapTimeout) return
+        
+        isProcessingTap = true
+        lastTapTime = currentTime
+
+        if (lastTappedDirection == direction && !isFirstTap) {
+            // Движение по платформе
+            when (direction) {
+                Player.Direction.UP -> {
+                    val newRow = playerRow - 1
+                    if (newRow >= 0 && board.getOrNull(newRow)?.getOrNull(playerCol)?.isPlatform == true) {
+                        playerRow = newRow
+                        updatePlayerPosition()
+                    }
+                }
+                Player.Direction.DOWN -> {
+                    val newRow = playerRow + 1
+                    if (newRow < rows && board.getOrNull(newRow)?.getOrNull(playerCol)?.isPlatform == true) {
+                        playerRow = newRow
+                        updatePlayerPosition()
+                    }
+                }
+                Player.Direction.LEFT -> {
+                    val newCol = playerCol - 1
+                    if (newCol >= 0 && board.getOrNull(playerRow)?.getOrNull(newCol)?.isPlatform == true) {
+                        playerCol = newCol
+                        updatePlayerPosition()
+                    }
+                }
+                Player.Direction.RIGHT -> {
+                    val newCol = playerCol + 1
+                    if (newCol < cols && board.getOrNull(playerRow)?.getOrNull(newCol)?.isPlatform == true) {
+                        playerCol = newCol
+                        updatePlayerPosition()
+                    }
+                }
+            }
+        }
+        
+        // Поворот в направлении
+        when (direction) {
+            Player.Direction.UP -> player.turnUp()
+            Player.Direction.DOWN -> player.turnDown()
+            Player.Direction.LEFT -> player.turnLeft()
+            Player.Direction.RIGHT -> player.turnRight()
+        }
+        lastTappedDirection = direction
+        isFirstTap = false
+        
+        postDelayed({ isProcessingTap = false }, tapTimeout)
+    }
+
+    fun handleJumpButton() {
+        if (isProcessingTap || isGameOver) return
+        
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - lastTapTime < tapTimeout) return
+        
+        isProcessingTap = true
+        lastTapTime = currentTime
+
+        // Определяем направление прыжка
+        val (rowDelta, colDelta) = when (player.direction) {
+            Player.Direction.UP -> Pair(-1, 0)
+            Player.Direction.DOWN -> Pair(1, 0)
+            Player.Direction.LEFT -> Pair(0, -1)
+            Player.Direction.RIGHT -> Pair(0, 1)
+        }
+
+        var jumpRow = playerRow
+        var jumpCol = playerCol
+        var targetRow = playerRow
+        var targetCol = playerCol
+
+        // Ищем следующую платформу в направлении прыжка
+        if (canJumpOverGaps) {
+            // В режиме чита ищем ближайшую платформу в направлении прыжка
+            var searchRow = playerRow + rowDelta
+            var searchCol = playerCol + colDelta
+            
+            while (searchRow in 0 until rows && searchCol in 0 until cols) {
+                if (board[searchRow][searchCol].isPlatform) {
+                    targetRow = searchRow
+                    targetCol = searchCol
+                    break
+                }
+                searchRow += rowDelta
+                searchCol += colDelta
+            }
+        } else {
+            // Обычный прыжок на 2 клетки
+            targetRow = playerRow + rowDelta * 2
+            targetCol = playerCol + colDelta * 2
+        }
+
+        // Проверяем возможность прыжка
+        if (targetRow in 0 until rows && targetCol in 0 until cols &&
+            (canJumpOverGaps || board[targetRow][targetCol].isPlatform)) {
+            playerRow = targetRow
+            playerCol = targetCol
+            player.isWalking = false
+            player.walkFrame = 0
+            updatePlayerPosition()
+        }
+        
+        postDelayed({ isProcessingTap = false }, tapTimeout)
+    }
+
+    data class Player(
+        var x: Float,
+        var y: Float,
+        var direction: Direction = Direction.RIGHT,
+        var isJumping: Boolean = false,
+        var isDead: Boolean = false,
+        var deathRotation: Float = 0f,
+        var currentRotation: Float = 0f,
+        var targetRotation: Float = 0f,
+        var isRotating: Boolean = false,
+        var rotationStartTime: Long = 0L,
+        val rotationDuration: Long = 200L, // Длительность анимации поворота в миллисекундах
+        // Добавляем параметры для плавного движения
+        var startX: Float = 0f,
+        var startY: Float = 0f,
+        var targetX: Float = 0f,
+        var targetY: Float = 0f,
+        var isMoving: Boolean = false,
+        var moveStartTime: Long = 0L,
+        val moveDuration: Long = 300L, // Длительность анимации движения в миллисекундах
+        // Добавляем параметры для анимации шагов
+        var isWalking: Boolean = false,
+        var walkFrame: Int = 0,
+        var walkStartTime: Long = 0L, // Время начала анимации
+        val walkDuration: Long = 500L // Длительность всей анимации (пол секунды)
+    ) {
+        enum class Direction {
+            UP, DOWN, LEFT, RIGHT
+        }
+
+        val size = 48f // Размер игрока
+
+        fun update(currentTime: Long) {
+            // Обновление поворота
+            if (isRotating) {
+                val rotationProgress = (currentTime - rotationStartTime) / rotationDuration.toFloat()
+                if (rotationProgress >= 1f) {
+                    currentRotation = targetRotation
+                    isRotating = false
+                } else {
+                    currentRotation = lerp(currentRotation, targetRotation, rotationProgress)
+                }
+            }
+
+            // Обновление движения
+            if (isMoving) {
+                val moveTime = currentTime - moveStartTime
+                Log.d("GameView", "Движение: moveTime=$moveTime, moveDuration=$moveDuration")
+                
+                if (moveTime >= moveDuration) {
+                    // Движение завершено
+                    x = targetX
+                    y = targetY
+                    isMoving = false
+                    isWalking = false // Отключаем анимацию ходьбы
+                    walkFrame = 0
+                } else {
+                    // Продолжаем движение
+                    val progress = moveTime / moveDuration.toFloat()
+                    x = lerp(startX, targetX, progress)
+                    y = lerp(startY, targetY, progress)
+                    
+                    // Обновляем кадр анимации каждые 150мс
+                    val walkTime = moveTime % 150
+                    if (walkTime < 75) {
+                        walkFrame = 1
+                    } else {
+                        walkFrame = 2
+                    }
+                    Log.d("GameView", "Смена кадра на: $walkFrame")
+                }
+            }
+
+            // Обновление анимации смерти
+            if (isDead) {
+                deathRotation += 5f
+                if (deathRotation >= 360f) {
+                    deathRotation = 0f
+                }
+            }
+        }
+
+        fun turnUp() {
+            if (direction != Direction.UP) {
+                direction = Direction.UP
+                targetRotation = 0f
+                startRotation()
+            }
+        }
+
+        fun turnDown() {
+            if (direction != Direction.DOWN) {
+                direction = Direction.DOWN
+                targetRotation = 180f
+                startRotation()
+            }
+        }
+
+        fun turnLeft() {
+            if (direction != Direction.LEFT) {
+                direction = Direction.LEFT
+                targetRotation = 270f
+                startRotation()
+            }
+        }
+
+        fun turnRight() {
+            if (direction != Direction.RIGHT) {
+                direction = Direction.RIGHT
+                targetRotation = 90f
+                startRotation()
+            }
+        }
+
+        private fun startRotation() {
+            isRotating = true
+            rotationStartTime = System.currentTimeMillis()
+            // Нормализуем углы для кратчайшего поворота
+            while (targetRotation - currentRotation > 180) targetRotation -= 360
+            while (targetRotation - currentRotation < -180) targetRotation += 360
+        }
+    }
+
+    private fun initializeBoard(cellSize: Float) {
+        this.cellSize = cellSize
+        board = Array(rows) { row ->
+            Array(cols) { col ->
+                when {
+                    // Финальная область (строки 0-4) - все клетки заполнены платформами
+                    row in 0..4 -> Cell(true, row * cellSize, isFinalPlatform = true)
+                    // Остальные платформы
+                    else -> Cell(false, row * cellSize)
+                }
+            }
+        }
+
+        // Генерируем платформы с проверкой проходимости
+        var attempts = 0
+        val maxAttempts = 10
+        var isLevelValid = false
+
+        while (!isLevelValid && attempts < maxAttempts) {
+            // Очищаем предыдущую генерацию, НЕ ТРОГАЯ финальную область
+            for (row in 5 until rows) {
+                for (col in 0 until cols) {
+                    board[row][col] = Cell(false, row * cellSize)
+                }
+            }
+
+            // Генерируем платформы, начиная ПОСЛЕ финальной области
+            for (row in 5 until rows) {
+                val platformCount = (2..4).random()
+                val positions = (0 until cols).toMutableList()
+                positions.shuffle()
+                
+                for (i in 0 until platformCount) {
+                    if (positions.isNotEmpty()) {
+                        val col = positions.removeAt(0)
+                        board[row][col] = Cell(true, row * cellSize)
+                    }
+                }
+            }
+
+            // Гарантированные платформы в конце уровня
+            for (row in rows - 5 until rows) {
+                for (col in 0 until cols) {
+                    board[row][col] = Cell(true, row * cellSize)
+                }
+            }
+
+            // Проверяем проходимость
+            isLevelValid = isLevelPassable()
+            attempts++
+        }
+
+        // Если не удалось создать проходимый уровень, создаем базовый проходимый уровень
+        if (!isLevelValid) {
+            createBasicPassableLevel()
+        }
+
+        // Устанавливаем начальную позицию игрока
+        playerRow = rows - 1
+        playerCol = cols / 2
+        offsetY = (height / 2f) - (playerRow * cellSize)
+        updatePlayerPosition()
+    }
+
+    private fun isLevelPassable(): Boolean {
+        // Проверяем каждую строку, кроме последней
+        for (row in 0 until rows - 1) {
+            var hasValidJump = false
+            
+            // Проверяем каждую платформу в текущей строке
+            for (col in 0 until cols) {
+                if (board[row][col].isPlatform) {
+                    // Проверяем возможность прыжка в следующую строку
+                    val nextRow = row + 1
+                    if (nextRow < rows) {
+                        // Проверяем все возможные позиции приземления
+                        for (landingCol in 0 until cols) {
+                            if (board[nextRow][landingCol].isPlatform) {
+                                // Проверяем, что расстояние между платформами не превышает 2 клетки
+                                if (abs(col - landingCol) <= 2) {
+                                    hasValidJump = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+                if (hasValidJump) break
+            }
+            
+            // Если нет возможности перепрыгнуть на следующую строку, уровень непроходим
+            if (!hasValidJump) return false
+        }
+        
+        return true
+    }
+
+    private fun createBasicPassableLevel() {
+        // Создаем простой проходимый уровень с лестницей платформ
+        for (row in 0 until rows) {
+            for (col in 0 until cols) {
+                // Создаем платформы в виде лестницы
+                if (col >= row && col < row + 3) {
+                    board[row][col] = Cell(true, row * cellSize)
+                } else {
+                    board[row][col] = Cell(false, row * cellSize)
+                }
+            }
+        }
+    }
+
+    private fun updatePlayerPosition() {
+        val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+        val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+        
+        // Начинаем движение только если не двигаемся
+        if (!player.isMoving) {
+            player.startX = player.x
+            player.startY = player.y
+            player.targetX = newX
+            player.targetY = newY
+            player.isMoving = true
+            player.isWalking = true
+            player.moveStartTime = System.currentTimeMillis()
+            player.walkFrame = 1
+        }
+    }
+
+    private fun moveTo(col: Int, row: Int, cellSize: Float) {
+        if (!::board.isInitialized) return
+        if (row >= rows || col >= cols) return
+        playerCol = col
+        playerRow = row
+        updatePlayerPosition()
+        player.direction = Player.Direction.UP
+    }
+
+    private fun moveLeft() {
+        if (playerCol > 0) {
+            playerCol--
+            player.direction = Player.Direction.LEFT
+            updatePlayerPosition()
+        }
+    }
+
+    private fun moveRight() {
+        if (playerCol < cols - 1) {
+            playerCol++
+            player.direction = Player.Direction.RIGHT
+            updatePlayerPosition()
+        }
+    }
+
+    private fun moveUp() {
+        if (playerRow > 0) {
+            playerRow--
+            player.direction = Player.Direction.UP
+            updatePlayerPosition()
+        }
+    }
+
+    private fun moveDown() {
+        if (playerRow < rows - 1) {
+            playerRow++
+            player.direction = Player.Direction.DOWN
+            updatePlayerPosition()
+        }
+    }
+
+    data class Cell(
+        val isPlatform: Boolean,
+        var y: Float,
+        val isFinalPlatform: Boolean = false
+    )
+
+    override fun onTouch(v: View?, event: MotionEvent?): Boolean {
+        event?.let { handleTouch(it) }
+        return true
+    }
+
+    private fun completeLevel() {
+        if (!isLevelComplete) {
+            isLevelComplete = true
+            levelCompleteTime = System.currentTimeMillis()
+            // Отключаем управление
+            isProcessingTap = true
+            // Добавляем бонусные очки за завершение уровня
+            score += 1000
+        }
+    }
+
+    private fun startNextLevel() {
+        currentLevel++
+        isLevelComplete = false
+        isProcessingTap = false
+        // Сбрасываем позицию игрока
+        playerRow = rows - 1
+        playerCol = cols / 2
+        // Сбрасываем скорость скроллинга
+        scrollSpeed = 1f
+        targetScrollSpeed = 1f
+        // Обновляем уровень
+        initializeBoard(cellSize)
+        // Обновляем позицию игрока
+        offsetY = (height / 2f) - (playerRow * cellSize)
+        updatePlayerPosition()
+    }
+
+    fun pauseGame() {
+        if (isGameActive && !isGameOver) {
+            isPaused = !isPaused
+            invalidate()
+        }
+    }
+
+    fun resumeGame() {
+        isPaused = false
+        invalidate()
+    }
+
+    fun exitToMenu() {
+        isGameActive = false
+        isPaused = false
+        invalidate()
+    }
+
+    companion object {
+        private fun <T> Array<out T>.getOrNull(index: Int): T? =
+            if (index in indices) get(index) else null
+            
+        private fun lerp(start: Float, end: Float, fraction: Float): Float {
+            return start + (end - start) * fraction
+        }
+    }
+}
