@@ -11,6 +11,9 @@ import kotlin.math.*
 import kotlin.math.PI
 import kotlin.math.cos
 
+import com.example.myappy2.Cell
+import com.example.myappy2.model.Enemy
+
 class GameView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -21,10 +24,11 @@ class GameView @JvmOverloads constructor(
         fun onGameOver(score: Int, isVictory: Boolean = false)
     }
 
-    private lateinit var platformBitmap: Bitmap
+    // private lateinit var platformBitmap: Bitmap
     private lateinit var playerBitmap: Bitmap
     private lateinit var playerWalkBitmap1: Bitmap // Первый спрайт анимации шага
     private lateinit var playerWalkBitmap2: Bitmap // Второй спрайт анимации шага
+    private lateinit var platformBitmap: Bitmap
     private var cellSize = 64f // Размер одной клетки
     private var cols = 6      // Ширина уровня = 6
     private val rows = 150  // Длина уровня = 150
@@ -92,6 +96,20 @@ class GameView @JvmOverloads constructor(
         isFakeBoldText = true
     }
 
+    // Менеджер врагов
+    private val enemyManager = EnemyManager()
+    private var lastUpdateTime = System.currentTimeMillis()
+    private lateinit var enemyBitmap1: Bitmap
+    private lateinit var enemyBitmap2: Bitmap
+    private lateinit var enemyBitmap3: Bitmap
+
+    // Добавляем переменные для интро уровня
+    private var showLevelIntro = false
+    private var levelIntroTime = 0L
+    private val levelIntroDuration = 2000L // 2 секунды
+
+    private val showDebugHitboxes = false // Включить отображение хитбоксов
+
     init {
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -131,6 +149,26 @@ class GameView @JvmOverloads constructor(
             playerWalkBitmap2 = Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888).apply {
                 Canvas(this).drawRect(0f, 0f, 50f, 50f, Paint().apply { color = Color.YELLOW })
                 Canvas(this).drawCircle(35f, 25f, 10f, Paint().apply { color = Color.RED })
+            }
+        }
+
+        // Загружаем спрайты врагов
+        try {
+            enemyBitmap1 = BitmapFactory.decodeResource(resources, R.drawable.enemy1)
+            enemyBitmap2 = BitmapFactory.decodeResource(resources, R.drawable.enemy2)
+            enemyBitmap3 = BitmapFactory.decodeResource(resources, R.drawable.enemy3)
+            Log.d("GameView", "Спрайты врагов загружены: enemy1=${enemyBitmap1 != null}, enemy2=${enemyBitmap2 != null}, enemy3=${enemyBitmap3 != null}")
+        } catch (e: Exception) {
+            Log.e("GameView", "Ошибка загрузки спрайтов врагов: ${e.message}")
+            // Fallback - создаем простые цветные круги
+            enemyBitmap1 = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawCircle(32f, 32f, 30f, Paint().apply { color = Color.RED })
+            }
+            enemyBitmap2 = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawCircle(32f, 32f, 30f, Paint().apply { color = Color.MAGENTA })
+            }
+            enemyBitmap3 = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawCircle(32f, 32f, 30f, Paint().apply { color = Color.GREEN })
             }
         }
 
@@ -187,19 +225,45 @@ class GameView @JvmOverloads constructor(
             }
         }
 
+        // Если интро — рисуем только уровень и надпись, не рисуем игрока и врагов
+        if (showLevelIntro) {
+            val introPaint = Paint().apply {
+                color = Color.YELLOW
+                textSize = 90f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            canvas.drawText("Уровень $currentLevel", width / 2f, height / 2f, introPaint)
+            return
+        }
+
         // Отрисовка игрока
         drawPlayer(canvas)
 
+        // Отрисовка врагов
+        drawEnemies(canvas)
+
         // Отрисовка текущего уровня и статистики только если игра активна
         if (isGameActive) {
-            val levelPaint = Paint().apply {
-                color = Color.WHITE
-                textSize = 50f
-                textAlign = Paint.Align.LEFT
+            // Рисуем чёрный фон для строки состояния
+            val statusBarHeight = 80f
+            val statusBarPaint = Paint().apply {
+                color = Color.BLACK
+                style = Paint.Style.FILL
             }
-            canvas.drawText("Уровень: $currentLevel", 50f, 50f, levelPaint)
-            canvas.drawText("Жизни: $lives", 50f, 100f, levelPaint)
-            canvas.drawText("Очки: $score", 50f, 150f, levelPaint)
+            canvas.drawRect(0f, 0f, width.toFloat(), statusBarHeight, statusBarPaint)
+
+            // Жёлтый жирный текст
+            val statusPaint = Paint().apply {
+                color = Color.YELLOW
+                textSize = 50f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            val statusText = "Уровень: $currentLevel   Жизни: $lives   Очки: $score"
+            canvas.drawText(statusText, width / 2f, 60f, statusPaint)
 
             // Отрисовка индикатора режима прыжков через пустоты
             if (canJumpOverGaps) {
@@ -380,7 +444,22 @@ class GameView @JvmOverloads constructor(
         if (!isGameActive || isPaused) return
         
         // Обновляем состояние игрока (анимации)
-        player.update(System.currentTimeMillis())
+            player.update(System.currentTimeMillis())
+        
+        // Обновляем врагов
+        val currentTime = System.currentTimeMillis()
+        val deltaTime = (currentTime - lastUpdateTime) / 1000f // Конвертируем в секунды
+        lastUpdateTime = currentTime
+        
+        val visibleAreaTop = -offsetY
+        val visibleAreaBottom = visibleAreaTop + height
+        enemyManager.update(deltaTime, width.toFloat(), currentTime, visibleAreaTop, visibleAreaBottom)
+        
+        // Проверка столкновения с врагами
+        if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
+            gameOver()
+            return
+        }
         
         // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
         if (player.isRotating || player.isMoving || player.isDead) {
@@ -418,7 +497,7 @@ class GameView @JvmOverloads constructor(
         // Скроллинг уровня
         val oldOffsetY = offsetY
         if (scrollSpeed > 0) {
-            offsetY += scrollSpeed
+        offsetY += scrollSpeed
         }
         
         // Проверяем, пересекли ли мы границу клетки
@@ -466,50 +545,83 @@ class GameView @JvmOverloads constructor(
 
         val matrix = Matrix()
         matrix.postTranslate(-playerBitmap.width / 2f, -playerBitmap.height / 2f)
-        
-        // Сохраняем текущее состояние canvas
         canvas.save()
-        // Перемещаем в центр игрока
         canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
-        
         if (player.isDead) {
-            // Вращаем canvas для анимации смерти
             canvas.rotate(player.deathRotation)
         } else {
-            // Используем текущий угол поворота для плавной анимации
             canvas.rotate(player.currentRotation)
         }
-        
-        // Выбираем спрайт в зависимости от состояния анимации
         val currentSprite = when {
             !player.isWalking || player.walkFrame == 0 -> playerBitmap
             player.walkFrame == 1 -> playerWalkBitmap1
             player.walkFrame == 2 -> playerWalkBitmap2
-            else -> playerBitmap // На всякий случай
+            else -> playerBitmap
         }
-        Log.d("GameView", "Выбор спрайта: isWalking=${player.isWalking}, walkFrame=${player.walkFrame}, sprite=${when(currentSprite) {
-            playerBitmap -> "playerBitmap"
-            playerWalkBitmap1 -> "playerWalkBitmap1"
-            playerWalkBitmap2 -> "playerWalkBitmap2"
-            else -> "unknown"
-        }}")
-        
-        if (player.isWalking) {
-            Log.d("GameView", "Анимация: isWalking=${player.isWalking}, frame=${player.walkFrame}")
-        }
-        
-        // Рисуем спрайт относительно центра
         canvas.drawBitmap(currentSprite, matrix, null)
-        // Восстанавливаем состояние canvas
         canvas.restore()
 
-        // Отрисовка количества жизней
-        val livesPaint = Paint().apply {
-            color = Color.WHITE
-            textSize = 50f
-            textAlign = Paint.Align.LEFT
+        // DEBUG: рисуем хитбокс игрока
+        if (showDebugHitboxes) {
+            val PLAYER_HITBOX_RATIO = 0.5f
+            val playerHitboxSize = player.size * PLAYER_HITBOX_RATIO
+            val playerHitboxOffset = (player.size - playerHitboxSize) / 2
+            val hitboxRect = RectF(
+                player.x + playerHitboxOffset,
+                player.y + playerHitboxOffset,
+                player.x + player.size - playerHitboxOffset,
+                player.y + player.size - playerHitboxOffset
+            )
+            val debugPaint = Paint().apply {
+                color = Color.argb(120, 0, 120, 255)
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+            }
+            canvas.drawRect(hitboxRect, debugPaint)
         }
-        canvas.drawText("Жизни: $lives", 50f, 100f, livesPaint)
+    }
+
+    private fun drawEnemies(canvas: Canvas) {
+        if (!::enemyBitmap1.isInitialized || !::enemyBitmap2.isInitialized || !::enemyBitmap3.isInitialized) return
+        val activeEnemies = enemyManager.getActiveEnemies()
+        for (enemy in activeEnemies) {
+            val adjustedY = enemy.y + offsetY
+            if (adjustedY + Enemy.SIZE >= 0 && adjustedY <= height) {
+                val currentSprite = when (enemy.animationFrame) {
+                    0 -> enemyBitmap1
+                    1 -> enemyBitmap2
+                    2 -> enemyBitmap3
+                    else -> enemyBitmap1
+                }
+                val spriteSize = currentSprite.width.toFloat()
+                val spriteOffset = (Enemy.SIZE - spriteSize) / 2
+                canvas.drawBitmap(
+                    currentSprite,
+                    enemy.x + spriteOffset,
+                    adjustedY + spriteOffset,
+                    null
+                )
+
+                // DEBUG: рисуем хитбокс врага
+                if (showDebugHitboxes) {
+                    val ENEMY_HITBOX_RATIO = 0.5f
+                    val enemyHitboxSize = Enemy.SIZE * ENEMY_HITBOX_RATIO
+                    val enemyHitboxOffset = (Enemy.SIZE - enemyHitboxSize) / 2
+                    val hitboxRect = RectF(
+                        enemy.x + enemyHitboxOffset,
+                        adjustedY + enemyHitboxOffset,
+                        enemy.x + Enemy.SIZE - enemyHitboxOffset,
+                        adjustedY + Enemy.SIZE - enemyHitboxOffset
+                    )
+                    val debugPaint = Paint().apply {
+                        color = Color.argb(120, 255, 120, 0)
+                        style = Paint.Style.STROKE
+                        strokeWidth = 4f
+                    }
+                    canvas.drawRect(hitboxRect, debugPaint)
+                }
+            }
+        }
     }
 
     private fun gameOver() {
@@ -562,6 +674,8 @@ class GameView @JvmOverloads constructor(
         isFirstTap = true
         lastTappedDirection = null
         isProcessingTap = false
+        enemyManager.clear()
+        lastUpdateTime = System.currentTimeMillis()
         initializeBoard(cellSize)
     }
 
@@ -581,6 +695,8 @@ class GameView @JvmOverloads constructor(
         offsetY = (height / 2f) - (playerRow * cellSize)
         scrollSpeed = 1f
         targetScrollSpeed = 1f
+        enemyManager.clear()
+        lastUpdateTime = System.currentTimeMillis()
         initializeBoard(cellSize)
         invalidate()
     }
@@ -605,24 +721,49 @@ class GameView @JvmOverloads constructor(
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
+        scrollSpeed = 0f // Отключаем скролл на время интро
         
-        // Создаем игрока с правильной начальной позицией
-        val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
-        val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
-        player = Player(startX, startY)
-        player.turnUp() // Устанавливаем начальное направление вверх
-        
-        // Проверяем, что начальная позиция находится на платформе
-        if (board[playerRow][playerCol].isPlatform) {
-            updatePlayerPosition()
-            invalidate()
-            startGameLoop()
-        } else {
-            // Если начальная позиция не на платформе, ищем ближайшую платформу
-            var foundPlatform = false
-            for (row in rows - 1 downTo 0) {
-                if (board[row][playerCol].isPlatform) {
-                    playerRow = row
+        // Показываем интро уровня
+        showLevelIntro = true
+        levelIntroTime = System.currentTimeMillis()
+        invalidate()
+        handler.postDelayed({
+            showLevelIntro = false
+            scrollSpeed = 1f // Включаем скролл после интро
+            // После интро размещаем игрока и стартуем игру
+            // Создаем игрока с правильной начальной позицией
+            val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+            val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+            player = Player(startX, startY)
+            player.turnUp() // Устанавливаем начальное направление вверх
+            // Проверяем, что начальная позиция находится на платформе
+            if (board[playerRow][playerCol].isPlatform) {
+                updatePlayerPosition()
+                invalidate()
+                startGameLoop()
+            } else {
+                // Если начальная позиция не на платформе, ищем ближайшую платформу
+                var foundPlatform = false
+                for (row in rows - 1 downTo 0) {
+                    if (board[row][playerCol].isPlatform) {
+                        playerRow = row
+                        offsetY = (height / 2f) - (playerRow * cellSize)
+                        val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+                        val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+                        player = Player(newX, newY)
+                        player.turnUp() // Устанавливаем начальное направление вверх
+                        updatePlayerPosition()
+                        invalidate()
+                        startGameLoop()
+                        foundPlatform = true
+                        break
+                    }
+                }
+                // Если платформа не найдена, создаем базовый уровень
+                if (!foundPlatform) {
+                    createBasicPassableLevel()
+                    playerRow = rows - 1
+                    playerCol = cols / 2
                     offsetY = (height / 2f) - (playerRow * cellSize)
                     val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
                     val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
@@ -631,26 +772,9 @@ class GameView @JvmOverloads constructor(
                     updatePlayerPosition()
                     invalidate()
                     startGameLoop()
-                    foundPlatform = true
-                    break
                 }
             }
-            
-            // Если платформа не найдена, создаем базовый уровень
-            if (!foundPlatform) {
-                createBasicPassableLevel()
-                playerRow = rows - 1
-                playerCol = cols / 2
-                offsetY = (height / 2f) - (playerRow * cellSize)
-                val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
-                val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
-                player = Player(newX, newY)
-                player.turnUp() // Устанавливаем начальное направление вверх
-                updatePlayerPosition()
-                invalidate()
-                startGameLoop()
-            }
-        }
+        }, levelIntroDuration)
     }
 
     fun handleDirectionButton(direction: Player.Direction) {
@@ -696,15 +820,15 @@ class GameView @JvmOverloads constructor(
             }
         }
         
-        // Поворот в направлении
-        when (direction) {
-            Player.Direction.UP -> player.turnUp()
-            Player.Direction.DOWN -> player.turnDown()
-            Player.Direction.LEFT -> player.turnLeft()
-            Player.Direction.RIGHT -> player.turnRight()
-        }
-        lastTappedDirection = direction
-        isFirstTap = false
+            // Поворот в направлении
+            when (direction) {
+                Player.Direction.UP -> player.turnUp()
+                Player.Direction.DOWN -> player.turnDown()
+                Player.Direction.LEFT -> player.turnLeft()
+                Player.Direction.RIGHT -> player.turnRight()
+            }
+            lastTappedDirection = direction
+            isFirstTap = false
         
         postDelayed({ isProcessingTap = false }, tapTimeout)
     }
@@ -821,7 +945,7 @@ class GameView @JvmOverloads constructor(
                     isMoving = false
                     isWalking = false // Отключаем анимацию ходьбы
                     walkFrame = 0
-                } else {
+            } else {
                     // Продолжаем движение
                     val progress = moveTime / moveDuration.toFloat()
                     x = lerp(startX, targetX, progress)
@@ -923,7 +1047,7 @@ class GameView @JvmOverloads constructor(
                 for (i in 0 until platformCount) {
                     if (positions.isNotEmpty()) {
                         val col = positions.removeAt(0)
-                        board[row][col] = Cell(true, row * cellSize)
+                            board[row][col] = Cell(true, row * cellSize)
                     }
                 }
             }
@@ -1056,12 +1180,6 @@ class GameView @JvmOverloads constructor(
             updatePlayerPosition()
         }
     }
-
-    data class Cell(
-        val isPlatform: Boolean,
-        var y: Float,
-        val isFinalPlatform: Boolean = false
-    )
 
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
         event?.let { handleTouch(it) }
