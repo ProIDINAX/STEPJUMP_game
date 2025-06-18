@@ -28,7 +28,9 @@ class EnemyManager {
     }
     
     private fun spawnEnemy(screenWidth: Float, visibleAreaTop: Float, visibleAreaBottom: Float) {
-        val enemyY = Random.nextFloat() * (visibleAreaBottom - visibleAreaTop) + visibleAreaTop
+        // Враги появляются преимущественно в верхней половине экрана
+        val half = (visibleAreaTop + visibleAreaBottom) / 2f
+        val enemyY = Random.nextFloat() * (half - visibleAreaTop) + visibleAreaTop
         val enemySpeed = (Random.nextFloat() * 3f + 1f) * 50f // Скорость от 50 до 200 (в 50 раз быстрее)
         
         val enemy = Enemy(

@@ -29,6 +29,9 @@ class GameView @JvmOverloads constructor(
     private lateinit var playerWalkBitmap1: Bitmap // Первый спрайт анимации шага
     private lateinit var playerWalkBitmap2: Bitmap // Второй спрайт анимации шага
     private lateinit var platformBitmap: Bitmap
+    private lateinit var platformBitmapRed: Bitmap
+    private lateinit var platformBitmapGreen: Bitmap
+    private lateinit var platformBitmaps: Array<Bitmap>
     private var cellSize = 64f // Размер одной клетки
     private var cols = 6      // Ширина уровня = 6
     private val rows = 150  // Длина уровня = 150
@@ -110,6 +113,16 @@ class GameView @JvmOverloads constructor(
 
     private val showDebugHitboxes = false // Включить отображение хитбоксов
 
+    // 1. Переменные для анимации шторки
+    private var curtainProgress = 0f // 0..1
+    private var isCurtainActive = false
+    private val curtainDuration = 1000L // 1 секунда
+    private var curtainStartTime = 0L
+    private val curtainPaint = Paint().apply {
+        color = Color.BLACK
+        style = Paint.Style.FILL
+    }
+
     init {
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -126,7 +139,10 @@ class GameView @JvmOverloads constructor(
         // Затем загружаем ресурсы после создания игрока
         try {
             platformBitmap = BitmapFactory.decodeResource(resources, R.drawable.platform)
+            platformBitmapRed = BitmapFactory.decodeResource(resources, R.drawable.platform_red)
+            platformBitmapGreen = BitmapFactory.decodeResource(resources, R.drawable.platform_green)
             cellSize = platformBitmap.width.toFloat()
+            platformBitmaps = arrayOf(platformBitmap, platformBitmapRed, platformBitmapGreen)
         } catch (e: Exception) {
             cellSize = 64f
         }
@@ -201,7 +217,9 @@ class GameView @JvmOverloads constructor(
                 val y = j * cellSize + offsetY
                 if (y + cellSize >= 0 && y <= height) {
                     if (board[j][i].isPlatform) {
-                        canvas.drawBitmap(platformBitmap, leftOffset + i * cellSize, y, null)
+                        val isPlayerHere = (i == playerCol && j == playerRow)
+                        val bmp = if (isPlayerHere) platformBitmap else platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
+                        canvas.drawBitmap(bmp, leftOffset + i * cellSize, y, null)
                         
                         // Отрисовка "STAGE END" в каждой клетке финальной области
                         if (j in 0..4) {
@@ -267,12 +285,18 @@ class GameView @JvmOverloads constructor(
 
             // Отрисовка индикатора режима прыжков через пустоты
             if (canJumpOverGaps) {
-                val cheatPaint = Paint().apply {
-                    color = Color.RED
-                    textSize = 40f
-                    textAlign = Paint.Align.LEFT
+                val superJumpPaint = Paint().apply {
+                    color = Color.YELLOW
+                    textSize = 48f
+                    textAlign = Paint.Align.CENTER
+                    isFakeBoldText = true
+                    isAntiAlias = true
                 }
-                canvas.drawText("РЕЖИМ ПРЫЖКОВ АКТИВЕН", 50f, 200f, cheatPaint)
+                // Моргающий эффект: надпись появляется и исчезает раз в 500 мс
+                val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
+                if (blink) {
+                    canvas.drawText("YOU HAVE SUPER-JUMP!", width / 2f, 150f, superJumpPaint)
+                }
             }
         }
 
@@ -284,6 +308,14 @@ class GameView @JvmOverloads constructor(
                 height / 2f,
                 pausePaint
             )
+            // Эффект шторки
+            if (isCurtainActive || curtainProgress > 0f) {
+                val curtainHeight = (height / 2f) * curtainProgress
+                // Верхняя шторка
+                canvas.drawRect(0f, 0f, width.toFloat(), curtainHeight, curtainPaint)
+                // Нижняя шторка
+                canvas.drawRect(0f, height - curtainHeight, width.toFloat(), height.toFloat(), curtainPaint)
+            }
         }
 
         // Отрисовка сообщения о паузе
@@ -538,6 +570,15 @@ class GameView @JvmOverloads constructor(
         }
 
         score++
+
+        // Анимация шторки
+        if (isCurtainActive) {
+            val elapsed = System.currentTimeMillis() - curtainStartTime
+            curtainProgress = min(1f, elapsed.toFloat() / curtainDuration)
+            if (curtainProgress >= 1f) {
+                isCurtainActive = false
+            }
+        }
     }
 
     private fun drawPlayer(canvas: Canvas) {
@@ -1017,10 +1058,10 @@ class GameView @JvmOverloads constructor(
         board = Array(rows) { row ->
             Array(cols) { col ->
                 when {
-                    // Финальная область (строки 0-4) - все клетки заполнены платформами
-                    row in 0..4 -> Cell(true, row * cellSize, isFinalPlatform = true)
+                    // Финальная область (строки 0-4) - все клетки заполнены обычными платформами
+                    row in 0..4 -> Cell(true, row * cellSize, isFinalPlatform = true, platformType = 0)
                     // Остальные платформы
-                    else -> Cell(false, row * cellSize)
+                    else -> Cell(false, row * cellSize, platformType = 0)
                 }
             }
         }
@@ -1034,7 +1075,7 @@ class GameView @JvmOverloads constructor(
             // Очищаем предыдущую генерацию, НЕ ТРОГАЯ финальную область
             for (row in 5 until rows) {
                 for (col in 0 until cols) {
-                    board[row][col] = Cell(false, row * cellSize)
+                    board[row][col] = Cell(false, row * cellSize, platformType = 0)
                 }
             }
 
@@ -1043,11 +1084,13 @@ class GameView @JvmOverloads constructor(
                 val platformCount = (2..4).random()
                 val positions = (0 until cols).toMutableList()
                 positions.shuffle()
-                
                 for (i in 0 until platformCount) {
                     if (positions.isNotEmpty()) {
                         val col = positions.removeAt(0)
-                            board[row][col] = Cell(true, row * cellSize)
+                        // Для последних 5 строк (конец уровня) используем только обычные платформы
+                        val isFinal = row >= rows - 5
+                        val type = if (isFinal) 0 else (1..2).random() // 1=red, 2=green
+                        board[row][col] = if (isFinal) Cell(true, row * cellSize, platformType = 0) else Cell(true, row * cellSize, platformType = type)
                     }
                 }
             }
@@ -1055,7 +1098,7 @@ class GameView @JvmOverloads constructor(
             // Гарантированные платформы в конце уровня
             for (row in rows - 5 until rows) {
                 for (col in 0 until cols) {
-                    board[row][col] = Cell(true, row * cellSize)
+                    board[row][col] = Cell(true, row * cellSize, platformType = 0)
                 }
             }
 
@@ -1126,7 +1169,6 @@ class GameView @JvmOverloads constructor(
     private fun updatePlayerPosition() {
         val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
         val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
-        
         // Начинаем движение только если не двигаемся
         if (!player.isMoving) {
             player.startX = player.x
@@ -1137,6 +1179,10 @@ class GameView @JvmOverloads constructor(
             player.isWalking = true
             player.moveStartTime = System.currentTimeMillis()
             player.walkFrame = 1
+            // Фиксируем платформу под игроком как фиолетовую
+            if (board[playerRow][playerCol].isPlatform && board[playerRow][playerCol].platformType != 0) {
+                board[playerRow][playerCol] = board[playerRow][playerCol].copy(platformType = 0)
+            }
         }
     }
 
@@ -1190,10 +1236,12 @@ class GameView @JvmOverloads constructor(
         if (!isLevelComplete) {
             isLevelComplete = true
             levelCompleteTime = System.currentTimeMillis()
-            // Отключаем управление
             isProcessingTap = true
-            // Добавляем бонусные очки за завершение уровня
             score += 1000
+            // Запускаем анимацию шторки
+            isCurtainActive = true
+            curtainStartTime = System.currentTimeMillis()
+            curtainProgress = 0f
         }
     }
 
