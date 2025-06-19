@@ -20,7 +20,7 @@ import com.example.myappy2.R
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var gameView: GameView
-    private var gameOverPlayer: MediaPlayer? = null
+    // 🎮 Убрали gameOverPlayer - теперь звук проигрывается в GameView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,9 +44,9 @@ class MainActivity : AppCompatActivity() {
             // Сначала запускаем анимацию шторок поверх меню
             animateStartCurtain {
                 // После шторок скрываем меню, показываем GameView и запускаем интро
-                binding.root.findViewById<View>(R.id.menuLayout).visibility = View.GONE
-                binding.root.findViewById<View>(R.id.gameControls).visibility = View.VISIBLE
-                binding.root.findViewById<View>(R.id.gameView).visibility = View.VISIBLE
+            binding.root.findViewById<View>(R.id.menuLayout).visibility = View.GONE
+            binding.root.findViewById<View>(R.id.gameControls).visibility = View.VISIBLE
+            binding.root.findViewById<View>(R.id.gameView).visibility = View.VISIBLE
                 gameView.startGameIntro()
             }
         }
@@ -84,6 +84,17 @@ class MainActivity : AppCompatActivity() {
         val jumpTypeface = ResourcesCompat.getFont(this, R.font.myfont)
         binding.gameControls.btnJump.typeface = jumpTypeface
 
+        // Устанавливаем кастомный шрифт для меню
+        val menuTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
+        // Заголовок
+        val menuTitle = findViewById<android.widget.TextView>(R.id.menuTitle)
+        menuTitle?.typeface = menuTypeface
+        // Кнопки меню
+        binding.startButton.typeface = menuTypeface
+        binding.recordsButton.typeface = menuTypeface
+        binding.buttonSettings.typeface = menuTypeface
+        binding.exitButton.typeface = menuTypeface
+
         // Обработка кнопки "Назад"
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -112,36 +123,23 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Настройка обработчика окончания игры
+        // 🎮 НОВАЯ ЛОГИКА: Простой обработчик окончания игры без диалогов
         gameView.setGameOverListener(object : GameView.GameOverListener {
             override fun onGameOver(score: Int, isVictory: Boolean) {
-                // --- Звук game_over ---
-                try {
-                    gameOverPlayer?.release()
-                    gameOverPlayer = MediaPlayer.create(this@MainActivity, R.raw.game_over)
-                    gameOverPlayer?.start()
-                } catch (e: Exception) {}
+                // Автоматически возвращаемся в главное меню
                 binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
                 binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
                 binding.root.findViewById<View>(R.id.gameView).visibility = View.GONE
                 
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(if (isVictory) "Победа!" else "Игра окончена")
-                    .setMessage(if (isVictory) 
-                        "Поздравляем! Вы прошли уровень!\nВаш счет: $score" 
-                    else 
-                        "Ваш счет: $score")
-                    .setPositiveButton("Играть снова") { _, _ ->
-                        binding.root.findViewById<View>(R.id.menuLayout).visibility = View.GONE
-                        binding.root.findViewById<View>(R.id.gameControls).visibility = View.VISIBLE
-                        binding.root.findViewById<View>(R.id.gameView).visibility = View.VISIBLE
-                        gameView.startGameIntro()
-                    }
-                    .setNegativeButton("Выход") { _, _ ->
-                        finish()
-                    }
-                    .setCancelable(false)
-                    .show()
+                // Сбрасываем игру для следующего запуска
+                gameView.resetGame()
+                
+                // Показываем Toast с результатом (опционально)
+                if (isVictory) {
+                    Toast.makeText(this@MainActivity, "Победа! Счет: $score", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Игра окончена. Счет: $score", Toast.LENGTH_LONG).show()
+                }
             }
         })
 
@@ -180,8 +178,27 @@ class MainActivity : AppCompatActivity() {
                 if (curtainView.progress < 1f) {
                     handler.postDelayed(this, 16)
                 } else {
+                    // После закрытия шторок показываем черный экран на 500мс
+                    val blackScreenView = object : View(this@MainActivity) {
+                        val paint = Paint().apply { color = 0xFF000000.toInt() }
+                        override fun onDraw(canvas: android.graphics.Canvas) {
+                            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                        }
+                    }
+                    blackScreenView.layoutParams = android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    (findViewById<android.widget.FrameLayout>(android.R.id.content)).addView(blackScreenView)
+                    
+                    // Удаляем шторку
                     (findViewById<android.widget.FrameLayout>(android.R.id.content)).removeView(curtainView)
-                    onEnd()
+                    
+                    // Через 500мс удаляем черный экран и запускаем игру
+                    handler.postDelayed({
+                        (findViewById<android.widget.FrameLayout>(android.R.id.content)).removeView(blackScreenView)
+                        onEnd()
+                    }, 500L)
                 }
             }
         }

@@ -19,10 +19,11 @@
         android:background="#1E1E28">
 
         <TextView
+            android:id="@+id/menuTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="STEP &amp; JUMP"
-            android:textSize="48sp"
+            android:text="STEP&amp;JUMP"
+            android:textSize="32sp"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
             android:layout_marginBottom="100dp"/>
@@ -31,32 +32,32 @@
             android:id="@+id/startButton"
             android:layout_width="200dp"
             android:layout_height="wrap_content"
-            android:text="Начать игру"
-            android:textSize="20sp"
+            android:text="начать игру"
+            android:textSize="16sp"
             android:layout_marginBottom="20dp"/>
 
         <Button
             android:id="@+id/recordsButton"
             android:layout_width="200dp"
             android:layout_height="wrap_content"
-            android:text="Рекорды"
-            android:textSize="20sp"
+            android:text="рекорды"
+            android:textSize="16sp"
             android:layout_marginBottom="20dp"/>
 
         <Button
             android:id="@+id/buttonSettings"
             android:layout_width="200dp"
             android:layout_height="wrap_content"
-            android:text="Настройки"
-            android:textSize="20sp"
+            android:text="настройки"
+            android:textSize="16sp"
             android:layout_marginBottom="20dp"/>
 
         <Button
             android:id="@+id/exitButton"
             android:layout_width="200dp"
             android:layout_height="wrap_content"
-            android:text="Выход"
-            android:textSize="20sp"/>
+            android:text="выход"
+            android:textSize="16sp"/>
 
     </LinearLayout>
 
