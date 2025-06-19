@@ -84,12 +84,21 @@ class MainActivity : AppCompatActivity() {
         val jumpTypeface = ResourcesCompat.getFont(this, R.font.myfont)
         binding.gameControls.btnJump.typeface = jumpTypeface
 
-        // 🎮 ИСПРАВЛЕНО: Устанавливаем шрифт myfont для всего меню
+        // 🎮 ИСПРАВЛЕНО: Устанавливаем шрифт myfont_menu для заголовка из плиток
+        val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
+        // Буквы заголовка STEP&JUMP
+        findViewById<android.widget.TextView>(R.id.letter_S)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_T)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_E)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_P)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_ampersand)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_J)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_U)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_M)?.typeface = titleTypeface
+        findViewById<android.widget.TextView>(R.id.letter_P2)?.typeface = titleTypeface
+        
+        // Кнопки меню остаются с шрифтом myfont
         val menuTypeface = ResourcesCompat.getFont(this, R.font.myfont)
-        // Заголовок
-        val menuTitle = findViewById<android.widget.TextView>(R.id.menuTitle)
-        menuTitle?.typeface = menuTypeface
-        // Кнопки меню
         binding.startButton.typeface = menuTypeface
         binding.recordsButton.typeface = menuTypeface
         binding.buttonSettings.typeface = menuTypeface
