@@ -7,8 +7,9 @@ class EnemyManager {
     private val enemies = mutableListOf<Enemy>()
     private var nextEnemyId = 0
     private var lastSpawnTime = 0L
-    private val spawnInterval = Random.nextLong(3000, 7000) // 3-7 секунд
+    private val spawnInterval = Random.nextLong(6000, 14000) // 6-14 секунд
     private var nextSpawnInterval = spawnInterval
+    var onEnemySpawn: (() -> Unit)? = null
     
     fun update(deltaTime: Float, screenWidth: Float, currentTime: Long, visibleAreaTop: Float, visibleAreaBottom: Float) {
         // Обновляем существующих врагов
@@ -23,7 +24,7 @@ class EnemyManager {
         if (currentTime - lastSpawnTime > nextSpawnInterval) {
             spawnEnemy(screenWidth, visibleAreaTop, visibleAreaBottom)
             lastSpawnTime = currentTime
-            nextSpawnInterval = Random.nextLong(3000, 7000) // Новый случайный интервал
+            nextSpawnInterval = Random.nextLong(6000, 14000) // Новый случайный интервал
         }
     }
     
@@ -41,6 +42,7 @@ class EnemyManager {
         )
         
         enemies.add(enemy)
+        onEnemySpawn?.invoke()
     }
     
     fun getActiveEnemies(): List<Enemy> = enemies.filter { it.isActive }
@@ -75,5 +77,17 @@ class EnemyManager {
     fun clear() {
         enemies.clear()
         lastSpawnTime = 0L
+    }
+    
+    fun removeEnemiesAt(col: Int, row: Int, offsetY: Float) {
+        val cellSize = Enemy.SIZE // предполагаем, что размер клетки равен размеру врага
+        val xMin = col * cellSize
+        val xMax = xMin + cellSize
+        val yMin = row * cellSize + offsetY
+        val yMax = yMin + cellSize
+        enemies.removeAll { enemy ->
+            enemy.x + Enemy.SIZE > xMin && enemy.x < xMax &&
+            enemy.y + offsetY + Enemy.SIZE > yMin && enemy.y + offsetY < yMax
+        }
     }
 } 

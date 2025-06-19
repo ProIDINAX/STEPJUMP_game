@@ -77,17 +77,19 @@
     <!-- Нижняя кнопка -->
 
     <!-- Кнопка прыжка слева -->
-    <ImageButton
+    <Button
         android:id="@+id/btnJump"
         android:layout_width="120dp"
         android:layout_height="120dp"
         android:layout_marginStart="32dp"
         android:layout_marginBottom="52dp"
         android:background="@drawable/circle_button"
-        android:contentDescription="Прыжок"
         android:text="JUMP"
-        android:textColor="#1E1E1E"
-        android:textSize="24sp"
+        android:textColor="#991E1E1E"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:fontFamily="sans-serif-condensed"
+        android:gravity="center"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 

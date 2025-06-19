@@ -10,6 +10,8 @@ import android.view.View
 import kotlin.math.*
 import kotlin.math.PI
 import kotlin.math.cos
+import android.media.MediaPlayer
+import androidx.core.content.res.ResourcesCompat
 
 import com.example.myappy2.Cell
 import com.example.myappy2.model.Enemy
@@ -123,6 +125,40 @@ class GameView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    // 1. Переменные для анимации шторки смерти
+    private var isDeathCurtainActive = false
+    private var deathCurtainProgress = 0f
+    private val deathCurtainDuration = 1500L // 1.5 секунды
+    private var deathCurtainStartTime = 0L
+
+    private var minReachedRow = rows // Для контроля начисления очков за строки
+
+    private var isDeathAnimationActive = false // Флаг анимации смерти (вращение)
+    private var deathAnimationStartTime = 0L
+    private val deathAnimationDuration = 1500L // 1.5 секунды
+
+    // --- Переменные для стартовой анимации ---
+    private var isStartCurtainActive = false
+    private var startCurtainProgress = 0f
+    private val startCurtainDuration = 1000L // 1 секунда
+    private var startCurtainStartTime = 0L
+    private var isStartIntroActive = false
+    private var startIntroTime = 0L
+    private val startIntroDuration = 2000L // 2 секунды
+    private var startSoundPlayed = false
+    private var mediaPlayer: MediaPlayer? = null
+
+    private var jumpPlayer: MediaPlayer? = null
+    private var deadPlayer: MediaPlayer? = null
+
+    private var isDeadSoundPlayed = false
+
+    private var enemySpawnPlayer: MediaPlayer? = null
+
+    private var justRespawned = false // Флаг для контроля применения замедления после респауна
+
+    private var customTypeface: Typeface? = null
+
     init {
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -191,6 +227,10 @@ class GameView @JvmOverloads constructor(
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
         setOnTouchListener(this)
+
+        enemyManager.onEnemySpawn = { onEnemySpawn() }
+
+        customTypeface = ResourcesCompat.getFont(context, R.font.myfont)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -275,13 +315,23 @@ class GameView @JvmOverloads constructor(
             // Жёлтый жирный текст
             val statusPaint = Paint().apply {
                 color = Color.YELLOW
-                textSize = 50f
+                textSize = 40f
                 textAlign = Paint.Align.CENTER
                 isFakeBoldText = true
                 isAntiAlias = true
+                typeface = customTypeface
             }
             val statusText = "Уровень: $currentLevel   Жизни: $lives   Очки: $score"
             canvas.drawText(statusText, width / 2f, 60f, statusPaint)
+
+            // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
+            val debugPaint = Paint().apply {
+                color = Color.CYAN
+                textSize = 36f
+                textAlign = Paint.Align.LEFT
+                isAntiAlias = true
+            }
+            canvas.drawText("speed: %.3f".format(scrollSpeed), 16f, height - 24f, debugPaint)
 
             // Отрисовка индикатора режима прыжков через пустоты
             if (canJumpOverGaps) {
@@ -335,6 +385,82 @@ class GameView @JvmOverloads constructor(
             }
             canvas.drawText("Нажмите 'Назад' для продолжения", width / 2f, height / 2f + 50f, hintPaint)
             canvas.drawText("или 'Меню' для выхода", width / 2f, height / 2f + 100f, hintPaint)
+        }
+
+        // Эффект шторки смерти (слева и справа)
+        if (isDeathCurtainActive || deathCurtainProgress > 0f) {
+            val curtainWidth = (width / 2f) * deathCurtainProgress
+            // Левая шторка
+            canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
+            // Правая шторка
+            canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
+        }
+
+        // --- СТАРТОВАЯ ШТОРКА ---
+        if (isStartCurtainActive || startCurtainProgress > 0f) {
+            val curtainWidth = (width / 2f) * startCurtainProgress
+            canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
+            canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
+        }
+        // --- СТАРТОВОЕ ИНТРО ---
+        if (isStartIntroActive) {
+            // Рисуем уровень (без игрока и врагов)
+            for (i in 0 until cols) {
+                for (j in 0 until rows) {
+                    val y = j * cellSize + offsetY
+                    if (y + cellSize >= 0 && y <= height) {
+                        if (board[j][i].isPlatform) {
+                            val bmp = platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
+                            canvas.drawBitmap(bmp, leftOffset + i * cellSize, y, null)
+                        }
+                    }
+                }
+            }
+            // Надписи под нижними платформами
+            val bottomY = (rows - 1) * cellSize + offsetY + cellSize + 100f
+            val stagePaint = Paint().apply {
+                color = Color.YELLOW
+                textSize = 56f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+                typeface = customTypeface
+            }
+            val luckPaint = Paint().apply {
+                color = Color.RED
+                textSize = 43f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+                typeface = customTypeface
+            }
+            val stageText = "STAGE %03d".format(currentLevel)
+            canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
+            canvas.drawText("GOOD LUCK!", width / 2f, bottomY + 70f, luckPaint)
+            return
+        }
+        // --- СКРОЛЛЯЩИЕСЯ НАДПИСИ ---
+        if (isGameActive && (System.currentTimeMillis() - startIntroTime < startIntroDuration)) {
+            val bottomY = (rows - 1) * cellSize + offsetY + cellSize + 40f
+            val stagePaint = Paint().apply {
+                color = Color.YELLOW
+                textSize = 56f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+                typeface = customTypeface
+            }
+            val luckPaint = Paint().apply {
+                color = Color.RED
+                textSize = 43f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+                typeface = customTypeface
+            }
+            val stageText = "STAGE %03d".format(currentLevel)
+            canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
+            canvas.drawText("GOOD LUCK!", width / 2f, bottomY + 70f, luckPaint)
         }
     }
 
@@ -473,10 +599,22 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun update() {
-        if (!isGameActive || isPaused) return
-        
-        // Обновляем состояние игрока (анимации)
+        // Во время анимации смерти freeze всего, кроме вращения игрока
+        if (isDeathAnimationActive) {
             player.update(System.currentTimeMillis())
+            return
+        }
+        // Во время анимации шторки смерти freeze всего
+        if (isDeathCurtainActive) {
+            val elapsed = System.currentTimeMillis() - deathCurtainStartTime
+            deathCurtainProgress = min(1f, elapsed.toFloat() / deathCurtainDuration)
+            if (deathCurtainProgress >= 1f) {
+                isDeathCurtainActive = false
+            }
+            return
+        }
+        if (!isGameActive || isPaused) return
+        player.update(System.currentTimeMillis())
         
         // Обновляем врагов
         val currentTime = System.currentTimeMillis()
@@ -512,9 +650,16 @@ class GameView @JvmOverloads constructor(
 
         // Проверяем, не достигли ли мы финальной области
         if (playerRow <= finalAreaSize) {
-            // Рассчитываем коэффициент замедления в зависимости от расстояния до конца
-            val slowdownFactor = playerRow.toFloat() / finalAreaSize.toFloat()
-            targetScrollSpeed = scrollSpeed * slowdownFactor
+            if (!justRespawned) {
+                // Рассчитываем коэффициент замедления в зависимости от расстояния до конца
+                val slowdownFactor = playerRow.toFloat() / finalAreaSize.toFloat()
+                targetScrollSpeed = 1f * slowdownFactor
+            } else {
+                // После респауна не замедляем скролл, пока игрок не выйдет из финальной области
+                targetScrollSpeed = 1f
+            }
+        } else {
+            justRespawned = false // Как только игрок вышел из финальной области — разрешаем замедление
         }
 
         // Плавно изменяем скорость скроллинга
@@ -544,6 +689,11 @@ class GameView @JvmOverloads constructor(
             if (!player.isMoving) {
                 updatePlayerPosition()
             }
+            // Начисляем очки только за новую минимальную строку
+            if (playerRow < minReachedRow) {
+                score += 1
+                minReachedRow = playerRow
+            }
         } else if ((offsetY - oldOffsetY).absoluteValue > 0.01f && !player.isMoving) {
             // Плавно обновляем Y-координату игрока при скроллинге
             player.y = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
@@ -568,8 +718,6 @@ class GameView @JvmOverloads constructor(
             completeLevel()
             return
         }
-
-        score++
 
         // Анимация шторки
         if (isCurtainActive) {
@@ -671,11 +819,31 @@ class GameView @JvmOverloads constructor(
             player.deathRotation = 0f
             deathRow = playerRow
             deathCol = playerCol
-
-            // Запускаем таймер для возрождения или окончательного завершения игры
+            isDeathAnimationActive = true
+            deathAnimationStartTime = System.currentTimeMillis()
+            // --- Звук смерти ---
+            if (!isDeadSoundPlayed) {
+                try {
+                    deadPlayer?.release()
+                    deadPlayer = MediaPlayer.create(context, R.raw.dead)
+                    deadPlayer?.setOnCompletionListener {
+                        it.release()
+                        isDeadSoundPlayed = false
+                    }
+                    deadPlayer?.start()
+                    isDeadSoundPlayed = true
+                } catch (e: Exception) {}
+            }
+            // НЕ запускаем шторку сразу!
             handler.postDelayed({
-                respawnPlayer()
-            }, 2000) // 2 секунды на анимацию смерти
+                isDeathAnimationActive = false
+                isDeathCurtainActive = true
+                deathCurtainStartTime = System.currentTimeMillis()
+                deathCurtainProgress = 0f
+                handler.postDelayed({
+                    respawnPlayer()
+                }, deathCurtainDuration)
+            }, deathAnimationDuration)
         }
     }
 
@@ -685,33 +853,47 @@ class GameView @JvmOverloads constructor(
             for (col in 0 until cols) {
                 // Текущая линия (где произошла смерть)
                 board[deathRow][col] = Cell(true, deathRow * cellSize)
-                // Предыдущая линия
-                if (deathRow > 0) {
+            }
+            // Предыдущая линия
+            if (deathRow > 0) {
+                for (col in 0 until cols) {
                     board[deathRow - 1][col] = Cell(true, (deathRow - 1) * cellSize)
                 }
             }
-            
+            // Удаляем врагов с клетки респауна
+            enemyManager.removeEnemiesAt(playerCol, deathRow, offsetY)
             // Возрождаем игрока на том же месте
             playerRow = deathRow
             playerCol = deathCol
             player.isDead = false
             player.deathRotation = 0f
             lives--
-            
             // Обновляем offsetY, чтобы игрок был в центре экрана
             offsetY = (height / 2f) - (playerRow * cellSize)
             updatePlayerPosition()
+            // Сброс скролла и запуск игрового цикла
+            scrollSpeed = 1f
+            targetScrollSpeed = 1f
+            justRespawned = true
+            isGameActive = true
+            startGameLoop()
+            // Сброс шторки смерти
+            isDeathCurtainActive = false
+            deathCurtainProgress = 0f
+            isDeadSoundPlayed = false // сбрасываем для следующей смерти
         } else {
             // Если жизней нет, заканчиваем игру
             isGameOver = true
             isGameActive = false
             gameOverListener?.onGameOver(score)
+            isDeadSoundPlayed = false // сбрасываем для следующей смерти
         }
     }
 
     fun restart() {
         isGameOver = false
         score = 0
+        minReachedRow = rows
         isFirstTap = true
         lastTappedDirection = null
         isProcessingTap = false
@@ -726,6 +908,7 @@ class GameView @JvmOverloads constructor(
 
     fun resetGame() {
         score = 0
+        minReachedRow = rows
         isGameOver = false
         lives = 5
         currentLevel = 1
@@ -754,68 +937,50 @@ class GameView @JvmOverloads constructor(
         })
     }
 
-    fun startGame() {
+    fun startGameIntro() {
         // Сбрасываем состояние игры
         score = 0
+        minReachedRow = rows
         isGameOver = false
-        isGameActive = true
+        isGameActive = false // Активируем только после интро
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
         scrollSpeed = 0f // Отключаем скролл на время интро
-        
-        // Показываем интро уровня
-        showLevelIntro = true
-        levelIntroTime = System.currentTimeMillis()
+        isDeathCurtainActive = false
+        deathCurtainProgress = 0f
+        justRespawned = false
+        // Генерируем уровень только сейчас!
+        initializeBoard(cellSize)
+        isStartIntroActive = true
+        startIntroTime = System.currentTimeMillis()
+        startSoundPlayed = false
         invalidate()
+        // Воспроизводим звук старта
+        try {
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start)
+            mediaPlayer?.start()
+            startSoundPlayed = true
+        } catch (e: Exception) {}
+        // Через паузу запускаем игру
         handler.postDelayed({
-            showLevelIntro = false
-            scrollSpeed = 1f // Включаем скролл после интро
-            // После интро размещаем игрока и стартуем игру
-            // Создаем игрока с правильной начальной позицией
+            isStartIntroActive = false
+            isGameActive = true
+            scrollSpeed = 1f
+            targetScrollSpeed = 1f
+            justRespawned = true
+            // Ставим игрока
             val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
             val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
             player = Player(startX, startY)
-            player.turnUp() // Устанавливаем начальное направление вверх
-            // Проверяем, что начальная позиция находится на платформе
+            player.turnUp()
             if (board[playerRow][playerCol].isPlatform) {
                 updatePlayerPosition()
                 invalidate()
                 startGameLoop()
-            } else {
-                // Если начальная позиция не на платформе, ищем ближайшую платформу
-                var foundPlatform = false
-                for (row in rows - 1 downTo 0) {
-                    if (board[row][playerCol].isPlatform) {
-                        playerRow = row
-                        offsetY = (height / 2f) - (playerRow * cellSize)
-                        val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
-                        val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
-                        player = Player(newX, newY)
-                        player.turnUp() // Устанавливаем начальное направление вверх
-                        updatePlayerPosition()
-                        invalidate()
-                        startGameLoop()
-                        foundPlatform = true
-                        break
-                    }
-                }
-                // Если платформа не найдена, создаем базовый уровень
-                if (!foundPlatform) {
-                    createBasicPassableLevel()
-                    playerRow = rows - 1
-                    playerCol = cols / 2
-                    offsetY = (height / 2f) - (playerRow * cellSize)
-                    val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
-                    val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
-                    player = Player(newX, newY)
-                    player.turnUp() // Устанавливаем начальное направление вверх
-                    updatePlayerPosition()
-                    invalidate()
-                    startGameLoop()
-                }
             }
-        }, levelIntroDuration)
+        }, startIntroDuration)
     }
 
     fun handleDirectionButton(direction: Player.Direction) {
@@ -876,13 +1041,10 @@ class GameView @JvmOverloads constructor(
 
     fun handleJumpButton() {
         if (isProcessingTap || isGameOver) return
-        
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
-        
         isProcessingTap = true
         lastTapTime = currentTime
-
         // Определяем направление прыжка
         val (rowDelta, colDelta) = when (player.direction) {
             Player.Direction.UP -> Pair(-1, 0)
@@ -890,18 +1052,14 @@ class GameView @JvmOverloads constructor(
             Player.Direction.LEFT -> Pair(0, -1)
             Player.Direction.RIGHT -> Pair(0, 1)
         }
-
         var jumpRow = playerRow
         var jumpCol = playerCol
         var targetRow = playerRow
         var targetCol = playerCol
-
         // Ищем следующую платформу в направлении прыжка
         if (canJumpOverGaps) {
-            // В режиме чита ищем ближайшую платформу в направлении прыжка
             var searchRow = playerRow + rowDelta
             var searchCol = playerCol + colDelta
-            
             while (searchRow in 0 until rows && searchCol in 0 until cols) {
                 if (board[searchRow][searchCol].isPlatform) {
                     targetRow = searchRow
@@ -912,11 +1070,9 @@ class GameView @JvmOverloads constructor(
                 searchCol += colDelta
             }
         } else {
-            // Обычный прыжок на 2 клетки
             targetRow = playerRow + rowDelta * 2
             targetCol = playerCol + colDelta * 2
         }
-
         // Проверяем возможность прыжка
         if (targetRow in 0 until rows && targetCol in 0 until cols &&
             (canJumpOverGaps || board[targetRow][targetCol].isPlatform)) {
@@ -925,8 +1081,13 @@ class GameView @JvmOverloads constructor(
             player.isWalking = false
             player.walkFrame = 0
             updatePlayerPosition()
+            // --- Звук прыжка ---
+            try {
+                jumpPlayer?.release()
+                jumpPlayer = MediaPlayer.create(context, R.raw.jump)
+                jumpPlayer?.start()
+            } catch (e: Exception) {}
         }
-        
         postDelayed({ isProcessingTap = false }, tapTimeout)
     }
 
@@ -1167,6 +1328,11 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun updatePlayerPosition() {
+        // Начисляем очки за новую минимальную строку
+        if (playerRow < minReachedRow) {
+            score += 1
+            minReachedRow = playerRow
+        }
         val newX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
         val newY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
         // Начинаем движение только если не двигаемся
@@ -1237,7 +1403,7 @@ class GameView @JvmOverloads constructor(
             isLevelComplete = true
             levelCompleteTime = System.currentTimeMillis()
             isProcessingTap = true
-            score += 1000
+            score += 450 // Было 1000, стало 450
             // Запускаем анимацию шторки
             isCurtainActive = true
             curtainStartTime = System.currentTimeMillis()
@@ -1278,6 +1444,15 @@ class GameView @JvmOverloads constructor(
         isGameActive = false
         isPaused = false
         invalidate()
+    }
+
+    // Для обратного вызова при спавне врага
+    fun onEnemySpawn() {
+        try {
+            enemySpawnPlayer?.release()
+            enemySpawnPlayer = MediaPlayer.create(context, R.raw.enemy)
+            enemySpawnPlayer?.start()
+        } catch (e: Exception) {}
     }
 
     companion object {
