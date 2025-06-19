@@ -920,67 +920,8 @@ class GameView @JvmOverloads constructor(
 
     private fun respawnPlayer() {
         if (lives > 0) {
-            // Сначала проверяем, что место респауна безопасно
-            var safeRow = deathRow
-            var safeCol = deathCol
-            
-            if (deathRow >= rows || deathCol >= cols || !board[deathRow][deathCol].isPlatform) {
-                // Если место небезопасно, ищем ближайшую безопасную позицию
-                // Ищем платформу в радиусе 2 клеток
-                for (rowOffset in -2..2) {
-                    for (colOffset in -2..2) {
-                        val testRow = deathRow + rowOffset
-                        val testCol = deathCol + colOffset
-                        if (testRow in 0 until rows && testCol in 0 until cols && 
-                            board[testRow][testCol].isPlatform) {
-                            safeRow = testRow
-                            safeCol = testCol
-                            break
-                        }
-                    }
-                }
-            }
-            
-            // Создаем платформы на текущей и предыдущей линии (где будет респаун)
-            for (col in 0 until cols) {
-                // Текущая линия (где будет респаун)
-                board[safeRow][col] = Cell(true, safeRow * cellSize)
-            }
-                // Предыдущая линия
-            if (safeRow > 0) {
-                for (col in 0 until cols) {
-                    board[safeRow - 1][col] = Cell(true, (safeRow - 1) * cellSize)
-                }
-            }
-            
-            // Удаляем врагов с клетки респауна
-            enemyManager.removeEnemiesAt(safeCol, safeRow, offsetY)
-            
-            // Теперь безопасно устанавливаем позицию игрока
-            playerRow = safeRow
-            playerCol = safeCol
-            
-            player.isDead = false
-            player.deathRotation = 0f
-            // 🔧 ИСПРАВЛЕНИЕ БАГА: Убрали lives-- отсюда, теперь жизнь списывается только в gameOver()
-            
-            // Сначала устанавливаем offsetY, чтобы игрок был в центре экрана
-            offsetY = (height / 2f) - (playerRow * cellSize)
-            
-            // Теперь обновляем позицию игрока
-            updatePlayerPosition()
-            
-            // Сброс скролла и запуск игрового цикла
-            scrollSpeed = 1f
-            targetScrollSpeed = 1f
-            justRespawned = true
-            respawnProtectionFrames = respawnProtectionDuration // Активируем защиту
-            isGameActive = true
-            startGameLoop()
-            // Сброс шторки смерти
-            isDeathCurtainActive = false
-            deathCurtainProgress = 0f
-            isBlackScreenActive = false // Сбрасываем черный экран
+            // 🎮 НОВАЯ ЛОГИКА: Мини-интро при респауне как в начале уровня
+            startRespawnIntro()
             isDeadSoundPlayed = false // сбрасываем для следующей смерти
         } else {
             // 🎮 НОВАЯ ЛОГИКА: Если жизней нет, показываем GAME OVER экран
@@ -1010,6 +951,86 @@ class GameView @JvmOverloads constructor(
             
             isDeadSoundPlayed = false // сбрасываем для следующей смерти
         }
+    }
+
+    // 🎮 НОВАЯ ФУНКЦИЯ: Мини-интро при респауне
+    private fun startRespawnIntro() {
+        // Определяем безопасную позицию для респауна
+        var safeRow = deathRow
+        var safeCol = deathCol
+        
+        // Если место смерти небезопасно, ищем ближайшую безопасную позицию
+        if (deathRow >= rows || deathCol >= cols || deathRow < 5) {
+            safeRow = minOf(rows - 6, maxOf(5, deathRow)) // Минимум 5 строк от начала
+            safeCol = cols / 2 // По центру
+        }
+        
+        // 🏗️ Создаем 5 заполненных платформами линий вокруг места респауна
+        for (lineOffset in 0..4) {
+            val lineRow = safeRow + lineOffset
+            if (lineRow < rows) {
+                for (col in 0 until cols) {
+                    board[lineRow][col] = Cell(true, lineRow * cellSize, platformType = 0) // Обычные платформы
+                }
+            }
+        }
+        
+        // 🧹 Убираем лишние платформы ниже наших 5 линий  
+        for (lineRow in (safeRow + 5) until rows) {
+            for (col in 0 until cols) {
+                board[lineRow][col] = Cell(false, lineRow * cellSize) // Пустые клетки
+            }
+        }
+        
+        // 📍 Устанавливаем игрока как при старте
+        playerRow = safeRow + 4 // На последней из 5 платформ
+        playerCol = cols / 2
+        offsetY = (height / 2f) - (playerRow * cellSize) // Как при первом старте
+        
+        // 🎵 Воспроизводим музыку старта
+        try {
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start)
+            mediaPlayer?.start()
+        } catch (e: Exception) {}
+        
+        // 🎬 Запускаем интро-последовательность
+        isStartIntroActive = true
+        startIntroTime = System.currentTimeMillis()
+        isGameActive = false // Пока интро не закончится
+        scrollSpeed = 0f // Отключаем скролл на время интро
+        
+        // Очищаем врагов и сбрасываем состояния
+        enemyManager.clear()
+        player.isDead = false
+        player.deathRotation = 0f
+        justRespawned = true
+        respawnProtectionFrames = respawnProtectionDuration
+        
+        // Сбрасываем экраны смерти
+        isDeathCurtainActive = false
+        deathCurtainProgress = 0f
+        isBlackScreenActive = false
+        
+        invalidate()
+        
+        // ⏰ Через паузу (как в startGameIntro) запускаем игру
+        handler.postDelayed({
+            isStartIntroActive = false
+            isGameActive = true
+            scrollSpeed = 1f
+            targetScrollSpeed = 1f
+            
+            // Создаем игрока и ставим в правильную позицию
+            val startX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2 // 48f = player.size
+            val startY = playerRow * cellSize + offsetY + (cellSize - 48f) / 2
+            player = Player(startX, startY)
+            player.turnUp()
+            
+            updatePlayerPosition()
+            startGameLoop()
+            invalidate()
+        }, startIntroDuration) // 2 секунды как в оригинале
     }
 
     fun restart() {
