@@ -214,23 +214,23 @@ class MainActivity : AppCompatActivity() {
         val tileSize = 50 // dp
         val tileSizePx = (tileSize * resources.displayMetrics.density).toInt()
         
-        // Определяем позиции букв в сетке 6x14
-        // STEP в ряду 4 (индекс 3), начиная с колонки 1
-        val stepRow = 3
+        // Определяем позиции букв в сетке 6x7
+        // STEP в ряду 2 (индекс 1), начиная с колонки 1
+        val stepRow = 1
         val stepCols = arrayOf(1, 2, 3, 4) // S T E P
         val stepLetters = arrayOf("S", "T", "E", "P")
         
-        // & в ряду 6 (индекс 5), колонка 2 (по центру)
-        val ampRow = 5
+        // & в ряду 4 (индекс 3), колонка 2 (по центру)
+        val ampRow = 3
         val ampCol = 2
         
-        // JUMP в ряду 8 (индекс 7), начиная с колонки 1  
-        val jumpRow = 7
+        // JUMP в ряду 6 (индекс 5), начиная с колонки 1  
+        val jumpRow = 5
         val jumpCols = arrayOf(1, 2, 3, 4) // J U M P
         val jumpLetters = arrayOf("J", "U", "M", "P")
         
-        // Создаем все 84 плитки (6 колонок x 14 рядов)
-        for (row in 0 until 14) {
+        // Создаем все 42 плитки (6 колонок x 7 рядов)
+        for (row in 0 until 7) {
             for (col in 0 until 6) {
                 val frameLayout = FrameLayout(this)
                 
