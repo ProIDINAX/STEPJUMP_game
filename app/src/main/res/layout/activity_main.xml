@@ -10,234 +10,26 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <!-- Плиточный фон меню -->
-    <View
-        android:id="@+id/menuBackground"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/platform_background"
-        android:alpha="0.3" />
-
     <LinearLayout
         android:id="@+id/menuLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:gravity="center">
+        android:gravity="center"
+        android:background="#000000">
 
-        <!-- Заголовок STEP&JUMP из плиток с буквами -->
-        <LinearLayout
+        <!-- Сетка 6x14 плиток с заголовком STEP&JUMP -->
+        <GridLayout
+            android:id="@+id/titleGrid"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:gravity="center"
-            android:layout_marginBottom="100dp">
+            android:columnCount="6"
+            android:rowCount="14"
+            android:layout_marginBottom="50dp">
 
-            <!-- Ряд STEP -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="10dp">
+            <!-- Плитки будут создаваться программно в MainActivity -->
 
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginEnd="5dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_S"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="S"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginEnd="5dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_T"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="T"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginEnd="5dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_E"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="E"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_P"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="P"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-            </LinearLayout>
-
-            <!-- Ряд & -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="10dp"
-                android:gravity="center">
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_ampersand"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="&amp;"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-            </LinearLayout>
-
-            <!-- Ряд JUMP -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginEnd="5dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_J"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="J"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginEnd="5dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_U"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="U"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginEnd="5dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_M"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="M"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-                <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp">
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:src="@drawable/platform"
-                        android:scaleType="fitXY" />
-                    <TextView
-                        android:id="@+id/letter_P2"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:text="P"
-                        android:textSize="32sp"
-                        android:textColor="#FFFFFF"
-                        android:textStyle="bold"
-                        android:gravity="center" />
-                </FrameLayout>
-
-            </LinearLayout>
-
-        </LinearLayout>
+        </GridLayout>
 
         <Button
             android:id="@+id/startButton"

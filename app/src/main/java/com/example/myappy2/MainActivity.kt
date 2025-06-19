@@ -16,6 +16,8 @@ import com.example.myappy2.GameView.Player
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import com.example.myappy2.R
+import android.widget.GridLayout
+import android.widget.FrameLayout
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -84,18 +86,8 @@ class MainActivity : AppCompatActivity() {
         val jumpTypeface = ResourcesCompat.getFont(this, R.font.myfont)
         binding.gameControls.btnJump.typeface = jumpTypeface
 
-        // 🎮 ИСПРАВЛЕНО: Устанавливаем шрифт myfont_menu для заголовка из плиток
-        val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
-        // Буквы заголовка STEP&JUMP
-        findViewById<android.widget.TextView>(R.id.letter_S)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_T)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_E)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_P)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_ampersand)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_J)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_U)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_M)?.typeface = titleTypeface
-        findViewById<android.widget.TextView>(R.id.letter_P2)?.typeface = titleTypeface
+        // 🎮 Создаем сетку 6x14 плиток с заголовком STEP&JUMP
+        createTitleGrid()
         
         // Кнопки меню остаются с шрифтом myfont
         val menuTypeface = ResourcesCompat.getFont(this, R.font.myfont)
@@ -212,5 +204,90 @@ class MainActivity : AppCompatActivity() {
             }
         }
         handler.post(runnable)
+    }
+
+    private fun createTitleGrid() {
+        val gridLayout = findViewById<GridLayout>(R.id.titleGrid)
+        val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
+        
+        // Размер одной плитки
+        val tileSize = 50 // dp
+        val tileSizePx = (tileSize * resources.displayMetrics.density).toInt()
+        
+        // Определяем позиции букв в сетке 6x14
+        // STEP в ряду 4 (индекс 3), начиная с колонки 1
+        val stepRow = 3
+        val stepCols = arrayOf(1, 2, 3, 4) // S T E P
+        val stepLetters = arrayOf("S", "T", "E", "P")
+        
+        // & в ряду 6 (индекс 5), колонка 2 (по центру)
+        val ampRow = 5
+        val ampCol = 2
+        
+        // JUMP в ряду 8 (индекс 7), начиная с колонки 1  
+        val jumpRow = 7
+        val jumpCols = arrayOf(1, 2, 3, 4) // J U M P
+        val jumpLetters = arrayOf("J", "U", "M", "P")
+        
+        // Создаем все 84 плитки (6 колонок x 14 рядов)
+        for (row in 0 until 14) {
+            for (col in 0 until 6) {
+                val frameLayout = FrameLayout(this)
+                
+                // Создаем плитку (фон)
+                val imageView = android.widget.ImageView(this)
+                imageView.setImageResource(R.drawable.platform)
+                imageView.scaleType = android.widget.ImageView.ScaleType.FIT_XY
+                imageView.layoutParams = FrameLayout.LayoutParams(tileSizePx, tileSizePx)
+                
+                frameLayout.addView(imageView)
+                
+                // Добавляем букву если нужно
+                var letterText = ""
+                
+                // Проверяем STEP
+                if (row == stepRow && col in stepCols) {
+                    val index = stepCols.indexOf(col)
+                    if (index >= 0) letterText = stepLetters[index]
+                }
+                
+                // Проверяем &
+                if (row == ampRow && col == ampCol) {
+                    letterText = "&"
+                }
+                
+                // Проверяем JUMP
+                if (row == jumpRow && col in jumpCols) {
+                    val index = jumpCols.indexOf(col)
+                    if (index >= 0) letterText = jumpLetters[index]
+                }
+                
+                // Если есть буква - добавляем TextView
+                if (letterText.isNotEmpty()) {
+                    val textView = android.widget.TextView(this)
+                    textView.text = letterText
+                    textView.textSize = 24f
+                    textView.setTextColor(android.graphics.Color.WHITE)
+                    textView.typeface = titleTypeface
+                    textView.gravity = android.view.Gravity.CENTER
+                    textView.layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    
+                    frameLayout.addView(textView)
+                }
+                
+                // Настраиваем параметры GridLayout
+                val params = GridLayout.LayoutParams()
+                params.width = tileSizePx
+                params.height = tileSizePx
+                params.rowSpec = GridLayout.spec(row)
+                params.columnSpec = GridLayout.spec(col)
+                frameLayout.layoutParams = params
+                
+                gridLayout.addView(frameLayout)
+            }
+        }
     }
 }
