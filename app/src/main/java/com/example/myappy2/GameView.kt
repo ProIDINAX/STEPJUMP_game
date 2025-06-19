@@ -255,7 +255,7 @@ class GameView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(Color.rgb(30, 30, 40))
+        canvas.drawColor(Color.BLACK)
         if (!::board.isInitialized) return
 
         // Вычисляем отступ слева для центрирования уровня
