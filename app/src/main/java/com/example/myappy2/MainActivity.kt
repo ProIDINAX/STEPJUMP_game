@@ -84,8 +84,8 @@ class MainActivity : AppCompatActivity() {
         val jumpTypeface = ResourcesCompat.getFont(this, R.font.myfont)
         binding.gameControls.btnJump.typeface = jumpTypeface
 
-        // Устанавливаем кастомный шрифт для меню
-        val menuTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
+        // 🎮 ИСПРАВЛЕНО: Устанавливаем шрифт myfont для всего меню
+        val menuTypeface = ResourcesCompat.getFont(this, R.font.myfont)
         // Заголовок
         val menuTitle = findViewById<android.widget.TextView>(R.id.menuTitle)
         menuTitle?.typeface = menuTypeface
