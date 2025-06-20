@@ -144,6 +144,7 @@ class GameView @JvmOverloads constructor(
     private var isDeathAnimationActive = false // Флаг анимации смерти (вращение)
     private var deathAnimationStartTime = 0L
     private val deathAnimationDuration = 1500L // 1.5 секунды
+    private var isPlayerVisible = true // 🎮 НОВАЯ ПЕРЕМЕННАЯ: контроль видимости игрока
 
     // --- Переменные для стартовой анимации ---
     private var isStartCurtainActive = false
@@ -807,6 +808,9 @@ class GameView @JvmOverloads constructor(
 
     private fun drawPlayer(canvas: Canvas) {
         if (!::playerBitmap.isInitialized) return
+        
+        // 🎮 НЕ РИСУЕМ игрока если он скрыт!
+        if (!isPlayerVisible) return
 
         val matrix = Matrix()
         matrix.postTranslate(-playerBitmap.width / 2f, -playerBitmap.height / 2f)
@@ -919,6 +923,8 @@ class GameView @JvmOverloads constructor(
             // НЕ запускаем шторку сразу!
             handler.postDelayed({
                 isDeathAnimationActive = false
+                // 💀 СКРЫВАЕМ игрока после анимации смерти!
+                isPlayerVisible = false
                 isDeathCurtainActive = true
                 deathCurtainStartTime = System.currentTimeMillis()
                 deathCurtainProgress = 0f
@@ -1018,6 +1024,8 @@ class GameView @JvmOverloads constructor(
         enemyManager.clear()
         player.isDead = false
         player.deathRotation = 0f
+        // 👻 ПОКАЗЫВАЕМ игрока при респауне!
+        isPlayerVisible = true
         justRespawned = true
         respawnProtectionFrames = respawnProtectionDuration
         
@@ -1079,6 +1087,8 @@ class GameView @JvmOverloads constructor(
         isLevelComplete = false
         respawnProtectionFrames = 0 // Сбрасываем защиту
         player = Player(0f, 0f)
+        // 👻 СБРАСЫВАЕМ видимость игрока!
+        isPlayerVisible = true
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
@@ -1118,6 +1128,8 @@ class GameView @JvmOverloads constructor(
         minReachedRow = rows
         isGameOver = false
         isGameActive = false // Активируем только после интро
+        // 👻 ПОКАЗЫВАЕМ игрока при первом старте!
+        isPlayerVisible = true
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
