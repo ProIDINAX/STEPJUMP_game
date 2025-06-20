@@ -1029,9 +1029,6 @@ class GameView @JvmOverloads constructor(
             scrollSpeed = 1f
             targetScrollSpeed = 1f
             
-            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при респауне!
-            controlsListener?.onControlsEnableChanged(true)
-            
             // Создаем игрока и ставим в правильную позицию
             val startX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2 // 48f = player.size
             val startY = playerRow * cellSize + offsetY + (cellSize - 48f) / 2
@@ -1041,6 +1038,9 @@ class GameView @JvmOverloads constructor(
             updatePlayerPosition()
             startGameLoop()
             invalidate()
+            
+            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока!
+            controlsListener?.onControlsEnableChanged(true)
         }, startIntroDuration) // 2 секунды как в оригинале
     }
 
@@ -1137,8 +1137,6 @@ class GameView @JvmOverloads constructor(
             targetScrollSpeed = 1f
             justRespawned = true
             
-            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при начале игры!
-            controlsListener?.onControlsEnableChanged(true)
             // Ставим игрока
         val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
         val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
@@ -1149,6 +1147,9 @@ class GameView @JvmOverloads constructor(
             invalidate()
             startGameLoop()
             }
+            
+            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока!
+            controlsListener?.onControlsEnableChanged(true)
         }, startIntroDuration)
     }
 
