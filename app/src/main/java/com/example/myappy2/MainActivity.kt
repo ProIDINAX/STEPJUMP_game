@@ -47,7 +47,7 @@ class MainActivity : AppCompatActivity() {
             animateStartCurtain {
                 // После шторок скрываем меню, показываем GameView и запускаем интро
             binding.root.findViewById<View>(R.id.menuLayout).visibility = View.GONE
-            binding.root.findViewById<View>(R.id.gameControls).visibility = View.VISIBLE
+            // 🎮 НЕ показываем кнопки сразу! GameView сам их покажет через слушатель
             binding.root.findViewById<View>(R.id.gameView).visibility = View.VISIBLE
                 gameView.startGameIntro()
             }

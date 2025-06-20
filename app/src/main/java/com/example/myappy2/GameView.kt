@@ -1110,6 +1110,9 @@ class GameView @JvmOverloads constructor(
     }
 
     fun startGameIntro() {
+        // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ в начале игры!
+        controlsListener?.onControlsEnableChanged(false)
+        
         // Сбрасываем состояние игры
         score = 0
         minReachedRow = rows
