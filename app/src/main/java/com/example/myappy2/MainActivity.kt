@@ -255,18 +255,18 @@ class MainActivity : AppCompatActivity() {
         val tileSize = 50 // dp
         val tileSizePx = (tileSize * resources.displayMetrics.density).toInt()
         
-        // Определяем позиции букв в сетке 6x7
+        // Определяем позиции букв в сетке 6x7 (по макету)
         // STEP в ряду 2 (индекс 1), начиная с колонки 1
         val stepRow = 1
         val stepCols = arrayOf(1, 2, 3, 4) // S T E P
         val stepLetters = arrayOf("S", "T", "E", "P")
         
-        // & в ряду 4 (индекс 3), колонка 2 (по центру)
-        val ampRow = 3
+        // & в ряду 3 (индекс 2), колонка 2 (по центру)
+        val ampRow = 2
         val ampCol = 2
         
-        // JUMP в ряду 6 (индекс 5), начиная с колонки 1  
-        val jumpRow = 5
+        // JUMP в ряду 4 (индекс 3), начиная с колонки 1  
+        val jumpRow = 3
         val jumpCols = arrayOf(1, 2, 3, 4) // J U M P
         val jumpLetters = arrayOf("J", "U", "M", "P")
         
