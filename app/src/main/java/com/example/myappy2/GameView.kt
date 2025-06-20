@@ -15,6 +15,7 @@ import androidx.core.content.res.ResourcesCompat
 
 import com.example.myappy2.Cell
 import com.example.myappy2.model.Enemy
+import com.example.myappy2.model.Sticker
 
 class GameView @JvmOverloads constructor(
     context: Context,
@@ -176,6 +177,20 @@ class GameView @JvmOverloads constructor(
     private var gameOverPlayer: MediaPlayer? = null
     private var gameOverSoundPlayed = false
 
+    // --- Переменные для системы стикеров ---
+    private val stickerPaint = Paint().apply {
+        textAlign = Paint.Align.CENTER
+        isAntiAlias = true
+        isFakeBoldText = true
+    }
+    private var activeStickerEffects = mutableListOf<ActiveStickerEffect>()
+    
+    // Класс для активных эффектов стикеров
+    private data class ActiveStickerEffect(
+        val speedMultiplier: Float,
+        val endTime: Long
+    )
+
     init {
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -294,6 +309,13 @@ class GameView @JvmOverloads constructor(
                             
                             canvas.drawText("STAGE", centerX, stageY, stageEndPaint)
                             canvas.drawText("END", centerX, endY, stageEndPaint)
+                        }
+
+                        // Отрисовка стикера на платформе
+                        board[j][i].sticker?.let { sticker ->
+                            if (!sticker.isCollected) {
+                                drawSticker(canvas, sticker, leftOffset + i * cellSize, y)
+                            }
                         }
                     }
                 }
@@ -686,7 +708,12 @@ class GameView @JvmOverloads constructor(
         }
 
         if (!isGameActive || isPaused) return
-            player.update(System.currentTimeMillis())
+        
+        player.update(System.currentTimeMillis())
+        
+        // Обновляем стикеры и проверяем столкновения
+        updateStickerEffects()
+        checkStickerCollisions()
         
         // Обновляем врагов
         val currentTime = System.currentTimeMillis()
@@ -746,7 +773,7 @@ class GameView @JvmOverloads constructor(
         // Скроллинг уровня
         val oldOffsetY = offsetY
         if (scrollSpeed > 0) {
-        offsetY += scrollSpeed
+            offsetY += scrollSpeed
         }
         
         // Проверяем, пересекли ли мы границу клетки
@@ -1029,6 +1056,11 @@ class GameView @JvmOverloads constructor(
         justRespawned = true
         respawnProtectionFrames = respawnProtectionDuration
         
+        // Очищаем активные эффекты стикеров
+        activeStickerEffects.clear()
+        targetScrollSpeed = 1f
+        scrollSpeed = 1f
+        
         // Сбрасываем экраны смерти
         isDeathCurtainActive = false
         deathCurtainProgress = 0f
@@ -1096,6 +1128,9 @@ class GameView @JvmOverloads constructor(
         targetScrollSpeed = 1f
         enemyManager.clear()
         lastUpdateTime = System.currentTimeMillis()
+        
+        // Очищаем активные эффекты стикеров
+        activeStickerEffects.clear()
         
         // 🎮 Сбрасываем экран GAME OVER
         isGameOverScreenActive = false
@@ -1464,6 +1499,9 @@ class GameView @JvmOverloads constructor(
             createBasicPassableLevel()
         }
 
+        // Генерируем стикеры на платформах
+        generateStickers()
+
         // Устанавливаем начальную позицию игрока
         playerRow = rows - 1
         playerCol = cols / 2
@@ -1518,7 +1556,139 @@ class GameView @JvmOverloads constructor(
         }
     }
 
-    private fun updatePlayerPosition() {
+    /**
+     * Генерирует стикеры на случайных платформах
+     */
+    private fun generateStickers() {
+        val stickerChance = 15 // 15% шанс появления стикера на платформе
+        
+        // Генерируем стикеры только на обычных платформах (не в финальной области)
+        for (row in 10 until rows - 10) { // Избегаем начала и конца уровня
+            for (col in 0 until cols) {
+                val cell = board[row][col]
+                if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
+                    val stickerType = Sticker.StickerType.getRandomType()
+                    val stickerX = leftOffset + col * cellSize + cellSize / 2
+                    val stickerY = row * cellSize + cellSize / 2
+                    
+                    val sticker = Sticker(
+                        type = stickerType,
+                        x = stickerX,
+                        y = stickerY,
+                        isCollected = false
+                    )
+                    
+                    // Добавляем стикер к клетке
+                    board[row][col] = cell.copy(sticker = sticker)
+                }
+            }
+                 }
+     }
+
+     /**
+      * Отрисовывает стикер на платформе
+      */
+     private fun drawSticker(canvas: Canvas, sticker: Sticker, platformX: Float, platformY: Float) {
+         val centerX = platformX + cellSize / 2
+         val centerY = platformY + cellSize / 2
+         
+         // Размер стикера - 60% от размера клетки
+         val stickerSize = cellSize * 0.6f
+         val stickerRadius = stickerSize / 2
+         
+         // Рисуем круглый фон стикера
+         stickerPaint.apply {
+             color = sticker.type.color
+             style = Paint.Style.FILL
+         }
+         canvas.drawCircle(centerX, centerY, stickerRadius, stickerPaint)
+         
+         // Рисуем белую обводку
+         stickerPaint.apply {
+             color = Color.WHITE
+             style = Paint.Style.STROKE
+             strokeWidth = 3f
+         }
+         canvas.drawCircle(centerX, centerY, stickerRadius, stickerPaint)
+         
+         // Рисуем символ стикера
+         stickerPaint.apply {
+             color = Color.WHITE
+             style = Paint.Style.FILL
+             textSize = cellSize * 0.4f
+             strokeWidth = 0f
+         }
+         canvas.drawText(sticker.type.symbol, centerX, centerY + stickerPaint.textSize / 3, stickerPaint)
+     }
+
+     /**
+      * Проверяет столкновение игрока со стикерами и применяет их эффекты
+      */
+     private fun checkStickerCollisions() {
+         val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
+         currentCell?.sticker?.let { sticker ->
+             if (!sticker.isCollected) {
+                 // Применяем эффект стикера
+                 val effect = sticker.applyEffect()
+                 applyStickerEffect(effect)
+                 
+                 // Помечаем стикер как собранный
+                 board[playerRow][playerCol] = currentCell.copy(
+                     sticker = sticker.copy(isCollected = true)
+                 )
+             }
+         }
+     }
+
+     /**
+      * Применяет эффект стикера к игре
+      */
+     private fun applyStickerEffect(effect: com.example.myappy2.model.StickerEffect) {
+         // Изменение очков
+         if (effect.scoreChange != 0) {
+             score = maxOf(0, score + effect.scoreChange)
+         }
+         
+         // Изменение жизней
+         if (effect.livesChange != 0) {
+             lives = maxOf(0, lives + effect.livesChange)
+         }
+         
+         // Мгновенная смерть
+         if (effect.instantDeath) {
+             gameOver()
+             return
+         }
+         
+         // Временные эффекты скорости
+         if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
+             val endTime = System.currentTimeMillis() + effect.duration
+             activeStickerEffects.add(ActiveStickerEffect(effect.speedMultiplier, endTime))
+         }
+     }
+
+     /**
+      * Обновляет активные эффекты стикеров
+      */
+     private fun updateStickerEffects() {
+         val currentTime = System.currentTimeMillis()
+         activeStickerEffects.removeAll { it.endTime <= currentTime }
+         
+         // Применяем активные эффекты к скорости скроллинга
+         var totalSpeedMultiplier = 1.0f
+         for (effect in activeStickerEffects) {
+             totalSpeedMultiplier *= effect.speedMultiplier
+         }
+         
+         // Применяем к целевой скорости
+         if (activeStickerEffects.isNotEmpty()) {
+             targetScrollSpeed = 1f * totalSpeedMultiplier
+         } else {
+             targetScrollSpeed = 1f
+         }
+     }
+
+     private fun updatePlayerPosition() {
         // Проверяем безопасность позиции
         if (playerRow < 0 || playerRow >= rows || playerCol < 0 || playerCol >= cols || 
             !board[playerRow][playerCol].isPlatform) {
