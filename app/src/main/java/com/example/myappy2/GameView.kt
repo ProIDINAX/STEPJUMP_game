@@ -55,7 +55,7 @@ class GameView @JvmOverloads constructor(
     private var tapTime = 0L
     private var lastTapTime = 0L
     private var isFirstTap = true
-    private val tapTimeout = 300L // Минимальное время между нажатиями в миллисекундах
+    private val tapTimeout = 100L // Минимальное время между нажатиями в миллисекундах (ещё меньше)
     private var isProcessingTap = false // Флаг для предотвращения множественных нажатий
     
     // Новые переменные
@@ -97,6 +97,12 @@ class GameView @JvmOverloads constructor(
     private val levelTransitionDelay = 2000L // Задержка перед следующим уровнем
 
     private var canJumpOverGaps = false // Флаг для режима прыжков через пустоты
+    private var useSwipeControls = false // Флаг для сенсорного управления
+    private lateinit var swipeDetector: SwipeDetector
+    
+    // Переменные для дабл-тапа
+    private var lastTapTimeForJump = 0L
+    private val doubleTapTimeout = 300L // Максимальное время между тапами для дабл-тапа
 
     // Добавляем переменные для паузы
     private var isPaused = false
@@ -203,6 +209,7 @@ class GameView @JvmOverloads constructor(
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
         canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
+        useSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, false)
 
         // Сначала создаём игрока
         player = Player(0f, 0f).apply {
@@ -274,6 +281,11 @@ class GameView @JvmOverloads constructor(
         
         // Загружаем иконки стикеров
         loadStickerIcons()
+        
+        // Инициализируем детектор свайпов
+        swipeDetector = SwipeDetector { direction, length ->
+            handleSwipe(direction, length)
+        }
     }
     
     /**
@@ -1156,8 +1168,8 @@ class GameView @JvmOverloads constructor(
             startGameLoop()
             invalidate()
             
-            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока!
-            controlsListener?.onControlsEnableChanged(true)
+            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока (только если не используются свайпы)!
+            controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration) // 2 секунды как в оригинале
     }
 
@@ -1179,6 +1191,23 @@ class GameView @JvmOverloads constructor(
 
     fun setControlsListener(listener: ControlsListener) {
         controlsListener = listener
+    }
+
+    /**
+     * Обновляет настройки игры без перезапуска
+     */
+    fun updateSettings() {
+        val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
+        val newUseSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, false)
+        
+        if (newUseSwipeControls != useSwipeControls) {
+            useSwipeControls = newUseSwipeControls
+            // Обновляем видимость кнопок только если игра активна
+            if (isGameActive) {
+                controlsListener?.onControlsEnableChanged(!useSwipeControls)
+            }
+        }
     }
 
     fun resetGame() {
@@ -1265,18 +1294,18 @@ class GameView @JvmOverloads constructor(
             justRespawned = true
             
             // Ставим игрока
-        val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
-        val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
-        player = Player(startX, startY)
+            val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+            val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+            player = Player(startX, startY)
             player.turnUp()
-        if (board[playerRow][playerCol].isPlatform) {
-            updatePlayerPosition()
-            invalidate()
-            startGameLoop()
+            if (board[playerRow][playerCol].isPlatform) {
+                updatePlayerPosition()
+                invalidate()
+                startGameLoop()
             }
             
-            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока!
-            controlsListener?.onControlsEnableChanged(true)
+            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока (только если не используются свайпы)!
+            controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration)
     }
 
@@ -1444,7 +1473,7 @@ class GameView @JvmOverloads constructor(
                     isMoving = false
                     isWalking = false // Отключаем анимацию ходьбы
                     walkFrame = 0
-            } else {
+                } else {
                     // Продолжаем движение
                     val progress = moveTime / moveDuration.toFloat()
                     x = lerp(startX, targetX, progress)
@@ -1890,8 +1919,58 @@ class GameView @JvmOverloads constructor(
     }
 
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
-        event?.let { handleTouch(it) }
+        event?.let { 
+            if (useSwipeControls && isGameActive) {
+                // Проверяем дабл-тап для прыжка ПЕРЕД обработкой свайпов
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    val currentTime = System.currentTimeMillis()
+                    android.util.Log.d("GameView", "ACTION_DOWN, время с последнего тапа: ${currentTime - lastTapTimeForJump}ms")
+                    
+                    if (currentTime - lastTapTimeForJump < doubleTapTimeout && lastTapTimeForJump > 0) {
+                        // Дабл-тап обнаружен - прыгаем!
+                        android.util.Log.d("GameView", "ДАБЛ-ТАП ОБНАРУЖЕН - ПРЫЖОК!")
+                        handleJumpButton()
+                        lastTapTimeForJump = 0L // Сбрасываем
+                        return true
+                    } else {
+                        lastTapTimeForJump = currentTime
+                        android.util.Log.d("GameView", "Первый тап зафиксирован")
+                    }
+                }
+                
+                // Всегда передаем события в SwipeDetector, но он не блокирует дабл-тап
+                swipeDetector.onTouchEvent(it)
+                return true
+            }
+            // Fallback на обычные касания (кнопки)
+            handleTouch(it)
+        }
         return true
+    }
+
+    /**
+     * Обрабатывает свайпы пользователя
+     * Логика: свайп = точно как кнопка направления, дабл-тап = прыжок
+     */
+    private fun handleSwipe(direction: SwipeDetector.SwipeDirection, length: SwipeDetector.SwipeLength) {
+        try {
+            if (!isGameActive || isPaused) return
+            
+            // Преобразуем направление свайпа в направление игрока
+            val swipeDirection = when (direction) {
+                SwipeDetector.SwipeDirection.UP -> Player.Direction.UP
+                SwipeDetector.SwipeDirection.DOWN -> Player.Direction.DOWN
+                SwipeDetector.SwipeDirection.LEFT -> Player.Direction.LEFT
+                SwipeDetector.SwipeDirection.RIGHT -> Player.Direction.RIGHT
+            }
+            
+            android.util.Log.d("GameView", "СВАЙП ОБРАБАТЫВАЕТСЯ: $direction -> $swipeDirection")
+            
+            // Свайп работает ТОЧНО как кнопка направления
+            handleDirectionButton(swipeDirection)
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка обработки свайпа: ${e.message}")
+        }
     }
 
     private fun completeLevel() {

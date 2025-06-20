@@ -24,6 +24,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var gameView: GameView
     // 🎮 Убрали gameOverPlayer - теперь звук проигрывается в GameView
     private var menuMusicPlayer: MediaPlayer? = null
+    
+    companion object {
+        private const val SETTINGS_REQUEST_CODE = 1001
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,11 +172,21 @@ class MainActivity : AppCompatActivity() {
 
         val buttonSettings = findViewById<Button>(R.id.buttonSettings)
         buttonSettings.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            val settingsIntent = Intent(this, SettingsActivity::class.java)
+            startActivityForResult(settingsIntent, SETTINGS_REQUEST_CODE)
         }
         
         // 🎵 Запускаем фоновую музыку меню
         startMenuMusic()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        
+        if (requestCode == SETTINGS_REQUEST_CODE) {
+            // Обновляем настройки в GameView когда возвращаемся из настроек
+            gameView.updateSettings()
+        }
     }
 
     private fun animateStartCurtain(onEnd: () -> Unit) {
