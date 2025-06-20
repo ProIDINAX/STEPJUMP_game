@@ -34,13 +34,13 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:layout_gravity="center|bottom"
-            android:layout_marginBottom="80dp">
+            android:layout_marginBottom="208dp">
 
             <Button
                 android:id="@+id/startButton"
                 android:layout_width="200dp"
                 android:layout_height="wrap_content"
-                android:text="начать игру"
+                android:text="НАЧАТЬ ИГРУ"
                 android:textSize="16sp"
                 android:layout_marginBottom="20dp"/>
 
@@ -48,7 +48,7 @@
                 android:id="@+id/recordsButton"
                 android:layout_width="200dp"
                 android:layout_height="wrap_content"
-                android:text="рекорды"
+                android:text="РЕКОРДЫ"
                 android:textSize="16sp"
                 android:layout_marginBottom="20dp"/>
 

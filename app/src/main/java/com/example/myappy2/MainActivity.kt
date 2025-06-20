@@ -23,6 +23,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var gameView: GameView
     // 🎮 Убрали gameOverPlayer - теперь звук проигрывается в GameView
+    private var menuMusicPlayer: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +44,9 @@ class MainActivity : AppCompatActivity() {
 
         // Настройка кнопок меню
         binding.startButton.setOnClickListener {
+            // 🎵 Останавливаем музыку меню при запуске игры
+            stopMenuMusic()
+            
             // Сначала запускаем анимацию шторок поверх меню
             animateStartCurtain {
                 // После шторок скрываем меню, показываем GameView и запускаем интро
@@ -112,6 +116,8 @@ class MainActivity : AppCompatActivity() {
                             gameView.visibility = View.GONE
                             binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
                             binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
+                            // 🎵 Запускаем музыку меню при возврате
+                            startMenuMusic()
                         }
                         .setCancelable(false)
                         .show()
@@ -134,6 +140,9 @@ class MainActivity : AppCompatActivity() {
                 
                 // Сбрасываем игру для следующего запуска
                 gameView.resetGame()
+                
+                // 🎵 Запускаем музыку меню при возврате после game over
+                startMenuMusic()
                 
                 // Показываем Toast с результатом (опционально)
                 if (isVictory) {
@@ -161,6 +170,9 @@ class MainActivity : AppCompatActivity() {
         buttonSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        
+        // 🎵 Запускаем фоновую музыку меню
+        startMenuMusic()
     }
 
     private fun animateStartCurtain(onEnd: () -> Unit) {
@@ -256,18 +268,17 @@ class MainActivity : AppCompatActivity() {
         val screenHeight = resources.displayMetrics.heightPixels
         val tileSizePx = minOf(screenWidth / 6, screenHeight / 13) // Подгоняем под экран
         
-        // Определяем позиции букв в сетке 6x13 (по макету)
-        // STEP в ряду 4 (индекс 3), начиная с колонки 1
-        val stepRow = 3
+        // Определяем позиции букв в сетке 6x13 (ряды 2-4)
+        // STEP в ряду 2 (индекс 1), начиная с колонки 1
+        val stepRow = 1
         val stepCols = arrayOf(1, 2, 3, 4) // S T E P
         val stepLetters = arrayOf("S", "T", "E", "P")
         
-        // & в ряду 6 (индекс 5), колонка 2 (по центру)  
-        val ampRow = 5
-        val ampCol = 2
+        // & в ряду 3 (индекс 2), на границе 3-4 плитки (между колонками 2 и 3)
+        val ampRow = 2
         
-        // JUMP в ряду 8 (индекс 7), начиная с колонки 1  
-        val jumpRow = 7
+        // JUMP в ряду 4 (индекс 3), начиная с колонки 1  
+        val jumpRow = 3
         val jumpCols = arrayOf(1, 2, 3, 4) // J U M P
         val jumpLetters = arrayOf("J", "U", "M", "P")
         
@@ -293,10 +304,7 @@ class MainActivity : AppCompatActivity() {
                     if (index >= 0) letterText = stepLetters[index]
                 }
                 
-                // Проверяем &
-                if (row == ampRow && col == ampCol) {
-                    letterText = "&"
-                }
+                // & размещается отдельно поверх сетки
                 
                 // Проверяем JUMP
                 if (row == jumpRow && col in jumpCols) {
@@ -309,7 +317,7 @@ class MainActivity : AppCompatActivity() {
                     val textView = android.widget.TextView(this)
                     textView.text = letterText
                     // Размер текста пропорционален размеру плитки
-                    textView.textSize = (tileSizePx * 0.4f) / resources.displayMetrics.density // ~40% от размера плитки
+                    textView.textSize = (tileSizePx * 0.5f) / resources.displayMetrics.density // ~40% от размера плитки
                     textView.setTextColor(android.graphics.Color.WHITE)
                     textView.typeface = titleTypeface
                     textView.gravity = android.view.Gravity.CENTER
@@ -332,5 +340,74 @@ class MainActivity : AppCompatActivity() {
                 gridLayout.addView(frameLayout)
             }
         }
+        
+        // Добавляем знак "&" точно между плитками 2 и 3 в ряду 3
+        val ampTextView = android.widget.TextView(this)
+        ampTextView.text = "&"
+        ampTextView.textSize = (tileSizePx * 0.4f) / resources.displayMetrics.density
+        ampTextView.setTextColor(android.graphics.Color.WHITE)
+        ampTextView.typeface = titleTypeface
+        ampTextView.gravity = android.view.Gravity.CENTER
+        
+        // Позиционируем точно между плитками
+        val ampParams = FrameLayout.LayoutParams(tileSizePx, tileSizePx)
+        ampParams.leftMargin = (tileSizePx * 2.5f).toInt() // Между колонками 2 и 3
+        ampParams.topMargin = tileSizePx * ampRow
+        ampTextView.layoutParams = ampParams
+        
+        // Добавляем поверх сетки
+        val menuContainer = findViewById<FrameLayout>(R.id.menuLayout)
+        menuContainer.addView(ampTextView)
+    }
+    
+    // 🎵 Методы управления фоновой музыкой меню
+    private fun startMenuMusic() {
+        try {
+            // Останавливаем предыдущий проигрыватель, если есть
+            stopMenuMusic()
+            
+            // Создаем новый проигрыватель для game_over_mix
+            menuMusicPlayer = MediaPlayer.create(this, R.raw.game_over_mix)
+            menuMusicPlayer?.apply {
+                isLooping = true // Зацикливаем музыку
+                start()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+    
+    private fun stopMenuMusic() {
+        try {
+            menuMusicPlayer?.apply {
+                if (isPlaying) {
+                    stop()
+                }
+                release()
+            }
+            menuMusicPlayer = null
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+    
+    override fun onPause() {
+        super.onPause()
+        // Останавливаем музыку меню при сворачивании приложения
+        stopMenuMusic()
+    }
+    
+    override fun onResume() {
+        super.onResume()
+        // Возобновляем музыку меню если мы в меню
+        if (binding.root.findViewById<View>(R.id.menuLayout).visibility == View.VISIBLE) {
+            startMenuMusic()
+        }
+    }
+    
+    override fun onDestroy() {
+        super.onDestroy()
+        // Освобождаем ресурсы при уничтожении активности
+        stopMenuMusic()
     }
 }
