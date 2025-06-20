@@ -995,6 +995,12 @@ class GameView @JvmOverloads constructor(
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize) // Как при первом старте
         
+        // 🎯 СРАЗУ перемещаем игрока на новое место!
+        val newStartX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2
+        val newStartY = playerRow * cellSize + offsetY + (cellSize - 48f) / 2
+        player.x = newStartX
+        player.y = newStartY
+        
         // 🎵 Воспроизводим музыку старта
         try {
             mediaPlayer?.release()
