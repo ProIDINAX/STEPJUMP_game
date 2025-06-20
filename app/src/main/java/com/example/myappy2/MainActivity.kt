@@ -251,27 +251,28 @@ class MainActivity : AppCompatActivity() {
         val gridLayout = findViewById<GridLayout>(R.id.titleGrid)
         val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
         
-        // Размер одной плитки
-        val tileSize = 50 // dp
-        val tileSizePx = (tileSize * resources.displayMetrics.density).toInt()
+        // Размер одной плитки (~160x160 пикселей)
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val tileSizePx = minOf(screenWidth / 6, screenHeight / 13) // Подгоняем под экран
         
-        // Определяем позиции букв в сетке 6x7 (по макету)
-        // STEP в ряду 2 (индекс 1), начиная с колонки 1
-        val stepRow = 1
+        // Определяем позиции букв в сетке 6x13 (по макету)
+        // STEP в ряду 4 (индекс 3), начиная с колонки 1
+        val stepRow = 3
         val stepCols = arrayOf(1, 2, 3, 4) // S T E P
         val stepLetters = arrayOf("S", "T", "E", "P")
         
-        // & в ряду 3 (индекс 2), колонка 2 (по центру)
-        val ampRow = 2
+        // & в ряду 6 (индекс 5), колонка 2 (по центру)  
+        val ampRow = 5
         val ampCol = 2
         
-        // JUMP в ряду 4 (индекс 3), начиная с колонки 1  
-        val jumpRow = 3
+        // JUMP в ряду 8 (индекс 7), начиная с колонки 1  
+        val jumpRow = 7
         val jumpCols = arrayOf(1, 2, 3, 4) // J U M P
         val jumpLetters = arrayOf("J", "U", "M", "P")
         
-        // Создаем все 42 плитки (6 колонок x 7 рядов)
-        for (row in 0 until 7) {
+        // Создаем все 78 плиток (6 колонок x 13 рядов)
+        for (row in 0 until 13) {
             for (col in 0 until 6) {
                 val frameLayout = FrameLayout(this)
                 
@@ -307,7 +308,8 @@ class MainActivity : AppCompatActivity() {
                 if (letterText.isNotEmpty()) {
                     val textView = android.widget.TextView(this)
                     textView.text = letterText
-                    textView.textSize = 24f
+                    // Размер текста пропорционален размеру плитки
+                    textView.textSize = (tileSizePx * 0.4f) / resources.displayMetrics.density // ~40% от размера плитки
                     textView.setTextColor(android.graphics.Color.WHITE)
                     textView.typeface = titleTypeface
                     textView.gravity = android.view.Gravity.CENTER

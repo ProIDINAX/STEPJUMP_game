@@ -10,59 +10,66 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/menuLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:gravity="center"
         android:background="#000000">
 
-        <!-- Сетка 6x7 плиток с заголовком STEP&JUMP -->
+        <!-- Сетка 6x13 плиток с заголовком STEP&JUMP (фон) -->
         <GridLayout
             android:id="@+id/titleGrid"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:columnCount="6"
-            android:rowCount="7"
-            android:layout_marginBottom="50dp">
+            android:rowCount="13">
 
             <!-- Плитки будут создаваться программно в MainActivity -->
 
         </GridLayout>
 
-        <Button
-            android:id="@+id/startButton"
-            android:layout_width="200dp"
+        <!-- Кнопки меню поверх сетки -->
+        <LinearLayout
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="начать игру"
-            android:textSize="16sp"
-            android:layout_marginBottom="20dp"/>
+            android:orientation="vertical"
+            android:layout_gravity="center|bottom"
+            android:layout_marginBottom="80dp">
 
-        <Button
-            android:id="@+id/recordsButton"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:text="рекорды"
-            android:textSize="16sp"
-            android:layout_marginBottom="20dp"/>
+            <Button
+                android:id="@+id/startButton"
+                android:layout_width="200dp"
+                android:layout_height="wrap_content"
+                android:text="начать игру"
+                android:textSize="16sp"
+                android:layout_marginBottom="20dp"/>
 
-        <Button
-            android:id="@+id/buttonSettings"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:text="настройки"
-            android:textSize="16sp"
-            android:layout_marginBottom="20dp"/>
+            <Button
+                android:id="@+id/recordsButton"
+                android:layout_width="200dp"
+                android:layout_height="wrap_content"
+                android:text="рекорды"
+                android:textSize="16sp"
+                android:layout_marginBottom="20dp"/>
 
-        <Button
-            android:id="@+id/exitButton"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:text="выход"
-            android:textSize="16sp"/>
+            <Button
+                android:id="@+id/buttonSettings"
+                android:layout_width="200dp"
+                android:layout_height="wrap_content"
+                android:text="настройки"
+                android:textSize="16sp"
+                android:layout_marginBottom="20dp"/>
 
-    </LinearLayout>
+            <Button
+                android:id="@+id/exitButton"
+                android:layout_width="200dp"
+                android:layout_height="wrap_content"
+                android:text="выход"
+                android:textSize="16sp"/>
+
+        </LinearLayout>
+
+    </FrameLayout>
 
     <include
         android:id="@+id/gameControls"
