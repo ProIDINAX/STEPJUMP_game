@@ -1592,33 +1592,84 @@ class GameView @JvmOverloads constructor(
          val centerX = platformX + cellSize / 2
          val centerY = platformY + cellSize / 2
          
-         // Размер стикера - 60% от размера клетки
-         val stickerSize = cellSize * 0.6f
-         val stickerRadius = stickerSize / 2
+         // Размер стикера - 80% от размера клетки
+         val stickerSize = cellSize * 0.8f
          
-         // Рисуем круглый фон стикера
-         stickerPaint.apply {
-             color = sticker.type.color
+         // Настройки для черного контрастного стиля
+         val iconPaint = Paint().apply {
+             color = Color.BLACK
              style = Paint.Style.FILL
+             textAlign = Paint.Align.CENTER
+             isAntiAlias = true
+             isFakeBoldText = true
+             textSize = stickerSize * 0.5f // Увеличиваем размер иконки
          }
-         canvas.drawCircle(centerX, centerY, stickerRadius, stickerPaint)
          
-         // Рисуем белую обводку
-         stickerPaint.apply {
+         val labelPaint = Paint().apply {
+             color = Color.BLACK
+             style = Paint.Style.FILL
+             textAlign = Paint.Align.CENTER
+             isAntiAlias = true
+             isFakeBoldText = false
+             textSize = cellSize * 0.12f // Уменьшаем размер подписи
+             typeface = customTypeface
+         }
+         
+         // Белый фон для контраста (опционально, для лучшей видимости)
+         val backgroundPaint = Paint().apply {
              color = Color.WHITE
+             style = Paint.Style.FILL
+             alpha = 200 // Полупрозрачный
+         }
+         
+         // Рисуем белый фон под стикером
+         val backgroundRect = RectF(
+             centerX - stickerSize/2,
+             centerY - stickerSize/2,
+             centerX + stickerSize/2,
+             centerY + stickerSize/2
+         )
+         canvas.drawRoundRect(backgroundRect, 8f, 8f, backgroundPaint)
+         
+         // Рисуем черную рамку
+         val borderPaint = Paint().apply {
+             color = Color.BLACK
              style = Paint.Style.STROKE
-             strokeWidth = 3f
+             strokeWidth = 2f
          }
-         canvas.drawCircle(centerX, centerY, stickerRadius, stickerPaint)
+         canvas.drawRoundRect(backgroundRect, 8f, 8f, borderPaint)
          
-         // Рисуем символ стикера
-         stickerPaint.apply {
-             color = Color.WHITE
-             style = Paint.Style.FILL
-             textSize = cellSize * 0.4f
-             strokeWidth = 0f
+         // Позиции для иконки и текста
+         val iconY = centerY - cellSize * 0.1f // Иконка чуть выше центра
+         val labelY = centerY + cellSize * 0.2f // Подпись ниже иконки
+         
+         // Рисуем иконку и подпись в зависимости от типа стикера
+         when (sticker.type) {
+             Sticker.StickerType.SCORE_BONUS -> {
+                 canvas.drawText("+", centerX, iconY, iconPaint)
+                 canvas.drawText("ОЧКИ", centerX, labelY, labelPaint)
+             }
+             Sticker.StickerType.EXTRA_LIFE -> {
+                 canvas.drawText("♥", centerX, iconY, iconPaint)
+                 canvas.drawText("ЖИЗНЬ", centerX, labelY, labelPaint)
+             }
+             Sticker.StickerType.SPEED_UP -> {
+                 canvas.drawText("▲", centerX, iconY, iconPaint)
+                 canvas.drawText("БЫСТРЕЕ", centerX, labelY, labelPaint)
+             }
+             Sticker.StickerType.SLOW_DOWN -> {
+                 canvas.drawText("▼", centerX, iconY, iconPaint)
+                 canvas.drawText("МЕДЛЕННЕЙ", centerX, labelY, labelPaint)
+             }
+             Sticker.StickerType.SCORE_PENALTY -> {
+                 canvas.drawText("−", centerX, iconY, iconPaint)
+                 canvas.drawText("ШТРАФ", centerX, labelY, labelPaint)
+             }
+             Sticker.StickerType.INSTANT_DEATH -> {
+                 canvas.drawText("✕", centerX, iconY, iconPaint)
+                 canvas.drawText("СМЕРТЬ", centerX, labelY, labelPaint)
+             }
          }
-         canvas.drawText(sticker.type.symbol, centerX, centerY + stickerPaint.textSize / 3, stickerPaint)
      }
 
      /**

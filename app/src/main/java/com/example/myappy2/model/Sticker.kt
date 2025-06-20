@@ -1,7 +1,5 @@
 package com.example.myappy2.model
 
-import android.graphics.Color
-
 /**
  * Класс для представления стикеров на платформах
  */
@@ -14,22 +12,20 @@ data class Sticker(
     
     enum class StickerType(
         val displayName: String,
-        val color: Int,
-        val symbol: String,
         val scoreValue: Int,
         val description: String
     ) {
         // Бонусные стикеры
-        SCORE_BONUS("Очки", Color.YELLOW, "+", 100, "Дает дополнительные очки"),
-        EXTRA_LIFE("Жизнь", Color.RED, "♥", 0, "Дает дополнительную жизнь"),
+        SCORE_BONUS("Очки", 100, "Дает дополнительные очки"),
+        EXTRA_LIFE("Жизнь", 0, "Дает дополнительную жизнь"),
         
         // Особые эффекты  
-        SPEED_UP("Ускорение", Color.CYAN, "↑", 50, "Временно ускоряет игру"),
-        SLOW_DOWN("Замедление", Color.BLUE, "↓", 50, "Временно замедляет игру"),
+        SPEED_UP("Ускорение", 50, "Временно ускоряет игру"),
+        SLOW_DOWN("Замедление", 50, "Временно замедляет игру"),
         
         // Негативные стикеры
-        SCORE_PENALTY("Штраф", Color.MAGENTA, "-", -50, "Отнимает очки"),
-        INSTANT_DEATH("Смерть", Color.BLACK, "☠", 0, "Мгновенная смерть");
+        SCORE_PENALTY("Штраф", -50, "Отнимает очки"),
+        INSTANT_DEATH("Смерть", 0, "Мгновенная смерть");
         
         companion object {
             /**
