@@ -26,6 +26,10 @@ class GameView @JvmOverloads constructor(
         fun onGameOver(score: Int, isVictory: Boolean = false)
     }
 
+    interface ControlsListener {
+        fun onControlsEnableChanged(enabled: Boolean)
+    }
+
     // private lateinit var platformBitmap: Bitmap
     private lateinit var playerBitmap: Bitmap
     private lateinit var playerWalkBitmap1: Bitmap // Первый спрайт анимации шага
@@ -78,6 +82,7 @@ class GameView @JvmOverloads constructor(
     private var width = 0
     private var height = 0
     private var gameOverListener: GameOverListener? = null
+    private var controlsListener: ControlsListener? = null
     private var leftOffset = 0f
     private var isGameActive = false
     private val handler = Handler()
@@ -886,6 +891,9 @@ class GameView @JvmOverloads constructor(
 
     private fun gameOver() {
         if (!player.isDead) {
+            // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при смерти!
+            controlsListener?.onControlsEnableChanged(false)
+            
             // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь сразу при смерти!
             lives--
             
@@ -1021,6 +1029,9 @@ class GameView @JvmOverloads constructor(
             scrollSpeed = 1f
             targetScrollSpeed = 1f
             
+            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при респауне!
+            controlsListener?.onControlsEnableChanged(true)
+            
             // Создаем игрока и ставим в правильную позицию
             val startX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2 // 48f = player.size
             val startY = playerRow * cellSize + offsetY + (cellSize - 48f) / 2
@@ -1047,6 +1058,10 @@ class GameView @JvmOverloads constructor(
 
     fun setGameOverListener(listener: GameOverListener) {
         gameOverListener = listener
+    }
+
+    fun setControlsListener(listener: ControlsListener) {
+        controlsListener = listener
     }
 
     fun resetGame() {
@@ -1121,6 +1136,9 @@ class GameView @JvmOverloads constructor(
             scrollSpeed = 1f
             targetScrollSpeed = 1f
             justRespawned = true
+            
+            // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при начале игры!
+            controlsListener?.onControlsEnableChanged(true)
             // Ставим игрока
         val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
         val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2

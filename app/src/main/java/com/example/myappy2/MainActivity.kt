@@ -144,6 +144,19 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // 🎮 НОВАЯ ЛОГИКА: Обработчик состояния кнопок управления
+        gameView.setControlsListener(object : GameView.ControlsListener {
+            override fun onControlsEnableChanged(enabled: Boolean) {
+                runOnUiThread {
+                    if (enabled) {
+                        showGameControls()
+                    } else {
+                        hideGameControls()
+                    }
+                }
+            }
+        })
+
         val buttonSettings = findViewById<Button>(R.id.buttonSettings)
         buttonSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -204,6 +217,34 @@ class MainActivity : AppCompatActivity() {
             }
         }
         handler.post(runnable)
+    }
+
+    // 🎮 НОВЫЕ МЕТОДЫ: Управление видимостью кнопок управления
+    fun hideGameControls() {
+        val controlsView = binding.gameControls.root
+        if (controlsView.visibility == View.VISIBLE) {
+            controlsView.animate()
+                .alpha(0f)
+                .setDuration(300)
+                .withEndAction {
+                    controlsView.visibility = View.INVISIBLE
+                    controlsView.isEnabled = false
+                }
+                .start()
+        }
+    }
+
+    fun showGameControls() {
+        val controlsView = binding.gameControls.root
+        if (controlsView.visibility != View.VISIBLE) {
+            controlsView.visibility = View.VISIBLE
+            controlsView.alpha = 0f
+            controlsView.isEnabled = true
+            controlsView.animate()
+                .alpha(1f)
+                .setDuration(300)
+                .start()
+        }
     }
 
     private fun createTitleGrid() {
