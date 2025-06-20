@@ -171,6 +171,14 @@ class GameView @JvmOverloads constructor(
 
     private var customTypeface: Typeface? = null
 
+    // --- Переменные для иконок стикеров ---
+    private lateinit var stickerScoreIcon: Bitmap
+    private lateinit var stickerLifeIcon: Bitmap  
+    private lateinit var stickerSpeedUpIcon: Bitmap
+    private lateinit var stickerSpeedDownIcon: Bitmap
+    private lateinit var stickerPenaltyIcon: Bitmap
+    private lateinit var stickerDeathIcon: Bitmap
+
     // --- Переменные для экрана GAME OVER ---
     private var isGameOverScreenActive = false
     private var gameOverStartTime = 0L
@@ -263,6 +271,69 @@ class GameView @JvmOverloads constructor(
         enemyManager.onEnemySpawn = { onEnemySpawn() }
 
         customTypeface = ResourcesCompat.getFont(context, R.font.myfont)
+        
+        // Загружаем иконки стикеров
+        loadStickerIcons()
+    }
+    
+    /**
+     * Загружает иконки стикеров из ресурсов или создает заглушки
+     */
+    private fun loadStickerIcons() {
+        try {
+            // Пытаемся загрузить PNG иконки из drawable
+            stickerScoreIcon = tryLoadIcon(R.drawable.sticker_score) ?: createPlaceholderIcon(Color.GREEN)
+            stickerLifeIcon = tryLoadIcon(R.drawable.sticker_life) ?: createPlaceholderIcon(Color.RED)
+            stickerSpeedUpIcon = tryLoadIcon(R.drawable.sticker_speed_up) ?: createPlaceholderIcon(Color.BLUE)
+            stickerSpeedDownIcon = tryLoadIcon(R.drawable.sticker_speed_down) ?: createPlaceholderIcon(Color.CYAN)
+            stickerPenaltyIcon = tryLoadIcon(R.drawable.sticker_penalty) ?: createPlaceholderIcon(Color.MAGENTA)
+            stickerDeathIcon = tryLoadIcon(R.drawable.sticker_death) ?: createPlaceholderIcon(Color.BLACK)
+        } catch (e: Exception) {
+            // Fallback на заглушки при любой ошибке
+            val defaultIcon = createPlaceholderIcon(Color.GRAY)
+            stickerScoreIcon = defaultIcon
+            stickerLifeIcon = defaultIcon
+            stickerSpeedUpIcon = defaultIcon
+            stickerSpeedDownIcon = defaultIcon
+            stickerPenaltyIcon = defaultIcon
+            stickerDeathIcon = defaultIcon
+        }
+    }
+    
+    /**
+     * Пытается загрузить иконку из ресурсов, возвращает null при ошибке
+     */
+    private fun tryLoadIcon(resourceId: Int): Bitmap? {
+        return try {
+            BitmapFactory.decodeResource(resources, resourceId)
+        } catch (e: Exception) {
+            null // Файл не найден
+        }
+    }
+    
+    /**
+     * Создает иконку-заглушку указанного цвета
+     */
+    private fun createPlaceholderIcon(color: Int): Bitmap {
+        val size = 48
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).apply {
+                drawColor(Color.TRANSPARENT)
+                val paint = Paint().apply {
+                    this.color = color
+                    style = Paint.Style.FILL
+                    strokeWidth = 3f
+                }
+                // Рисуем простую иконку - квадрат с рамкой
+                drawRect(4f, 4f, size - 4f, size - 4f, paint)
+                paint.apply {
+                    this.color = Color.WHITE
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f
+                }
+                drawRect(4f, 4f, size - 4f, size - 4f, paint)
+            }
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -1592,17 +1663,17 @@ class GameView @JvmOverloads constructor(
          val centerX = platformX + cellSize / 2
          val centerY = platformY + cellSize / 2
          
-         // Размер стикера - 80% от размера клетки
-         val stickerSize = cellSize * 0.8f
+         // Размер стикера - 60% от размера клетки
+         val stickerSize = cellSize * 0.6f
          
-         // Настройки для черного контрастного стиля
+         // Настройки для текста (fallback и подписи)
          val iconPaint = Paint().apply {
              color = Color.BLACK
              style = Paint.Style.FILL
              textAlign = Paint.Align.CENTER
              isAntiAlias = true
              isFakeBoldText = true
-             textSize = stickerSize * 0.5f // Увеличиваем размер иконки
+             textSize = stickerSize * 0.5f
          }
          
          val labelPaint = Paint().apply {
@@ -1611,63 +1682,51 @@ class GameView @JvmOverloads constructor(
              textAlign = Paint.Align.CENTER
              isAntiAlias = true
              isFakeBoldText = false
-             textSize = cellSize * 0.12f // Уменьшаем размер подписи
+             textSize = cellSize * 0.12f
              typeface = customTypeface
          }
-         
-         // Белый фон для контраста (опционально, для лучшей видимости)
-         val backgroundPaint = Paint().apply {
-             color = Color.WHITE
-             style = Paint.Style.FILL
-             alpha = 200 // Полупрозрачный
-         }
-         
-         // Рисуем белый фон под стикером
-         val backgroundRect = RectF(
-             centerX - stickerSize/2,
-             centerY - stickerSize/2,
-             centerX + stickerSize/2,
-             centerY + stickerSize/2
-         )
-         canvas.drawRoundRect(backgroundRect, 8f, 8f, backgroundPaint)
-         
-         // Рисуем черную рамку
-         val borderPaint = Paint().apply {
-             color = Color.BLACK
-             style = Paint.Style.STROKE
-             strokeWidth = 2f
-         }
-         canvas.drawRoundRect(backgroundRect, 8f, 8f, borderPaint)
          
          // Позиции для иконки и текста
          val iconY = centerY - cellSize * 0.1f // Иконка чуть выше центра
          val labelY = centerY + cellSize * 0.2f // Подпись ниже иконки
          
+         // Функция для отрисовки PNG иконки или fallback на текст
+         fun drawIconOrFallback(icon: Bitmap?, fallbackText: String, label: String) {
+             if (::stickerScoreIcon.isInitialized && icon != null) {
+                 // Отрисовка PNG иконки
+                 val iconSize = stickerSize * 0.8f
+                 val iconLeft = centerX - iconSize / 2
+                 val iconTop = iconY - iconSize / 2 - iconPaint.textSize / 3
+                 
+                 val destRect = RectF(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize)
+                 canvas.drawBitmap(icon, null, destRect, null)
+             } else {
+                 // Fallback на текстовый символ
+                 canvas.drawText(fallbackText, centerX, iconY, iconPaint)
+             }
+             // Всегда рисуем подпись
+             canvas.drawText(label, centerX, labelY, labelPaint)
+         }
+         
          // Рисуем иконку и подпись в зависимости от типа стикера
          when (sticker.type) {
              Sticker.StickerType.SCORE_BONUS -> {
-                 canvas.drawText("+", centerX, iconY, iconPaint)
-                 canvas.drawText("ОЧКИ", centerX, labelY, labelPaint)
+                 drawIconOrFallback(stickerScoreIcon, "+", "SCORE")
              }
              Sticker.StickerType.EXTRA_LIFE -> {
-                 canvas.drawText("♥", centerX, iconY, iconPaint)
-                 canvas.drawText("ЖИЗНЬ", centerX, labelY, labelPaint)
+                 drawIconOrFallback(stickerLifeIcon, "♥", "LIFE")
              }
              Sticker.StickerType.SPEED_UP -> {
-                 canvas.drawText("▲", centerX, iconY, iconPaint)
-                 canvas.drawText("БЫСТРЕЕ", centerX, labelY, labelPaint)
+                 drawIconOrFallback(stickerSpeedUpIcon, "▲", "FAST")
              }
              Sticker.StickerType.SLOW_DOWN -> {
-                 canvas.drawText("▼", centerX, iconY, iconPaint)
-                 canvas.drawText("МЕДЛЕННЕЙ", centerX, labelY, labelPaint)
+                 drawIconOrFallback(stickerSpeedDownIcon, "▼", "SLOW")
              }
              Sticker.StickerType.SCORE_PENALTY -> {
-                 canvas.drawText("−", centerX, iconY, iconPaint)
-                 canvas.drawText("ШТРАФ", centerX, labelY, labelPaint)
+                 drawIconOrFallback(stickerPenaltyIcon, "−", "PENALTY")
              }
              Sticker.StickerType.INSTANT_DEATH -> {
-                 canvas.drawText("✕", centerX, iconY, iconPaint)
-                 canvas.drawText("СМЕРТЬ", centerX, labelY, labelPaint)
+                 drawIconOrFallback(stickerDeathIcon, "✕", "DEATH")
              }
          }
      }
