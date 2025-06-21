@@ -98,6 +98,9 @@ class GameView @JvmOverloads constructor(
 
     private var canJumpOverGaps = false // Флаг для режима прыжков через пустоты
     private var useSwipeControls = false // Флаг для сенсорного управления
+    private var hasJumpSticker = false // Флаг для одноразового стикера прыжка
+    private var jumpStickerMessageStartTime = 0L // Время активации стикера для мигания
+    private val jumpStickerMessageBlinkInterval = 500L // Интервал мигания в мс
     private lateinit var swipeDetector: SwipeDetector
     
     // Переменные для дабл-тапа
@@ -294,7 +297,7 @@ class GameView @JvmOverloads constructor(
     private fun loadStickerIcons() {
         try {
             // Пытаемся загрузить PNG иконки из drawable
-            stickerScoreIcon = tryLoadIcon(R.drawable.sticker_score) ?: createPlaceholderIcon(Color.GREEN)
+            stickerScoreIcon = tryLoadIcon(R.drawable.sticker_bonus) ?: createPlaceholderIcon(Color.GREEN)
             stickerLifeIcon = tryLoadIcon(R.drawable.sticker_life) ?: createPlaceholderIcon(Color.RED)
             stickerSpeedUpIcon = tryLoadIcon(R.drawable.sticker_speed_up) ?: createPlaceholderIcon(Color.BLUE)
             stickerSpeedDownIcon = tryLoadIcon(R.drawable.sticker_speed_down) ?: createPlaceholderIcon(Color.CYAN)
@@ -468,6 +471,24 @@ class GameView @JvmOverloads constructor(
                 val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
                 if (blink) {
                     canvas.drawText("YOU HAVE SUPER-JUMP!", width / 2f, 150f, superJumpPaint)
+                }
+            }
+            
+            // Отрисовка индикатора стикера прыжка
+            if (hasJumpSticker) {
+                val jumpStickerPaint = Paint().apply {
+                    color = Color.GREEN
+                    textSize = 48f
+                    textAlign = Paint.Align.CENTER
+                    isFakeBoldText = true
+                    isAntiAlias = true
+                }
+                // Моргающий эффект для стикера: надпись появляется и исчезает раз в 500 мс
+                val currentTime = System.currentTimeMillis()
+                val blink = ((currentTime / jumpStickerMessageBlinkInterval) % 2 == 0L)
+                if (blink) {
+                    val yPosition = if (canJumpOverGaps) 210f else 150f // Смещаем вниз если есть SUPER-JUMP
+                    canvas.drawText("YOU HAVE SUPERJUMP", width / 2f, yPosition, jumpStickerPaint)
                 }
             }
         }
@@ -1141,6 +1162,8 @@ class GameView @JvmOverloads constructor(
         
         // Очищаем активные эффекты стикеров
         activeStickerEffects.clear()
+        hasJumpSticker = false // Сбрасываем стикер прыжка
+        jumpStickerMessageStartTime = 0L // Сбрасываем время сообщения
         targetScrollSpeed = 1f
         scrollSpeed = 1f
         
@@ -1231,6 +1254,8 @@ class GameView @JvmOverloads constructor(
         
         // Очищаем активные эффекты стикеров
         activeStickerEffects.clear()
+        hasJumpSticker = false // Сбрасываем стикер прыжка
+        jumpStickerMessageStartTime = 0L // Сбрасываем время сообщения
         
         // 🎮 Сбрасываем экран GAME OVER
         isGameOverScreenActive = false
@@ -1382,8 +1407,14 @@ class GameView @JvmOverloads constructor(
         var jumpCol = playerCol
         var targetRow = playerRow
         var targetCol = playerCol
+        // Проверяем режим свободного прыжка (настройки или стикер)
+        val jumpModeActive = canJumpOverGaps || hasJumpSticker
+        
+        android.util.Log.d("GameView", "Прыжок: canJumpOverGaps=$canJumpOverGaps, hasJumpSticker=$hasJumpSticker, jumpModeActive=$jumpModeActive")
+        
         // Ищем следующую платформу в направлении прыжка
-        if (canJumpOverGaps) {
+        if (jumpModeActive) {
+            // Режим свободного прыжка - ищем первую платформу в направлении
             var searchRow = playerRow + rowDelta
             var searchCol = playerCol + colDelta
             while (searchRow in 0 until rows && searchCol in 0 until cols) {
@@ -1396,17 +1427,31 @@ class GameView @JvmOverloads constructor(
                 searchCol += colDelta
             }
         } else {
+            // Обычный прыжок - только на 2 клетки
             targetRow = playerRow + rowDelta * 2
             targetCol = playerCol + colDelta * 2
         }
         // Проверяем возможность прыжка
         if (targetRow in 0 until rows && targetCol in 0 until cols &&
-            (canJumpOverGaps || board[targetRow][targetCol].isPlatform)) {
+            (jumpModeActive || board[targetRow][targetCol].isPlatform)) {
+            
+            // Вычисляем дистанцию прыжка
+            val jumpDistance = kotlin.math.abs(targetRow - playerRow) + kotlin.math.abs(targetCol - playerCol)
+            
             playerRow = targetRow
             playerCol = targetCol
             player.isWalking = false
             player.walkFrame = 0
             updatePlayerPosition()
+            
+            // Стикер прыжка отключается только при "длинном" прыжке (более 2 клеток)
+            if (hasJumpSticker && jumpDistance > 2) {
+                hasJumpSticker = false
+                android.util.Log.d("GameView", "Стикер JUMP использован при длинном прыжке (дистанция: $jumpDistance) и отключен!")
+            } else if (hasJumpSticker) {
+                android.util.Log.d("GameView", "Короткий прыжок (дистанция: $jumpDistance ≤ 2) - стикер JUMP остается активным")
+            }
+            
             // --- Звук прыжка ---
             try {
                 jumpPlayer?.release()
@@ -1739,8 +1784,8 @@ class GameView @JvmOverloads constructor(
          
          // Рисуем иконку и подпись в зависимости от типа стикера
          when (sticker.type) {
-             Sticker.StickerType.SCORE_BONUS -> {
-                 drawIconOrFallback(stickerScoreIcon, "+", "SCORE")
+             Sticker.StickerType.BONUS -> {
+                 drawIconOrFallback(stickerScoreIcon, "+", "BONUS")
              }
              Sticker.StickerType.EXTRA_LIFE -> {
                  drawIconOrFallback(stickerLifeIcon, "♥", "LIFE")
@@ -1751,8 +1796,8 @@ class GameView @JvmOverloads constructor(
              Sticker.StickerType.SLOW_DOWN -> {
                  drawIconOrFallback(stickerSpeedDownIcon, "▼", "SLOW")
              }
-             Sticker.StickerType.SCORE_PENALTY -> {
-                 drawIconOrFallback(stickerPenaltyIcon, "−", "PENALTY")
+             Sticker.StickerType.JUMP -> {
+                 drawIconOrFallback(stickerPenaltyIcon, "↗", "JUMP")
              }
              Sticker.StickerType.INSTANT_DEATH -> {
                  drawIconOrFallback(stickerDeathIcon, "✕", "DEATH")
@@ -1799,11 +1844,29 @@ class GameView @JvmOverloads constructor(
              return
          }
          
+         // Активация режима свободного прыжка
+         if (effect.enableJumpMode) {
+             hasJumpSticker = true
+             jumpStickerMessageStartTime = System.currentTimeMillis()
+             android.util.Log.d("GameView", "Активирован стикер JUMP - теперь доступен свободный прыжок!")
+             // Показываем сообщение игроку
+             showJumpModeMessage()
+         }
+         
          // Временные эффекты скорости
          if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
              val endTime = System.currentTimeMillis() + effect.duration
              activeStickerEffects.add(ActiveStickerEffect(effect.speedMultiplier, endTime))
          }
+     }
+
+     /**
+      * Показывает сообщение об активации режима прыжка
+      */
+     private fun showJumpModeMessage() {
+         // Можно добавить визуальное уведомление или звук
+         android.util.Log.d("GameView", "Сообщение: Активирован режим свободного прыжка!")
+         // TODO: Добавить визуальное уведомление на экране
      }
 
      /**
@@ -2004,8 +2067,9 @@ class GameView @JvmOverloads constructor(
     }
 
     fun pauseGame() {
-        if (isGameActive && !isGameOver) {
-            isPaused = !isPaused
+        if (isGameActive && !isGameOver && !isPaused) {
+            isPaused = true
+            stopAllSounds() // Останавливаем звуки при паузе
             invalidate()
         }
     }
@@ -2018,7 +2082,44 @@ class GameView @JvmOverloads constructor(
     fun exitToMenu() {
         isGameActive = false
         isPaused = false
+        stopAllSounds()
         invalidate()
+    }
+    
+    /**
+     * Останавливает все звуки игры
+     */
+    fun stopAllSounds() {
+        try {
+            // Останавливаем все MediaPlayer'ы
+            mediaPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                mediaPlayer = null
+            }
+            
+            jumpPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                jumpPlayer = null
+            }
+            
+            gameOverPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                gameOverPlayer = null
+            }
+            
+            enemySpawnPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                enemySpawnPlayer = null
+            }
+            
+            android.util.Log.d("GameView", "Все звуки остановлены")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки звуков: ${e.message}")
+        }
     }
 
     // Для обратного вызова при спавне врага

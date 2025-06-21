@@ -409,6 +409,11 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         // Останавливаем музыку меню при сворачивании приложения
         stopMenuMusic()
+        
+        // Автоматически ставим игру на паузу при сворачивании (например, при нажатии кнопки питания)
+        if (gameView.visibility == View.VISIBLE) {
+            gameView.pauseGame()
+        }
     }
     
     override fun onResume() {
@@ -423,5 +428,6 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         // Освобождаем ресурсы при уничтожении активности
         stopMenuMusic()
+        gameView.stopAllSounds()
     }
 }
