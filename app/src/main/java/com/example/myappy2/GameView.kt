@@ -55,7 +55,7 @@ class GameView @JvmOverloads constructor(
     private var tapTime = 0L
     private var lastTapTime = 0L
     private var isFirstTap = true
-    private val tapTimeout = 100L // Минимальное время между нажатиями в миллисекундах (ещё меньше)
+    private val tapTimeout = 200L // Минимальное время между нажатиями в миллисекундах
     private var isProcessingTap = false // Флаг для предотвращения множественных нажатий
     
     // Новые переменные
@@ -187,6 +187,7 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerSpeedDownIcon: Bitmap
     private lateinit var stickerPenaltyIcon: Bitmap
     private lateinit var stickerDeathIcon: Bitmap
+    private lateinit var stickerJumpIcon: Bitmap
 
     // --- Переменные для экрана GAME OVER ---
     private var isGameOverScreenActive = false
@@ -303,6 +304,7 @@ class GameView @JvmOverloads constructor(
             stickerSpeedDownIcon = tryLoadIcon(R.drawable.sticker_speed_down) ?: createPlaceholderIcon(Color.CYAN)
             stickerPenaltyIcon = tryLoadIcon(R.drawable.sticker_penalty) ?: createPlaceholderIcon(Color.MAGENTA)
             stickerDeathIcon = tryLoadIcon(R.drawable.sticker_death) ?: createPlaceholderIcon(Color.BLACK)
+            stickerJumpIcon = tryLoadIcon(R.drawable.sticker_jump) ?: createPlaceholderIcon(Color.YELLOW)
         } catch (e: Exception) {
             // Fallback на заглушки при любой ошибке
             val defaultIcon = createPlaceholderIcon(Color.GRAY)
@@ -312,6 +314,7 @@ class GameView @JvmOverloads constructor(
             stickerSpeedDownIcon = defaultIcon
             stickerPenaltyIcon = defaultIcon
             stickerDeathIcon = defaultIcon
+            stickerJumpIcon = defaultIcon
         }
     }
     
@@ -1335,16 +1338,18 @@ class GameView @JvmOverloads constructor(
     }
 
     fun handleDirectionButton(direction: Player.Direction) {
-        if (isProcessingTap || isGameOver) return
+        if (isProcessingTap || isGameOver || player.isMoving) return // Блокируем если игрок движется
         
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
         
         isProcessingTap = true
         lastTapTime = currentTime
+        
+        android.util.Log.d("GameView", "Направление: $direction, lastTapped: $lastTappedDirection, isFirstTap: $isFirstTap")
 
         if (lastTappedDirection == direction && !isFirstTap) {
-            // Движение по платформе
+            // Второе нажатие в том же направлении - движение по платформе
             when (direction) {
                 Player.Direction.UP -> {
                     val newRow = playerRow - 1
@@ -1375,9 +1380,8 @@ class GameView @JvmOverloads constructor(
                     }
                 }
             }
-        }
-        
-            // Поворот в направлении
+        } else {
+            // Первое нажатие или смена направления - только поворот
             when (direction) {
                 Player.Direction.UP -> player.turnUp()
                 Player.Direction.DOWN -> player.turnDown()
@@ -1386,12 +1390,13 @@ class GameView @JvmOverloads constructor(
             }
             lastTappedDirection = direction
             isFirstTap = false
+        }
         
         postDelayed({ isProcessingTap = false }, tapTimeout)
     }
 
     fun handleJumpButton() {
-        if (isProcessingTap || isGameOver) return
+        if (isProcessingTap || isGameOver || player.isMoving) return // Блокируем если игрок движется
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
         isProcessingTap = true
@@ -1797,7 +1802,7 @@ class GameView @JvmOverloads constructor(
                  drawIconOrFallback(stickerSpeedDownIcon, "▼", "SLOW")
              }
              Sticker.StickerType.JUMP -> {
-                 drawIconOrFallback(stickerPenaltyIcon, "↗", "JUMP")
+                 drawIconOrFallback(stickerJumpIcon, "↗", "JUMP")
              }
              Sticker.StickerType.INSTANT_DEATH -> {
                  drawIconOrFallback(stickerDeathIcon, "✕", "DEATH")
