@@ -437,6 +437,18 @@ class GameView @JvmOverloads constructor(
                             
                             canvas.drawText("STAGE", centerX, stageY, stageEndPaint)
                             canvas.drawText("END", centerX, endY, stageEndPaint)
+                        } else {
+                            // 🔍 ОТЛАДКА: Отрисовка номеров строк на платформах (кроме STAGE END области)
+                            val debugPaint = Paint().apply {
+                                color = Color.RED
+                                textSize = cellSize * 0.3f
+                                textAlign = Paint.Align.CENTER
+                                isFakeBoldText = true
+                                isAntiAlias = true
+                            }
+                            val centerX = leftOffset + i * cellSize + cellSize / 2
+                            val centerY = y + cellSize / 2 + (cellSize * 0.1f) // Немного ниже центра
+                            canvas.drawText(j.toString(), centerX, centerY, debugPaint)
                         }
 
                         // Отрисовка стикера на платформе
@@ -1120,7 +1132,9 @@ class GameView @JvmOverloads constructor(
 
     // 🏷️ Отрисовка надписей STAGE и GOOD LUCK
     private fun drawStageLabels(canvas: Canvas) {
-        val bottomY = (rows - 1) * cellSize + offsetY + cellSize + 120f // +20 пикселей ниже
+        // 🎯 ИЗМЕНЕНО: Привязываем к концу текущего уровня вместо всего игрового поля
+        val actualEndRow = findActualEndRow() // Находим реальную последнюю строку с платформами
+        val bottomY = actualEndRow * cellSize + offsetY + cellSize + 120f // +20 пикселей ниже
         val stagePaint = Paint().apply {
             color = Color.YELLOW
             textSize = 56f
@@ -1140,6 +1154,18 @@ class GameView @JvmOverloads constructor(
         val stageText = "STAGE %03d".format(currentLevel)
         canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
         canvas.drawText("GooD LUCK!", width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
+    }
+
+    // 🔍 Находит реальную последнюю строку с платформами в текущем уровне
+    private fun findActualEndRow(): Int {
+        for (row in rows - 1 downTo 0) {
+            for (col in 0 until cols) {
+                if (board[row][col].isPlatform) {
+                    return row
+                }
+            }
+        }
+        return rows - 1 // Если ничего не найдено, возвращаем максимум
     }
 
     private fun gameOver() {
@@ -1238,13 +1264,27 @@ class GameView @JvmOverloads constructor(
             safeCol = cols / 2 // По центру
         }
         
-        // 🏗️ Пересоздаем весь уровень заново (как при старте)
-        initializeBoard(cellSize)
+        // 🏗️ Создаем 5 безопасных платформ ДО места смерти
+        val safeStartRow = maxOf(0, safeRow - 5) // 5 строк безопасности перед местом смерти
         
-        // 📍 Устанавливаем игрока как при обычном старте
-        playerRow = rows - 1 // На последней строке (как при старте)
+        // 🧹 УДАЛЯЕМ ВСЕ СТАРЫЕ ПЛАТФОРМЫ НИЖЕ безопасной зоны
+        for (lineRow in safeRow until rows) {
+            for (col in 0 until cols) {
+                board[lineRow][col] = Cell(false, lineRow * cellSize) // Пустые клетки
+            }
+        }
+        
+        // Создаем 5 полных строк платформ перед местом смерти
+        for (lineRow in safeStartRow until safeRow) {
+            for (col in 0 until cols) {
+                board[lineRow][col] = Cell(true, lineRow * cellSize, platformType = 0) // Обычные платформы
+            }
+        }
+        
+        // 📍 Устанавливаем игрока на последней из 5 безопасных платформ
+        playerRow = safeRow - 1 // На последней безопасной строке перед местом смерти
         playerCol = cols / 2
-        offsetY = (height / 2f) - (playerRow * cellSize) // Как при первом старте
+        offsetY = (height / 2f) - (playerRow * cellSize) // Центрируем на игроке
         
         // 🎯 СРАЗУ перемещаем игрока на новое место!
         val newStartX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2
