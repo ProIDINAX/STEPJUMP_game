@@ -24,9 +24,57 @@ class MainActivity : AppCompatActivity() {
     private lateinit var gameView: GameView
     // 🎮 Убрали gameOverPlayer - теперь звук проигрывается в GameView
     private var menuMusicPlayer: MediaPlayer? = null
+    private var buttonSoundPlayer: MediaPlayer? = null
     
     companion object {
         private const val SETTINGS_REQUEST_CODE = 1001
+    }
+    
+    // 🔊 Функция для воспроизведения звука нажатия кнопки меню
+    private fun playButtonSound() {
+        try {
+            buttonSoundPlayer?.release()
+            buttonSoundPlayer = MediaPlayer.create(this, R.raw.button)
+            buttonSoundPlayer?.start()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    // 🎯 Функция для создания эффекта "опускания" кнопки
+    private fun addButtonPressEffect(button: Button, onClickAction: () -> Unit) {
+        button.setOnTouchListener { view, event ->
+            when (event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    // Эффект "опускания" - уменьшаем и сдвигаем вниз
+                    view.animate()
+                        .scaleX(0.95f)
+                        .scaleY(0.95f)
+                        .translationY(8f)
+                        .setDuration(100)
+                        .start()
+                    playButtonSound()
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    // Возвращаем в исходное состояние
+                    view.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .translationY(0f)
+                        .setDuration(100)
+                        .withEndAction {
+                            // Вызываем действие кнопки после анимации
+                            if (event.action == android.view.MotionEvent.ACTION_UP) {
+                                onClickAction()
+                            }
+                        }
+                        .start()
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,8 +94,8 @@ class MainActivity : AppCompatActivity() {
 
         gameView = binding.gameView
 
-        // Настройка кнопок меню
-        binding.startButton.setOnClickListener {
+        // Настройка кнопок меню с эффектами нажатия
+        addButtonPressEffect(binding.startButton) {
             // 🎵 Останавливаем музыку меню при запуске игры
             stopMenuMusic()
             
@@ -61,11 +109,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.recordsButton.setOnClickListener {
+        addButtonPressEffect(binding.recordsButton) {
             Toast.makeText(this, "Рекорды пока недоступны", Toast.LENGTH_SHORT).show()
         }
 
-        binding.exitButton.setOnClickListener {
+        addButtonPressEffect(binding.exitButton) {
             finish()
         }
 
@@ -171,7 +219,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val buttonSettings = findViewById<Button>(R.id.buttonSettings)
-        buttonSettings.setOnClickListener {
+        addButtonPressEffect(buttonSettings) {
             val settingsIntent = Intent(this, SettingsActivity::class.java)
             startActivityForResult(settingsIntent, SETTINGS_REQUEST_CODE)
         }
@@ -337,7 +385,7 @@ class MainActivity : AppCompatActivity() {
                     textView.text = letterText
                     // Размер текста пропорционален размеру плитки
                     textView.textSize = (tileSizePx * 0.5f) / resources.displayMetrics.density // ~40% от размера плитки
-                    textView.setTextColor(android.graphics.Color.WHITE)
+                    textView.setTextColor(android.graphics.Color.parseColor("#e00000"))
                     textView.typeface = titleTypeface
                     textView.gravity = android.view.Gravity.CENTER
                     textView.layoutParams = FrameLayout.LayoutParams(
@@ -369,7 +417,7 @@ class MainActivity : AppCompatActivity() {
         val ampTextView = android.widget.TextView(this)
         ampTextView.text = "&"
         ampTextView.textSize = (tileSizePx * 0.4f) / resources.displayMetrics.density
-        ampTextView.setTextColor(android.graphics.Color.WHITE)
+        ampTextView.setTextColor(android.graphics.Color.parseColor("#e00000"))
         ampTextView.typeface = titleTypeface
         ampTextView.gravity = android.view.Gravity.CENTER
         
@@ -443,6 +491,8 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         // Освобождаем ресурсы при уничтожении активности
         stopMenuMusic()
+        buttonSoundPlayer?.release()
+        buttonSoundPlayer = null
         gameView.stopAllSounds()
     }
 }

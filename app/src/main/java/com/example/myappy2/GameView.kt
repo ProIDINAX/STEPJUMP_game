@@ -535,6 +535,12 @@ class GameView @JvmOverloads constructor(
             // УБРАНА надпись "AUTO FLYING TO FINISH" - лишняя информация
         }
 
+        // --- 🔧 ИСПРАВЛЕНО: ПОСТОЯННЫЕ СКРОЛЛЯЩИЕСЯ НАДПИСИ ---
+        if (isGameActive) {
+            // Надписи во время игры (ДО отрисовки шторок)
+            drawStageLabels(canvas)
+        }
+
         // Отрисовка эффекта шторки при завершении уровня (БЕЗ текста)
         if (isLevelComplete) {
             // Только эффект шторки, БЕЗ сообщения о прохождении
@@ -595,51 +601,8 @@ class GameView @JvmOverloads constructor(
                     }
                 }
             }
-            // Надписи под нижними платформами
-            val bottomY = (rows - 1) * cellSize + offsetY + cellSize + 100f
-            val stagePaint = Paint().apply {
-                color = Color.YELLOW
-                textSize = 56f
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                isAntiAlias = true
-                typeface = customTypeface
-            }
-            val luckPaint = Paint().apply {
-                color = Color.RED
-                textSize = 43f
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                isAntiAlias = true
-                typeface = customTypeface
-            }
-            val stageText = "STAGE %03d".format(currentLevel)
-            canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
-            canvas.drawText("GOOD LUCK!", width / 2f, bottomY + 70f, luckPaint)
-        }
-        
-        // --- 🔧 ИСПРАВЛЕНО: ПОСТОЯННЫЕ СКРОЛЛЯЩИЕСЯ НАДПИСИ ---
-        if (isGameActive) {
-            val bottomY = (rows - 1) * cellSize + offsetY + cellSize + 100f
-            val stagePaint = Paint().apply {
-                color = Color.YELLOW
-                textSize = 56f
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                isAntiAlias = true
-                typeface = customTypeface
-            }
-            val luckPaint = Paint().apply {
-                color = Color.RED
-                textSize = 43f
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                isAntiAlias = true
-                typeface = customTypeface
-            }
-            val stageText = "STAGE %03d".format(currentLevel)
-            canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
-            canvas.drawText("GOOD LUCK!", width / 2f, bottomY + 70f, luckPaint)
+            // Надписи во время интро
+            drawStageLabels(canvas)
         }
         
         // --- ЧЕРНЫЙ ЭКРАН ПОСЛЕ СМЕРТИ ---
@@ -1155,6 +1118,30 @@ class GameView @JvmOverloads constructor(
         }
     }
 
+    // 🏷️ Отрисовка надписей STAGE и GOOD LUCK
+    private fun drawStageLabels(canvas: Canvas) {
+        val bottomY = (rows - 1) * cellSize + offsetY + cellSize + 120f // +20 пикселей ниже
+        val stagePaint = Paint().apply {
+            color = Color.YELLOW
+            textSize = 56f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            isAntiAlias = true
+            typeface = customTypeface
+        }
+        val luckPaint = Paint().apply {
+            color = Color.RED
+            textSize = 43f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            isAntiAlias = true
+            typeface = customTypeface
+        }
+        val stageText = "STAGE %03d".format(currentLevel)
+        canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
+        canvas.drawText("GooD LUCK!", width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
+    }
+
     private fun gameOver() {
         android.util.Log.d("GameView", "🔥 GAME OVER вызван! FLY=$isFlyModeActive, playerRow=$playerRow, playerCol=$playerCol, autoComplete=$isAutoCompleteActive")
         if (!player.isDead) {
@@ -1251,25 +1238,11 @@ class GameView @JvmOverloads constructor(
             safeCol = cols / 2 // По центру
         }
         
-        // 🏗️ Создаем 5 заполненных платформами линий вокруг места респауна
-        for (lineOffset in 0..4) {
-            val lineRow = safeRow + lineOffset
-            if (lineRow < rows) {
-                for (col in 0 until cols) {
-                    board[lineRow][col] = Cell(true, lineRow * cellSize, platformType = 0) // Обычные платформы
-                }
-            }
-        }
+        // 🏗️ Пересоздаем весь уровень заново (как при старте)
+        initializeBoard(cellSize)
         
-        // 🧹 Убираем лишние платформы ниже наших 5 линий  
-        for (lineRow in (safeRow + 5) until rows) {
-            for (col in 0 until cols) {
-                board[lineRow][col] = Cell(false, lineRow * cellSize) // Пустые клетки
-            }
-        }
-        
-        // 📍 Устанавливаем игрока как при старте
-        playerRow = safeRow + 4 // На последней из 5 платформ
+        // 📍 Устанавливаем игрока как при обычном старте
+        playerRow = rows - 1 // На последней строке (как при старте)
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize) // Как при первом старте
         
