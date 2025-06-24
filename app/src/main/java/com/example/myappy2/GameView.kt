@@ -125,10 +125,15 @@ class GameView @JvmOverloads constructor(
     private var autoCompleteStartTime = 0L // Время начала автозавершения
     private var autoWalkStartTime = 0L // Время начала автоматической ходьбы
     private val autoWalkDuration = 2000L // Длительность автоматической ходьбы вверх (2 сек)
-    private var scoreCountdownActive = false // Флаг обратного отсчета очков
-    private var scoreCountdownStartTime = 0L // Время начала отсчета очков
-    private var initialScoreForCountdown = 0 // Начальное количество очков для отсчета
-    private var visualScore = 0 // Визуальные очки для отображения обратного отсчета
+    
+    // Переменные для анимации прибавления очков
+    private var scoreAnimationActive = false // Флаг активной анимации очков
+    private var scoreAnimationStartTime = 0L // Время начала анимации очков
+    private var initialScore = 0 // Начальный счёт для анимации
+    private var targetScore = 0 // Целевой счёт для анимации  
+    private var currentAnimatedScore = 0 // Текущий анимированный счёт
+    private var visualScore = 0 // Визуальный счетчик для отображения
+
     private var scorePlayer: MediaPlayer? = null // Плеер для звука очков
     
     private lateinit var swipeDetector: SwipeDetector
@@ -486,7 +491,7 @@ class GameView @JvmOverloads constructor(
                 typeface = customTypeface
             }
             // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
-            val displayScore = if (scoreCountdownActive) visualScore else score
+            val displayScore = if (scoreAnimationActive) visualScore else score
             val statusText = "Уровень: $currentLevel   Жизни: $lives   Очки: $displayScore"
             canvas.drawText(statusText, width / 2f, 60f, statusPaint)
 
@@ -499,37 +504,21 @@ class GameView @JvmOverloads constructor(
             }
             canvas.drawText("speed: %.3f".format(scrollSpeed), 16f, height - 24f, debugPaint)
 
-            // Отрисовка индикатора режима прыжков через пустоты
-            if (canJumpOverGaps) {
-                val superJumpPaint = Paint().apply {
-                    color = Color.YELLOW
+            // Отрисовка универсального индикатора режима длинных прыжков
+            if (canJumpOverGaps || hasJumpSticker) {
+                val jumpModePaint = Paint().apply {
+                    // Цвет зависит от источника: желтый для настроек, зеленый для стикера
+                    color = if (hasJumpSticker) Color.GREEN else Color.YELLOW
                     textSize = 48f
                     textAlign = Paint.Align.CENTER
                     isFakeBoldText = true
                     isAntiAlias = true
+                    typeface = customTypeface
                 }
                 // Моргающий эффект: надпись появляется и исчезает раз в 500 мс
                 val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
                 if (blink) {
-                    canvas.drawText("YOU HAVE SUPER-JUMP!", width / 2f, 150f, superJumpPaint)
-                }
-            }
-            
-            // Отрисовка индикатора стикера прыжка
-            if (hasJumpSticker) {
-                val jumpStickerPaint = Paint().apply {
-                    color = Color.GREEN
-                    textSize = 48f
-                    textAlign = Paint.Align.CENTER
-                    isFakeBoldText = true
-                    isAntiAlias = true
-                }
-                // Моргающий эффект для стикера: надпись появляется и исчезает раз в 500 мс
-                val currentTime = System.currentTimeMillis()
-                val blink = ((currentTime / jumpStickerMessageBlinkInterval) % 2 == 0L)
-                if (blink) {
-                    val yPosition = if (canJumpOverGaps || isFlyModeActive) 210f else 150f // Смещаем вниз если есть другие сообщения
-                    canvas.drawText("YOU HAVE SUPERJUMP", width / 2f, yPosition, jumpStickerPaint)
+                    canvas.drawText("YOU HAVE SUPER-JUMP!", width / 2f, 150f, jumpModePaint)
                 }
             }
         }
@@ -1009,6 +998,27 @@ class GameView @JvmOverloads constructor(
 
         // СНАЧАЛА проверяем STAGE END - ВАЖНО делать это ДО ВСЕХ проверок смерти!
         checkStageEndPlatform()
+        
+        // Анимация переноса персонажа за верхнюю границу (ОБЯЗАТЕЛЬНО ПЕРЕД автозавершением!)
+        if (isPlayerTransferActive) {
+            val elapsed = System.currentTimeMillis() - playerTransferStartTime
+            val progress = min(1f, elapsed.toFloat() / playerTransferDuration)
+            
+            android.util.Log.d("GameView", "🎬 Анимация переноса: progress=$progress, elapsed=${elapsed}ms")
+            
+            // Плавно перемещаем персонажа вверх
+            player.y = lerp(playerStartY, playerTargetY, progress)
+            
+            if (progress >= 1f) {
+                // Анимация переноса завершена - СНИМАЕМ блокировку автозавершения и запускаем переход
+                android.util.Log.d("GameView", "✅ АНИМАЦИЯ ПЕРЕНОСА ЗАВЕРШЕНА! Запускаем completeLevel()")
+                isPlayerTransferActive = false
+                isAutoCompleteActive = false // Снимаем блокировку только здесь!
+                completeLevel()
+            }
+            return
+        }
+        
         if (isAutoCompleteActive) {
             updateAutoComplete()
             return
@@ -1043,29 +1053,17 @@ class GameView @JvmOverloads constructor(
 
         // Автозавершение уже проверено выше
 
-        // Анимация переноса персонажа за верхнюю границу
-        if (isPlayerTransferActive) {
-            val elapsed = System.currentTimeMillis() - playerTransferStartTime
-            val progress = min(1f, elapsed.toFloat() / playerTransferDuration)
-            
-            // Плавно перемещаем персонажа вверх
-            player.y = lerp(playerStartY, playerTargetY, progress)
-            
-            if (progress >= 1f) {
-                // Анимация переноса завершена - СНИМАЕМ блокировку автозавершения и запускаем переход
-                isPlayerTransferActive = false
-                isAutoCompleteActive = false // Снимаем блокировку только здесь!
-                completeLevel()
-            }
-            return
-        }
+        // Анимация переноса обрабатывается выше, до проверки isAutoCompleteActive
 
         // Анимация шторки
         if (isCurtainActive) {
             val elapsed = System.currentTimeMillis() - curtainStartTime
             curtainProgress = min(1f, elapsed.toFloat() / curtainDuration)
             if (curtainProgress >= 1f) {
+                android.util.Log.d("GameView", "🎭 ШТОРКА ЗАВЕРШЕНА! Запускаем следующий уровень")
                 isCurtainActive = false
+                // ИСПРАВЛЕНИЕ БАГА: Запускаем следующий уровень после завершения шторки
+                startNextLevel()
             }
         }
     }
@@ -1422,8 +1420,8 @@ class GameView @JvmOverloads constructor(
         
         // Сбрасываем автозавершение через STAGE END
         isAutoCompleteActive = false
-        scoreCountdownActive = false
-        visualScore = 0 // Сбрасываем визуальный счетчик
+        scoreAnimationActive = false // Сбрасываем анимацию очков
+        visualScore = score // Синхронизируем визуальный счетчик
         scorePlayer?.release()
         scorePlayer = null
         
@@ -1471,7 +1469,7 @@ class GameView @JvmOverloads constructor(
         
         // Сбрасываем автозавершение через STAGE END
         isAutoCompleteActive = false
-        scoreCountdownActive = false
+        scoreAnimationActive = false // Сбрасываем анимацию очков
         visualScore = 0 // Сбрасываем визуальный счетчик
         scorePlayer?.release()
         scorePlayer = null
@@ -2250,13 +2248,17 @@ class GameView @JvmOverloads constructor(
          player.targetRotation = 0f
          player.currentRotation = 0f
          
-         // Запускаем ВИЗУАЛЬНЫЙ подсчет очков (сохраняем реальные очки)
-         initialScoreForCountdown = score
-         visualScore = score // Инициализируем визуальный счетчик текущими очками
-         scoreCountdownActive = true
-         scoreCountdownStartTime = System.currentTimeMillis()
+                 // Запускаем визуальное прибавление 450 очков
+        initialScore = score // Сохраняем начальный счёт
+        targetScore = score + 450 // Целевой счёт
+        visualScore = score // Инициализируем визуальный счетчик текущими очками
+        scoreAnimationActive = true
+        scoreAnimationStartTime = System.currentTimeMillis()
+        
+        // СРАЗУ устанавливаем финальные очки для игровой логики
+        score = targetScore
          
-         android.util.Log.d("GameView", "Начато автоматическое завершение уровня через STAGE END. Реальные очки: $score, визуальный отсчет от: $visualScore. Игровой процесс заблокирован.")
+         android.util.Log.d("GameView", "Начато автоматическое завершение уровня через STAGE END. Начинаем прибавление очков: $score → $targetScore. Игровой процесс заблокирован.")
      }
 
      /**
@@ -2266,8 +2268,17 @@ class GameView @JvmOverloads constructor(
          val currentTime = System.currentTimeMillis()
          val autoWalkElapsed = currentTime - autoWalkStartTime
          
+         android.util.Log.d("GameView", "🔄 updateAutoComplete: elapsed=${autoWalkElapsed}ms, duration=${autoWalkDuration}ms, scoreAnimation=$scoreAnimationActive, playerTransfer=$isPlayerTransferActive")
+         
+         // Если анимация переноса активна, прекращаем обновление автозавершения
+         if (isPlayerTransferActive) {
+             android.util.Log.d("GameView", "⏹️ updateAutoComplete остановлен - анимация переноса активна")
+             return
+         }
+         
          // Фаза 1: Автоматическая ходьба вверх (2 секунды)
          if (autoWalkElapsed < autoWalkDuration) {
+             android.util.Log.d("GameView", "📍 ФАЗА 1: Автоматическая ходьба (${autoWalkElapsed}ms / ${autoWalkDuration}ms)")
              // Автоматически двигаем персонажа вверх каждые 300мс
              if (!player.isMoving && autoWalkElapsed > 0 && (autoWalkElapsed / 300L) > ((autoWalkElapsed - 16) / 300L)) {
                  val newRow = playerRow - 1
@@ -2278,63 +2289,71 @@ class GameView @JvmOverloads constructor(
                  }
              }
              
-             // Обратный отсчет очков
-             if (scoreCountdownActive) {
-                 updateScoreCountdown()
+             // Одновременно обновляем анимацию очков
+             if (scoreAnimationActive) {
+                 updateScoreAnimation()
              }
              
              return
          }
          
-         // Фаза 2: Закончилась ходьба, продолжаем обратный отсчет очков
-         if (scoreCountdownActive) {
-             updateScoreCountdown()
+         // Фаза 2: Ходьба завершена, но продолжаем анимацию очков если нужно
+         if (scoreAnimationActive) {
+             android.util.Log.d("GameView", "📍 ФАЗА 2: Ждем завершения анимации очков (visualScore=$visualScore, target=$targetScore)")
+             updateScoreAnimation()
              return
          }
          
-         // Фаза 3: Если дошли сюда, значит подсчет очков завершен - завершение уже вызвано в updateScoreCountdown()
-         // Ничего не делаем, ждем завершения
-     }
-
-     /**
-      * Обновляет обратный отсчет очков (только визуальный эффект)
-      */
-     private fun updateScoreCountdown() {
-         val currentTime = System.currentTimeMillis()
-         val elapsed = currentTime - scoreCountdownStartTime
-         
-         // Уменьшаем ВИЗУАЛЬНЫЕ очки каждые 100мс (замедлили для лучшего эффекта)
-         if (elapsed > 0 && (elapsed / 100L) > ((elapsed - 16) / 100L)) {
-             if (visualScore > 0) {
-                 visualScore -= min(5, visualScore) // Уменьшаем по 5 очков для более плавного эффекта
-                 
-                 // Воспроизводим звук score.wav БЕЗ остановки предыдущего
-                 try {
-                     // НЕ останавливаем предыдущий звук - позволяем накладываться
-                     val newScorePlayer = MediaPlayer.create(context, R.raw.score)
-                     newScorePlayer?.apply {
-                         setOnCompletionListener { it.release() } // Освобождаем после завершения
-                         start()
-                     }
-                 } catch (e: Exception) {
-                     android.util.Log.e("GameView", "Ошибка воспроизведения звука score: ${e.message}")
-                 }
-             } else {
-                 // Визуальный отсчет закончился, завершаем отсчет И ПЕРЕХОДИМ К ФИНИШУ
-                 scoreCountdownActive = false
-                 android.util.Log.d("GameView", "Визуальный обратный отсчет завершен. Реальные очки сохранены: $score")
-                 
-                 // НЕ СБРАСЫВАЕМ isAutoCompleteActive сразу - запускаем анимацию переноса
-                 // isAutoCompleteActive = false // УБРАНО - оставляем блокировку до конца
-                 startPlayerTransfer()
-             }
+         // Фаза 3: Анимация очков завершена, запускаем анимацию переноса персонажа
+         if (!isPlayerTransferActive) {
+             android.util.Log.d("GameView", "📍 ФАЗА 3: Запускаем анимацию переноса персонажа")
+             startPlayerTransfer()
+         } else {
+             android.util.Log.d("GameView", "📍 ФАЗА 3: Анимация переноса уже активна, пропускаем")
          }
      }
+     
+     /**
+      * Обновляет анимацию прибавления очков
+      */
+     private fun updateScoreAnimation() {
+         val currentTime = System.currentTimeMillis()
+         val elapsed = currentTime - scoreAnimationStartTime
+         
+         android.util.Log.d("GameView", "🎯 updateScoreAnimation: elapsed=${elapsed}ms, visualScore=$visualScore, target=$targetScore")
+         
+                 // Прибавляем очки каждые 100мс (замедлили для лучшего эффекта)
+        if (elapsed > 0 && (elapsed / 100L) > ((elapsed - 16) / 100L)) {
+            if (visualScore < targetScore) {
+                visualScore += minOf(5, targetScore - visualScore) // Прибавляем по 5 очков к визуальному счетчику
+                android.util.Log.d("GameView", "💰 Прибавляем очки: visualScore теперь $visualScore (цель: $targetScore)")
+                
+                // Воспроизводим звук score.wav БЕЗ остановки предыдущего
+                try {
+                    val newScorePlayer = MediaPlayer.create(context, R.raw.score)
+                    newScorePlayer?.apply {
+                        setOnCompletionListener { it.release() } // Освобождаем после завершения
+                        start()
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка воспроизведения звука score: ${e.message}")
+                }
+            } else {
+                // Анимация завершена
+                scoreAnimationActive = false
+                visualScore = targetScore // Убеждаемся что визуальный счёт точный
+                android.util.Log.d("GameView", "✅ Анимация прибавления очков ЗАВЕРШЕНА! Итоговый счёт: $score, визуальный: $visualScore")
+            }
+        }
+     }
+
+
 
      /**
       * Запускает анимацию переноса персонажа за верхнюю границу экрана
       */
      private fun startPlayerTransfer() {
+         android.util.Log.d("GameView", "🚀 ЗАПУСК АНИМАЦИИ ПЕРЕНОСА ПЕРСОНАЖА")
          isPlayerTransferActive = true
          playerTransferStartTime = System.currentTimeMillis()
          playerStartY = player.y
@@ -2567,7 +2586,9 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun completeLevel() {
+        android.util.Log.d("GameView", "🏁 COMPLETE LEVEL вызван! isLevelComplete=$isLevelComplete")
         if (!isLevelComplete) {
+            android.util.Log.d("GameView", "🏁 Завершаем уровень $currentLevel")
             isLevelComplete = true
             levelCompleteTime = System.currentTimeMillis()
             isProcessingTap = true
@@ -2590,6 +2611,7 @@ class GameView @JvmOverloads constructor(
             targetScrollSpeed = 0f
             
             // Запускаем анимацию шторки
+            android.util.Log.d("GameView", "🎭 ЗАПУСКАЕМ АНИМАЦИЮ ШТОРКИ")
             isCurtainActive = true
             curtainStartTime = System.currentTimeMillis()
             curtainProgress = 0f
@@ -2599,6 +2621,7 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun startNextLevel() {
+        android.util.Log.d("GameView", "🆕 START NEXT LEVEL вызван! Переходим на уровень ${currentLevel + 1}")
         currentLevel++
         isLevelComplete = false
         isProcessingTap = false
@@ -2626,8 +2649,8 @@ class GameView @JvmOverloads constructor(
         
         // Сбрасываем автозавершение через STAGE END
         isAutoCompleteActive = false
-        scoreCountdownActive = false
-        visualScore = 0 // Сбрасываем визуальный счетчик
+        scoreAnimationActive = false // Сбрасываем анимацию очков
+        visualScore = score // Синхронизируем визуальный счетчик с реальным
         scorePlayer?.release()
         scorePlayer = null
         
