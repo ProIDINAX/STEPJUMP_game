@@ -277,10 +277,15 @@ class MainActivity : AppCompatActivity() {
         val gridLayout = findViewById<GridLayout>(R.id.titleGrid)
         val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
         
-        // Размер одной плитки (~160x160 пикселей)
+        // Улучшенное масштабирование плиток для разных экранов
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val tileSizePx = minOf(screenWidth / 6, screenHeight / 13) // Подгоняем под экран
+        
+        // Оставляем минимальные отступы по краям и между сеткой и кнопками
+        val availableWidth = (screenWidth * 0.98f).toInt() // 98% ширины экрана (максимально большая сетка)
+        val availableHeight = (screenHeight * 0.68f).toInt() // 68% высоты экрана (место для кнопок)
+        
+        val tileSizePx = maxOf(60, minOf(availableWidth / 6, availableHeight / 13)) // Минимум 60px, подгоняем под экран
         
         // Определяем позиции букв в сетке 6x13 (ряды 2-4)
         // STEP в ряду 2 (индекс 1), начиная с колонки 1
@@ -349,6 +354,11 @@ class MainActivity : AppCompatActivity() {
                 params.height = tileSizePx
                 params.rowSpec = GridLayout.spec(row)
                 params.columnSpec = GridLayout.spec(col)
+                
+                // Добавляем небольшие отступы между плитками для лучшего вида
+                val marginPx = 2 // 2 пикселя между плитками
+                params.setMargins(marginPx, marginPx, marginPx, marginPx)
+                
                 frameLayout.layoutParams = params
                 
                 gridLayout.addView(frameLayout)
@@ -363,10 +373,15 @@ class MainActivity : AppCompatActivity() {
         ampTextView.typeface = titleTypeface
         ampTextView.gravity = android.view.Gravity.CENTER
         
-        // Позиционируем точно между плитками
+        // Позиционируем точно между плитками ОТНОСИТЕЛЬНО центрированной сетки
         val ampParams = FrameLayout.LayoutParams(tileSizePx, tileSizePx)
-        ampParams.leftMargin = (tileSizePx * 2.5f).toInt() // Между колонками 2 и 3
-        ampParams.topMargin = tileSizePx * ampRow
+        
+        // Вычисляем смещение центрированной сетки
+        val gridWidth = tileSizePx * 6
+        val gridOffsetX = (screenWidth - gridWidth) / 2
+        
+        ampParams.leftMargin = gridOffsetX + (tileSizePx * 2.5f).toInt() // Между колонками 2 и 3
+        ampParams.topMargin = (tileSizePx * ampRow) + ((screenHeight - (tileSizePx * 13)) / 2)
         ampTextView.layoutParams = ampParams
         
         // Добавляем поверх сетки

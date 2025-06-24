@@ -101,6 +101,36 @@ class GameView @JvmOverloads constructor(
     private var hasJumpSticker = false // Флаг для одноразового стикера прыжка
     private var jumpStickerMessageStartTime = 0L // Время активации стикера для мигания
     private val jumpStickerMessageBlinkInterval = 500L // Интервал мигания в мс
+    
+    // Переменные для стикера FLY
+    private var isFlyModeActive = false // Флаг режима левитации
+    private var flyMusicPlayer: MediaPlayer? = null // Плеер для музыки полета
+    private var hasFlyGenerated = false // Флаг, что стикер FLY уже сгенерирован на этом уровне
+    private var flyStartTime = 0L // Время начала полета
+    private val flyScrollSpeedMultiplier = 5f // Ускорение скроллинга во время полета
+    private var flyFixedX = 0f // Фиксированная X позиция в режиме полета
+    private var flyFixedY = 0f // Фиксированная Y позиция в режиме полета
+    private var shouldActivateFly = false // Флаг для активации FLY после перемещения
+    
+    // Переменные для анимации переноса персонажа в финише
+    private var isPlayerTransferActive = false // Флаг анимации переноса
+    private var playerTransferStartTime = 0L // Время начала переноса
+    private val playerTransferDuration = 1000L // Длительность анимации переноса (1 сек)
+    private var playerStartY = 0f // Начальная Y позиция для анимации
+    private var playerTargetY = 0f // Целевая Y позиция (за верхней границей)
+    // private var isScrollStopped = false // Больше не нужен - убран в пользу автофиниша на строке 5
+    
+    // Переменные для автоматического завершения уровня через STAGE END
+    private var isAutoCompleteActive = false // Флаг автоматического завершения
+    private var autoCompleteStartTime = 0L // Время начала автозавершения
+    private var autoWalkStartTime = 0L // Время начала автоматической ходьбы
+    private val autoWalkDuration = 2000L // Длительность автоматической ходьбы вверх (2 сек)
+    private var scoreCountdownActive = false // Флаг обратного отсчета очков
+    private var scoreCountdownStartTime = 0L // Время начала отсчета очков
+    private var initialScoreForCountdown = 0 // Начальное количество очков для отсчета
+    private var visualScore = 0 // Визуальные очки для отображения обратного отсчета
+    private var scorePlayer: MediaPlayer? = null // Плеер для звука очков
+    
     private lateinit var swipeDetector: SwipeDetector
     
     // Переменные для дабл-тапа
@@ -154,7 +184,7 @@ class GameView @JvmOverloads constructor(
     private var isDeathAnimationActive = false // Флаг анимации смерти (вращение)
     private var deathAnimationStartTime = 0L
     private val deathAnimationDuration = 1500L // 1.5 секунды
-    private var isPlayerVisible = true // 🎮 НОВАЯ ПЕРЕМЕННАЯ: контроль видимости игрока
+    private var isPlayerVisible = false // 🎮 НОВАЯ ПЕРЕМЕННАЯ: контроль видимости игрока (изначально скрыт до инициализации)
 
     // --- Переменные для стартовой анимации ---
     private var isStartCurtainActive = false
@@ -173,6 +203,7 @@ class GameView @JvmOverloads constructor(
     private var isDeadSoundPlayed = false
 
     private var enemySpawnPlayer: MediaPlayer? = null
+    private var stickerPlayer: MediaPlayer? = null // Плеер для звука подбора стикера
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -188,6 +219,7 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerPenaltyIcon: Bitmap
     private lateinit var stickerDeathIcon: Bitmap
     private lateinit var stickerJumpIcon: Bitmap
+    private lateinit var stickerFlyIcon: Bitmap
 
     // --- Переменные для экрана GAME OVER ---
     private var isGameOverScreenActive = false
@@ -305,6 +337,7 @@ class GameView @JvmOverloads constructor(
             stickerPenaltyIcon = tryLoadIcon(R.drawable.sticker_penalty) ?: createPlaceholderIcon(Color.MAGENTA)
             stickerDeathIcon = tryLoadIcon(R.drawable.sticker_death) ?: createPlaceholderIcon(Color.BLACK)
             stickerJumpIcon = tryLoadIcon(R.drawable.sticker_jump) ?: createPlaceholderIcon(Color.YELLOW)
+            stickerFlyIcon = tryLoadIcon(R.drawable.sticker_fly) ?: createPlaceholderIcon(Color.CYAN)
         } catch (e: Exception) {
             // Fallback на заглушки при любой ошибке
             val defaultIcon = createPlaceholderIcon(Color.GRAY)
@@ -315,6 +348,7 @@ class GameView @JvmOverloads constructor(
             stickerPenaltyIcon = defaultIcon
             stickerDeathIcon = defaultIcon
             stickerJumpIcon = defaultIcon
+            stickerFlyIcon = defaultIcon
         }
     }
     
@@ -382,8 +416,8 @@ class GameView @JvmOverloads constructor(
                         val bmp = if (isPlayerHere) platformBitmap else platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
                         canvas.drawBitmap(bmp, leftOffset + i * cellSize, y, null)
                         
-                        // Отрисовка "STAGE END" в каждой клетке финальной области
-                        if (j in 0..4) {
+                        // Отрисовка "STAGE END" в каждой клетке финальной области (расширенная до 14 рядов)
+                        if (j in 0..13) {
                             val stageEndPaint = Paint().apply {
                                 color = Color.BLACK
                                 textSize = cellSize * 0.25f // Уменьшаем размер текста
@@ -427,8 +461,10 @@ class GameView @JvmOverloads constructor(
         // Отрисовка игрока
         drawPlayer(canvas)
 
-        // Отрисовка врагов
-        drawEnemies(canvas)
+        // Отрисовка врагов (ОТКЛЮЧЕНО в режиме FLY и автозавершении)
+        if (!isFlyModeActive && !isAutoCompleteActive) {
+            drawEnemies(canvas)
+        }
 
         // Отрисовка текущего уровня и статистики только если игра активна
         if (isGameActive) {
@@ -449,7 +485,9 @@ class GameView @JvmOverloads constructor(
                 isAntiAlias = true
                 typeface = customTypeface
             }
-            val statusText = "Уровень: $currentLevel   Жизни: $lives   Очки: $score"
+            // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
+            val displayScore = if (scoreCountdownActive) visualScore else score
+            val statusText = "Уровень: $currentLevel   Жизни: $lives   Очки: $displayScore"
             canvas.drawText(statusText, width / 2f, 60f, statusPaint)
 
             // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
@@ -490,21 +528,27 @@ class GameView @JvmOverloads constructor(
                 val currentTime = System.currentTimeMillis()
                 val blink = ((currentTime / jumpStickerMessageBlinkInterval) % 2 == 0L)
                 if (blink) {
-                    val yPosition = if (canJumpOverGaps) 210f else 150f // Смещаем вниз если есть SUPER-JUMP
+                    val yPosition = if (canJumpOverGaps || isFlyModeActive) 210f else 150f // Смещаем вниз если есть другие сообщения
                     canvas.drawText("YOU HAVE SUPERJUMP", width / 2f, yPosition, jumpStickerPaint)
                 }
             }
         }
+        
+        // Отрисовка сообщения об активном режиме левитации
+        if (isFlyModeActive) {
+            val flyPaint = Paint().apply {
+                color = Color.CYAN
+                textSize = 48f
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+            }
+            // УБРАНА надпись "AUTO FLYING TO FINISH" - лишняя информация
+        }
 
-        // Отрисовка сообщения о завершении уровня
+        // Отрисовка эффекта шторки при завершении уровня (БЕЗ текста)
         if (isLevelComplete) {
-            canvas.drawText(
-                "Уровень ${currentLevel - 1} пройден!",
-                width / 2f,
-                height / 2f,
-                pausePaint
-            )
-            // Эффект шторки
+            // Только эффект шторки, БЕЗ сообщения о прохождении
             if (isCurtainActive || curtainProgress > 0f) {
                 val curtainHeight = (height / 2f) * curtainProgress
                 // Верхняя шторка
@@ -818,23 +862,36 @@ class GameView @JvmOverloads constructor(
         
         player.update(System.currentTimeMillis())
         
-        // Обновляем стикеры и проверяем столкновения
-        updateStickerEffects()
-        checkStickerCollisions()
+        // Проверяем активацию FLY после завершения движения
+        if (shouldActivateFly && !player.isMoving) {
+            shouldActivateFly = false
+            activateFlyMode()
+        }
         
-        // Обновляем врагов
+        // Обновляем стикеры и проверяем столкновения (БЛОКИРОВАНО во время автозавершения)
+        if (!isAutoCompleteActive) {
+            updateStickerEffects()
+            checkStickerCollisions()
+        }
+        
+        // Проверку STAGE END перенесли в конец update() после обновления позиций
+        
+        // Обновляем врагов (ОТКЛЮЧЕНО в режиме FLY)
         val currentTime = System.currentTimeMillis()
         val deltaTime = (currentTime - lastUpdateTime) / 1000f // Конвертируем в секунды
         lastUpdateTime = currentTime
         
-        val visibleAreaTop = -offsetY
-        val visibleAreaBottom = visibleAreaTop + height
-        enemyManager.update(deltaTime, width.toFloat(), currentTime, visibleAreaTop, visibleAreaBottom)
-        
-        // Проверка столкновения с врагами
-        if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
-            gameOver()
-            return
+        // Обновляем врагов и проверяем столкновения (ОТКЛЮЧЕНО в FLY и автозавершении)
+        if (!isFlyModeActive && !isAutoCompleteActive) {
+            val visibleAreaTop = -offsetY
+            val visibleAreaBottom = visibleAreaTop + height
+            enemyManager.update(deltaTime, width.toFloat(), currentTime, visibleAreaTop, visibleAreaBottom)
+            
+            // Проверка столкновения с врагами (только в обычном режиме)
+            if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
+                gameOver()
+                return
+            }
         }
         
         // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
@@ -854,8 +911,8 @@ class GameView @JvmOverloads constructor(
             return
         }
 
-        // Проверяем, не достигли ли мы финальной области
-        if (playerRow <= finalAreaSize) {
+        // Проверяем, не достигли ли мы финальной области (кроме режима левитации)
+        if (!isFlyModeActive && playerRow <= finalAreaSize) {
             if (!justRespawned) {
             // Рассчитываем коэффициент замедления в зависимости от расстояния до конца
             val slowdownFactor = playerRow.toFloat() / finalAreaSize.toFloat()
@@ -864,69 +921,142 @@ class GameView @JvmOverloads constructor(
                 // После респауна не замедляем скролл, пока игрок не выйдет из финальной области
                 targetScrollSpeed = 1f
             }
-        } else {
+        } else if (!isFlyModeActive) {
             justRespawned = false // Как только игрок вышел из финальной области — разрешаем замедление
         }
 
-        // Плавно изменяем скорость скроллинга
-        if (scrollSpeed != targetScrollSpeed) {
+        // Плавно изменяем скорость скроллинга (БЛОКИРОВАНО во время автозавершения)
+        if (!isAutoCompleteActive && scrollSpeed != targetScrollSpeed) {
+            val oldScrollSpeed = scrollSpeed
             if (scrollSpeed > targetScrollSpeed) {
                 scrollSpeed = max(targetScrollSpeed, scrollSpeed - scrollDeceleration)
             } else {
                 scrollSpeed = min(targetScrollSpeed, scrollSpeed + scrollDeceleration)
             }
+            android.util.Log.d("GameView", "Плавное изменение скорости: $oldScrollSpeed -> $scrollSpeed (цель: $targetScrollSpeed)")
         }
 
-        // Скроллинг уровня
+        // Скроллинг уровня (БЛОКИРОВАНО во время автозавершения)
         val oldOffsetY = offsetY
-        if (scrollSpeed > 0) {
+        if (!isAutoCompleteActive && scrollSpeed > 0) {
             offsetY += scrollSpeed
+            android.util.Log.d("GameView", "Скроллинг: offsetY = $offsetY, playerRow = $playerRow, scrollSpeed = $scrollSpeed")
         }
         
-        // Проверяем, пересекли ли мы границу клетки
-        if (offsetY >= cellSize) {
+        // Проверяем, пересекли ли мы границу клетки (БЛОКИРОВАНО во время автозавершения)
+        if (!isAutoCompleteActive && offsetY >= cellSize) {
             offsetY -= cellSize
-            playerRow++
-            if (playerRow >= rows) {
-                gameOver()
-                return
+            android.util.Log.d("GameView", "Пересекли границу клетки! offsetY сброшен до $offsetY")
+            
+            if (!isFlyModeActive) {
+                val oldPlayerRow = playerRow
+                // При скроллинге игрок "поднимается" по уровню - playerRow уменьшается!
+                playerRow--
+                android.util.Log.d("GameView", "playerRow изменился: $oldPlayerRow -> $playerRow")
+                
+                // ОТКЛЮЧЕН старый автофиниш на строке 10 - теперь используется только STAGE END
+                // if (playerRow <= 10 && !isPlayerTransferActive) {
+                //     android.util.Log.d("GameView", "АВТОФИНИШ: Достигли строки 10, запускаем анимацию переноса")
+                //     startPlayerTransfer()
+                //     return
+                // }
+                
+                if (playerRow < 0) {
+                    // Если по какой-то причине ушли ниже 0 - Game Over
+                    android.util.Log.d("GameView", "playerRow < 0, вызываем gameOver()")
+                    gameOver()
+                    return
+                }
+                // Обновляем позицию только при переходе через границу клетки
+                if (!player.isMoving) {
+                    updatePlayerPosition()
+                }
+            } else {
+                // В режиме полета персонаж "поднимается" относительно уровня, но его визуальная позиция остается фиксированной
+                playerRow--
+                android.util.Log.d("GameView", "FLY: логическая позиция поднялась на строку $playerRow (визуально персонаж остается на месте)")
+                
+                // В режиме FLY НЕ корректируем flyFixedY - персонаж должен зависать на месте!
+                // flyFixedY остается неизменной до момента активации автозавершения
+                
+                // УБИРАЕМ СТАРУЮ ЛОГИКУ АВТОФИНИША FLY - теперь используется только STAGE END
+                // if (playerRow <= 10 && !isPlayerTransferActive) {
+                //     isFlyModeActive = false
+                //     stopFlyMusic()
+                //     controlsListener?.onControlsEnableChanged(true)
+                //     targetScrollSpeed = 1f // Сбрасываем скорость
+                //     android.util.Log.d("GameView", "FLY АВТОФИНИШ: Достигли строки 10, запускаем анимацию переноса")
+                //     startPlayerTransfer()
+                //     return
+                // }
             }
-            // Обновляем позицию только при переходе через границу клетки
-            if (!player.isMoving) {
-                updatePlayerPosition()
-            }
+            
             // Начисляем очки только за новую минимальную строку
             if (playerRow < minReachedRow) {
                 score += 1
                 minReachedRow = playerRow
             }
-        } else if ((offsetY - oldOffsetY).absoluteValue > 0.01f && !player.isMoving) {
-            // Плавно обновляем Y-координату игрока при скроллинге
+        } else if (!isAutoCompleteActive && (offsetY - oldOffsetY).absoluteValue > 0.01f && !player.isMoving && !isFlyModeActive) {
+            // Плавно обновляем Y-координату игрока при скроллинге (НЕ в режиме полета и автозавершении)
             player.y = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
         }
+        
+        // В режиме полета фиксируем позицию персонажа (зависание)
+        if (isFlyModeActive) {
+            player.x = flyFixedX
+            player.y = flyFixedY
+        }
 
-        // Проверка выхода за пределы экрана
-        if (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
-            player.y < 0 || player.y + player.size > height) {
+        // СНАЧАЛА проверяем STAGE END - ВАЖНО делать это ДО ВСЕХ проверок смерти!
+        checkStageEndPlatform()
+        if (isAutoCompleteActive) {
+            updateAutoComplete()
+            return
+        }
+
+        // Проверка выхода за пределы экрана (БЛОКИРОВАНО во время автозавершения, FLY и анимации переноса)
+        if (!isFlyModeActive && !isPlayerTransferActive && !isAutoCompleteActive && (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
+            player.y < 0 || player.y + player.size > height)) {
+            android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}")
             gameOver()
             return
         }
 
-        // Проверка столкновения с платформами
-        val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
-        if (currentCell == null || !currentCell.isPlatform) {
-            // Проверяем защиту от мгновенной смерти после респауна
-            if (respawnProtectionFrames > 0) {
-                respawnProtectionFrames--
+        // Проверка столкновения с платформами (БЛОКИРОВАНО во время автозавершения и FLY)
+        if (!isFlyModeActive && !isAutoCompleteActive) {
+            val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
+            if (currentCell == null || !currentCell.isPlatform) {
+                // Проверяем защиту от мгновенной смерти после респауна
+                if (respawnProtectionFrames > 0) {
+                    respawnProtectionFrames--
+                    return
+                }
+                android.util.Log.d("GameView", "Смерть от отсутствия платформы: playerRow=$playerRow, playerCol=$playerCol, cell=$currentCell")
+                gameOver()
                 return
             }
-            gameOver()
-            return
         }
+        
+        // Старая проверка автоматического завершения больше не нужна - используем автофиниш на строке 5
 
-        // Проверка достижения финальной области
-        if (playerRow <= 1) { // Достигли 0 или 1 строки
-            completeLevel()
+        // Проверка финиша теперь выполняется ВНУТРИ логики скроллинга
+
+        // Автозавершение уже проверено выше
+
+        // Анимация переноса персонажа за верхнюю границу
+        if (isPlayerTransferActive) {
+            val elapsed = System.currentTimeMillis() - playerTransferStartTime
+            val progress = min(1f, elapsed.toFloat() / playerTransferDuration)
+            
+            // Плавно перемещаем персонажа вверх
+            player.y = lerp(playerStartY, playerTargetY, progress)
+            
+            if (progress >= 1f) {
+                // Анимация переноса завершена - СНИМАЕМ блокировку автозавершения и запускаем переход
+                isPlayerTransferActive = false
+                isAutoCompleteActive = false // Снимаем блокировку только здесь!
+                completeLevel()
+            }
             return
         }
 
@@ -1028,9 +1158,19 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun gameOver() {
+        android.util.Log.d("GameView", "🔥 GAME OVER вызван! FLY=$isFlyModeActive, playerRow=$playerRow, playerCol=$playerCol, autoComplete=$isAutoCompleteActive")
         if (!player.isDead) {
             // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при смерти!
             controlsListener?.onControlsEnableChanged(false)
+            
+            // Останавливаем режим левитации при смерти
+            if (isFlyModeActive) {
+                isFlyModeActive = false
+                stopFlyMusic()
+                // Управление уже отключено в начале gameOver, не возвращаем
+                targetScrollSpeed = 1f
+                android.util.Log.d("GameView", "Режим левитации отключен - игрок умер")
+            }
             
             // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь сразу при смерти!
             lives--
@@ -1245,8 +1385,8 @@ class GameView @JvmOverloads constructor(
         isLevelComplete = false
         respawnProtectionFrames = 0 // Сбрасываем защиту
         player = Player(0f, 0f)
-        // 👻 СБРАСЫВАЕМ видимость игрока!
-        isPlayerVisible = true
+        // 👻 СКРЫВАЕМ игрока до правильного позиционирования!
+        isPlayerVisible = false
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
@@ -1260,11 +1400,32 @@ class GameView @JvmOverloads constructor(
         hasJumpSticker = false // Сбрасываем стикер прыжка
         jumpStickerMessageStartTime = 0L // Сбрасываем время сообщения
         
+        // ПОЛНАЯ ОЧИСТКА режима полета
+        if (isFlyModeActive) {
+            isFlyModeActive = false
+            stopFlyMusic()
+            android.util.Log.d("GameView", "FLY режим принудительно отключен при сбросе игры")
+        }
+        hasFlyGenerated = false
+        shouldActivateFly = false
+        
+        // Сбрасываем все флаги анимаций
+        isPlayerTransferActive = false
+        isCurtainActive = false
+        curtainProgress = 0f
+        
         // 🎮 Сбрасываем экран GAME OVER
         isGameOverScreenActive = false
         gameOverSoundPlayed = false
         gameOverPlayer?.release()
         gameOverPlayer = null
+        
+        // Сбрасываем автозавершение через STAGE END
+        isAutoCompleteActive = false
+        scoreCountdownActive = false
+        visualScore = 0 // Сбрасываем визуальный счетчик
+        scorePlayer?.release()
+        scorePlayer = null
         
         initializeBoard(cellSize)
         invalidate()
@@ -1286,17 +1447,47 @@ class GameView @JvmOverloads constructor(
         // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ в начале игры!
         controlsListener?.onControlsEnableChanged(false)
         
+        // ПОЛНАЯ ОЧИСТКА всех состояний перед стартом
+        stopAllSounds() // Останавливаем ВСЕ звуки
+        
+        // ПОЛНАЯ ОЧИСТКА режима полета
+        if (isFlyModeActive) {
+            isFlyModeActive = false
+            stopFlyMusic()
+            android.util.Log.d("GameView", "FLY режим принудительно отключен в startGameIntro")
+        }
+        hasFlyGenerated = false
+        shouldActivateFly = false
+        
+        // Очищаем все активные эффекты стикеров
+        activeStickerEffects.clear()
+        hasJumpSticker = false
+        jumpStickerMessageStartTime = 0L
+        
+        // Сбрасываем все флаги анимаций
+        isPlayerTransferActive = false
+        isCurtainActive = false
+        curtainProgress = 0f
+        
+        // Сбрасываем автозавершение через STAGE END
+        isAutoCompleteActive = false
+        scoreCountdownActive = false
+        visualScore = 0 // Сбрасываем визуальный счетчик
+        scorePlayer?.release()
+        scorePlayer = null
+        
         // Сбрасываем состояние игры
         score = 0
         minReachedRow = rows
         isGameOver = false
         isGameActive = false // Активируем только после интро
-        // 👻 ПОКАЗЫВАЕМ игрока при первом старте!
-        isPlayerVisible = true
+        // 👻 СКРЫВАЕМ игрока до создания и позиционирования!
+        isPlayerVisible = false
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
         scrollSpeed = 0f // Отключаем скролл на время интро
+        targetScrollSpeed = 1f // Устанавливаем нормальную целевую скорость
         isDeathCurtainActive = false
         deathCurtainProgress = 0f
         justRespawned = false
@@ -1326,6 +1517,10 @@ class GameView @JvmOverloads constructor(
             val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
             player = Player(startX, startY)
             player.turnUp()
+            
+            // 👻 ПОКАЗЫВАЕМ игрока ТОЛЬКО после создания и позиционирования!
+            isPlayerVisible = true
+            
             if (board[playerRow][playerCol].isPlatform) {
                 updatePlayerPosition()
                 invalidate()
@@ -1338,7 +1533,7 @@ class GameView @JvmOverloads constructor(
     }
 
     fun handleDirectionButton(direction: Player.Direction) {
-        if (isProcessingTap || isGameOver || player.isMoving) return // Блокируем если игрок движется
+        if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
@@ -1396,7 +1591,7 @@ class GameView @JvmOverloads constructor(
     }
 
     fun handleJumpButton() {
-        if (isProcessingTap || isGameOver || player.isMoving) return // Блокируем если игрок движется
+        if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
         isProcessingTap = true
@@ -1419,17 +1614,30 @@ class GameView @JvmOverloads constructor(
         
         // Ищем следующую платформу в направлении прыжка
         if (jumpModeActive) {
-            // Режим свободного прыжка - ищем первую платформу в направлении
-            var searchRow = playerRow + rowDelta
-            var searchCol = playerCol + colDelta
-            while (searchRow in 0 until rows && searchCol in 0 until cols) {
-                if (board[searchRow][searchCol].isPlatform) {
-                    targetRow = searchRow
-                    targetCol = searchCol
-                    break
+            // Режим свободного прыжка - сначала проверяем обычный прыжок на 2 клетки
+            val normalJumpRow = playerRow + rowDelta * 2
+            val normalJumpCol = playerCol + colDelta * 2
+            
+            if (normalJumpRow in 0 until rows && normalJumpCol in 0 until cols && 
+                board[normalJumpRow][normalJumpCol].isPlatform) {
+                // Обычный прыжок на 2 клетки возможен
+                targetRow = normalJumpRow
+                targetCol = normalJumpCol
+                android.util.Log.d("GameView", "Режим длинных прыжков: выполняем обычный прыжок на 2 клетки")
+            } else {
+                // Ищем первую платформу дальше 2 клеток
+                var searchRow = playerRow + rowDelta * 3 // Начинаем с 3-й клетки
+                var searchCol = playerCol + colDelta * 3
+                while (searchRow in 0 until rows && searchCol in 0 until cols) {
+                    if (board[searchRow][searchCol].isPlatform) {
+                        targetRow = searchRow
+                        targetCol = searchCol
+                        android.util.Log.d("GameView", "Режим длинных прыжков: найдена платформа на расстоянии ${kotlin.math.abs(targetRow - playerRow) + kotlin.math.abs(targetCol - playerCol)} клеток")
+                        break
+                    }
+                    searchRow += rowDelta
+                    searchCol += colDelta
                 }
-                searchRow += rowDelta
-                searchCol += colDelta
             }
         } else {
             // Обычный прыжок - только на 2 клетки
@@ -1595,8 +1803,8 @@ class GameView @JvmOverloads constructor(
         board = Array(rows) { row ->
             Array(cols) { col ->
                 when {
-                    // Финальная область (строки 0-4) - все клетки заполнены обычными платформами
-                    row in 0..4 -> Cell(true, row * cellSize, isFinalPlatform = true, platformType = 0)
+                    // Финальная область (строки 0-13) - все клетки заполнены фиолетовыми платформами БЕЗ дыр
+                    row in 0..13 -> Cell(true, row * cellSize, isFinalPlatform = true, platformType = 0)
                     // Остальные платформы
                     else -> Cell(false, row * cellSize, platformType = 0)
                 }
@@ -1609,15 +1817,15 @@ class GameView @JvmOverloads constructor(
         var isLevelValid = false
 
         while (!isLevelValid && attempts < maxAttempts) {
-            // Очищаем предыдущую генерацию, НЕ ТРОГАЯ финальную область
-            for (row in 5 until rows) {
+            // Очищаем предыдущую генерацию, НЕ ТРОГАЯ финальную область (строки 0-13)
+            for (row in 14 until rows) {
                 for (col in 0 until cols) {
                     board[row][col] = Cell(false, row * cellSize, platformType = 0)
                 }
             }
 
             // Генерируем платформы, начиная ПОСЛЕ финальной области
-            for (row in 5 until rows) {
+            for (row in 14 until rows) {
                 val platformCount = (2..4).random()
                 val positions = (0 until cols).toMutableList()
                 positions.shuffle()
@@ -1693,11 +1901,11 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun createBasicPassableLevel() {
-        // Создаем простой проходимый уровень с лестницей платформ
-        for (row in 0 until rows) {
+        // Создаем простой проходимый уровень с лестницей платформ (НЕ ТРОГАЯ финальную область 0-13)
+        for (row in 14 until rows) {
             for (col in 0 until cols) {
                 // Создаем платформы в виде лестницы
-                if (col >= row && col < row + 3) {
+                if (col >= (row - 14) && col < (row - 14) + 3) {
                     board[row][col] = Cell(true, row * cellSize)
                 } else {
                     board[row][col] = Cell(false, row * cellSize)
@@ -1709,38 +1917,45 @@ class GameView @JvmOverloads constructor(
     /**
      * Генерирует стикеры на случайных платформах
      */
-    private fun generateStickers() {
-        val stickerChance = 15 // 15% шанс появления стикера на платформе
-        
-        // Генерируем стикеры только на обычных платформах (не в финальной области)
-        for (row in 10 until rows - 10) { // Избегаем начала и конца уровня
-            for (col in 0 until cols) {
-                val cell = board[row][col]
-                if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
-                    val stickerType = Sticker.StickerType.getRandomType()
-                    val stickerX = leftOffset + col * cellSize + cellSize / 2
-                    val stickerY = row * cellSize + cellSize / 2
-                    
-                    val sticker = Sticker(
-                        type = stickerType,
-                        x = stickerX,
-                        y = stickerY,
-                        isCollected = false
-                    )
-                    
-                    // Добавляем стикер к клетке
-                    board[row][col] = cell.copy(sticker = sticker)
-                }
-            }
+         private fun generateStickers() {
+         val stickerChance = 15 // 15% шанс появления стикера на платформе
+         
+         // Генерируем стикеры только на обычных платформах (не в финальной области)
+         for (row in 10 until rows - 10) { // Избегаем начала и конца уровня
+             for (col in 0 until cols) {
+                 val cell = board[row][col]
+                 if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
+                     // ТЕСТОВЫЙ РЕЖИМ: убираем ограничение на один FLY для тестирования
+                     val stickerType = Sticker.StickerType.getRandomType()
+                     
+                     // Логируем если сгенерировался FLY
+                     if (stickerType == Sticker.StickerType.FLY) {
+                         android.util.Log.d("GameView", "ТЕСТ: Сгенерирован стикер FLY на уровне $currentLevel в позиции [$row, $col]")
+                     }
+                     
+                     val stickerX = leftOffset + col * cellSize + cellSize / 2
+                     val stickerY = row * cellSize + cellSize / 2
+                     
+                     val sticker = Sticker(
+                         type = stickerType,
+                         x = stickerX,
+                         y = stickerY,
+                         isCollected = false
+                     )
+                     
+                     // Добавляем стикер к клетке
+                     board[row][col] = cell.copy(sticker = sticker)
                  }
-     }
+             }
+                  }
+      }
 
      /**
       * Отрисовывает стикер на платформе
       */
      private fun drawSticker(canvas: Canvas, sticker: Sticker, platformX: Float, platformY: Float) {
-         val centerX = platformX + cellSize / 2
-         val centerY = platformY + cellSize / 2
+         val centerX = platformX + cellSize / 2 - 4f // Сдвигаем на 4 пикселя влево (было 3, +1)
+         val centerY = platformY + cellSize / 2 + 15f // Сдвигаем на 15 пикселей вниз (было 13, +2)
          
          // Размер стикера - 60% от размера клетки
          val stickerSize = cellSize * 0.6f
@@ -1752,7 +1967,7 @@ class GameView @JvmOverloads constructor(
              textAlign = Paint.Align.CENTER
              isAntiAlias = true
              isFakeBoldText = true
-             textSize = stickerSize * 0.5f
+             textSize = stickerSize * 0.75f // Было 0.7f, стало 0.75f (еще больше)
          }
          
          val labelPaint = Paint().apply {
@@ -1772,18 +1987,18 @@ class GameView @JvmOverloads constructor(
          // Функция для отрисовки PNG иконки или fallback на текст
          fun drawIconOrFallback(icon: Bitmap?, fallbackText: String, label: String) {
              if (::stickerScoreIcon.isInitialized && icon != null) {
-                 // Отрисовка PNG иконки
-                 val iconSize = stickerSize * 0.8f
+                 // Отрисовка PNG иконки (максимальный размер 1f)
+                 val iconSize = stickerSize * 1f // Было 0.95f, стало 1f (максимум)
                  val iconLeft = centerX - iconSize / 2
                  val iconTop = iconY - iconSize / 2 - iconPaint.textSize / 3
                  
                  val destRect = RectF(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize)
                  canvas.drawBitmap(icon, null, destRect, null)
              } else {
-                 // Fallback на текстовый символ
+                 // Fallback на текстовый символ (максимальный размер)
                  canvas.drawText(fallbackText, centerX, iconY, iconPaint)
              }
-             // Всегда рисуем подпись
+             // Всегда рисуем подпись (размер не меняем)
              canvas.drawText(label, centerX, labelY, labelPaint)
          }
          
@@ -1804,6 +2019,9 @@ class GameView @JvmOverloads constructor(
              Sticker.StickerType.JUMP -> {
                  drawIconOrFallback(stickerJumpIcon, "↗", "JUMP")
              }
+             Sticker.StickerType.FLY -> {
+                 drawIconOrFallback(stickerFlyIcon, "✈", "FLY")
+             }
              Sticker.StickerType.INSTANT_DEATH -> {
                  drawIconOrFallback(stickerDeathIcon, "✕", "DEATH")
              }
@@ -1817,6 +2035,9 @@ class GameView @JvmOverloads constructor(
          val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
          currentCell?.sticker?.let { sticker ->
              if (!sticker.isCollected) {
+                 // Воспроизводим звук подбора стикера
+                 playStickerSound()
+                 
                  // Применяем эффект стикера
                  val effect = sticker.applyEffect()
                  applyStickerEffect(effect)
@@ -1826,6 +2047,56 @@ class GameView @JvmOverloads constructor(
                      sticker = sticker.copy(isCollected = true)
                  )
              }
+         }
+     }
+
+     /**
+      * Проверяет наступание на финальную платформу STAGE END
+      */
+     private fun checkStageEndPlatform() {
+         if (isAutoCompleteActive) return // Уже активно автозавершение
+         
+         // В FLY режиме определяем текущую клетку по визуальной позиции
+         val checkRow: Int
+         val checkCol: Int
+         
+         if (isFlyModeActive) {
+             // В FLY режиме определяем клетку под центром персонажа
+             val playerCenterX = player.x + player.size / 2
+             val playerCenterY = player.y + player.size / 2
+             checkRow = ((playerCenterY - offsetY) / cellSize).toInt()
+             checkCol = ((playerCenterX - leftOffset) / cellSize).toInt()
+             android.util.Log.d("GameView", "FLY позиция: player.x=${player.x}, player.y=${player.y}, center=($playerCenterX, $playerCenterY)")
+         } else {
+             // В обычном режиме используем логическую позицию
+             checkRow = playerRow
+             checkCol = playerCol
+         }
+         
+         // Проверяем валидность координат
+         if (checkRow < 0 || checkRow >= rows || checkCol < 0 || checkCol >= cols) {
+             android.util.Log.d("GameView", "STAGE END: координаты вне границ - checkRow=$checkRow, checkCol=$checkCol")
+             return
+         }
+         
+         val currentCell = board.getOrNull(checkRow)?.getOrNull(checkCol)
+         android.util.Log.d("GameView", "Проверка STAGE END: checkRow=$checkRow, checkCol=$checkCol, isFinalPlatform=${currentCell?.isFinalPlatform}, FLY=$isFlyModeActive")
+         
+         if (currentCell?.isFinalPlatform == true) {
+             android.util.Log.d("GameView", "🎯 ОБНАРУЖЕНА STAGE END ПЛАТФОРМА! Запускаем автозавершение")
+             // Персонаж наступил на платформу STAGE END
+             
+             // Если активен FLY режим - отключаем его
+             if (isFlyModeActive) {
+                 isFlyModeActive = false
+                 stopFlyMusic()
+                 // НЕ ВКЛЮЧАЕМ кнопки принудительно - автокомплит сам отключит управление
+                 targetScrollSpeed = 1f
+                 android.util.Log.d("GameView", "FLY режим отключен при достижении STAGE END")
+             }
+             
+             // Запускаем автоматическое завершение уровня
+             startAutoComplete()
          }
      }
 
@@ -1858,6 +2129,18 @@ class GameView @JvmOverloads constructor(
              showJumpModeMessage()
          }
          
+         // Активация режима левитации - активируем сразу после подбора стикера
+         if (effect.enableFlyMode) {
+             // Ждем завершения текущего движения, затем активируем FLY
+             if (!player.isMoving) {
+                 // Персонаж уже стоит на месте - активируем FLY немедленно
+                 activateFlyMode()
+             } else {
+                 // Персонаж еще движется - установим флаг для активации после остановки
+                 shouldActivateFly = true
+             }
+         }
+         
          // Временные эффекты скорости
          if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
              val endTime = System.currentTimeMillis() + effect.duration
@@ -1873,6 +2156,211 @@ class GameView @JvmOverloads constructor(
          android.util.Log.d("GameView", "Сообщение: Активирован режим свободного прыжка!")
          // TODO: Добавить визуальное уведомление на экране
      }
+     
+     /**
+      * Активирует режим левитации
+      */
+     private fun activateFlyMode() {
+         isFlyModeActive = true
+         flyStartTime = System.currentTimeMillis()
+         
+         // Фиксируем текущую позицию персонажа для зависания
+         flyFixedX = player.x
+         flyFixedY = player.y
+         
+         // Отключаем управление
+         controlsListener?.onControlsEnableChanged(false)
+         
+         // Поворачиваем персонажа лицом вверх
+         player.direction = Player.Direction.UP
+         player.targetRotation = 0f
+         player.currentRotation = 0f
+         player.isMoving = false // Останавливаем любое движение
+         player.isWalking = false
+         
+         android.util.Log.d("GameView", "Активирован стикер FLY - зависание на позиции ($flyFixedX, $flyFixedY)!")
+         startFlyMusic()
+     }
+
+     /**
+      * Запускает музыку полета
+      */
+     private fun startFlyMusic() {
+         try {
+             // Останавливаем предыдущую музыку полета
+             stopFlyMusic()
+             
+             flyMusicPlayer = MediaPlayer.create(context, R.raw.fly)
+             flyMusicPlayer?.apply {
+                 isLooping = true // Зацикливаем музыку до конца уровня
+                 start()
+                 android.util.Log.d("GameView", "Музыка полета запущена")
+             }
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка запуска музыки полета: ${e.message}")
+         }
+     }
+     
+     /**
+      * Останавливает музыку полета
+      */
+     private fun stopFlyMusic() {
+         try {
+             flyMusicPlayer?.apply {
+                 if (isPlaying) {
+                     stop()
+                 }
+                 release()
+             }
+             flyMusicPlayer = null
+             android.util.Log.d("GameView", "Музыка полета остановлена")
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка остановки музыки полета: ${e.message}")
+         }
+     }
+     
+     /**
+      * Запускает автоматическое завершение уровня через STAGE END
+      */
+     private fun startAutoComplete() {
+         isAutoCompleteActive = true
+         autoCompleteStartTime = System.currentTimeMillis()
+         autoWalkStartTime = System.currentTimeMillis()
+         
+         // ПОЛНАЯ БЛОКИРОВКА игрового процесса во время автозавершения
+         controlsListener?.onControlsEnableChanged(false)
+         
+         // ОСТАНАВЛИВАЕМ СКРОЛЛИНГ во время автозавершения
+         targetScrollSpeed = 0f
+         scrollSpeed = 0f
+         android.util.Log.d("GameView", "АВТОЗАВЕРШЕНИЕ: Скроллинг остановлен")
+         
+         // Останавливаем и удаляем всех врагов
+         enemyManager.clear()
+         android.util.Log.d("GameView", "АВТОЗАВЕРШЕНИЕ: Все враги удалены")
+         
+         // УБЕЖДАЕМСЯ что персонаж ВИДИМ и НЕ двигается
+         player.isMoving = false
+         player.isWalking = false
+         isPlayerVisible = true
+         android.util.Log.d("GameView", "АВТОЗАВЕРШЕНИЕ: Персонаж зафиксирован на позиции (${player.x}, ${player.y})")
+         
+         // Поворачиваем персонажа вверх и начинаем автоматическую ходьбу
+         player.direction = Player.Direction.UP
+         player.targetRotation = 0f
+         player.currentRotation = 0f
+         
+         // Запускаем ВИЗУАЛЬНЫЙ подсчет очков (сохраняем реальные очки)
+         initialScoreForCountdown = score
+         visualScore = score // Инициализируем визуальный счетчик текущими очками
+         scoreCountdownActive = true
+         scoreCountdownStartTime = System.currentTimeMillis()
+         
+         android.util.Log.d("GameView", "Начато автоматическое завершение уровня через STAGE END. Реальные очки: $score, визуальный отсчет от: $visualScore. Игровой процесс заблокирован.")
+     }
+
+     /**
+      * Обновляет автоматическое завершение уровня
+      */
+     private fun updateAutoComplete() {
+         val currentTime = System.currentTimeMillis()
+         val autoWalkElapsed = currentTime - autoWalkStartTime
+         
+         // Фаза 1: Автоматическая ходьба вверх (2 секунды)
+         if (autoWalkElapsed < autoWalkDuration) {
+             // Автоматически двигаем персонажа вверх каждые 300мс
+             if (!player.isMoving && autoWalkElapsed > 0 && (autoWalkElapsed / 300L) > ((autoWalkElapsed - 16) / 300L)) {
+                 val newRow = playerRow - 1
+                 if (newRow >= 0) {
+                     playerRow = newRow
+                     updatePlayerPosition()
+                     android.util.Log.d("GameView", "Автоматическая ходьба: перемещение на строку $playerRow")
+                 }
+             }
+             
+             // Обратный отсчет очков
+             if (scoreCountdownActive) {
+                 updateScoreCountdown()
+             }
+             
+             return
+         }
+         
+         // Фаза 2: Закончилась ходьба, продолжаем обратный отсчет очков
+         if (scoreCountdownActive) {
+             updateScoreCountdown()
+             return
+         }
+         
+         // Фаза 3: Если дошли сюда, значит подсчет очков завершен - завершение уже вызвано в updateScoreCountdown()
+         // Ничего не делаем, ждем завершения
+     }
+
+     /**
+      * Обновляет обратный отсчет очков (только визуальный эффект)
+      */
+     private fun updateScoreCountdown() {
+         val currentTime = System.currentTimeMillis()
+         val elapsed = currentTime - scoreCountdownStartTime
+         
+         // Уменьшаем ВИЗУАЛЬНЫЕ очки каждые 100мс (замедлили для лучшего эффекта)
+         if (elapsed > 0 && (elapsed / 100L) > ((elapsed - 16) / 100L)) {
+             if (visualScore > 0) {
+                 visualScore -= min(5, visualScore) // Уменьшаем по 5 очков для более плавного эффекта
+                 
+                 // Воспроизводим звук score.wav БЕЗ остановки предыдущего
+                 try {
+                     // НЕ останавливаем предыдущий звук - позволяем накладываться
+                     val newScorePlayer = MediaPlayer.create(context, R.raw.score)
+                     newScorePlayer?.apply {
+                         setOnCompletionListener { it.release() } // Освобождаем после завершения
+                         start()
+                     }
+                 } catch (e: Exception) {
+                     android.util.Log.e("GameView", "Ошибка воспроизведения звука score: ${e.message}")
+                 }
+             } else {
+                 // Визуальный отсчет закончился, завершаем отсчет И ПЕРЕХОДИМ К ФИНИШУ
+                 scoreCountdownActive = false
+                 android.util.Log.d("GameView", "Визуальный обратный отсчет завершен. Реальные очки сохранены: $score")
+                 
+                 // НЕ СБРАСЫВАЕМ isAutoCompleteActive сразу - запускаем анимацию переноса
+                 // isAutoCompleteActive = false // УБРАНО - оставляем блокировку до конца
+                 startPlayerTransfer()
+             }
+         }
+     }
+
+     /**
+      * Запускает анимацию переноса персонажа за верхнюю границу экрана
+      */
+     private fun startPlayerTransfer() {
+         isPlayerTransferActive = true
+         playerTransferStartTime = System.currentTimeMillis()
+         playerStartY = player.y
+         playerTargetY = -player.size // За верхней границей экрана
+         
+         // ВОЗОБНОВЛЯЕМ СКРОЛЛИНГ для анимации переноса
+         targetScrollSpeed = 1f
+         scrollSpeed = 1f
+         android.util.Log.d("GameView", "Анимация переноса: скроллинг возобновлен")
+         
+         android.util.Log.d("GameView", "Начинаем перенос персонажа: ${playerStartY} -> ${playerTargetY}")
+     }
+     
+     /**
+      * Воспроизводит звук подбора стикера
+      */
+     private fun playStickerSound() {
+         try {
+             stickerPlayer?.release()
+             stickerPlayer = MediaPlayer.create(context, R.raw.sticker)
+             stickerPlayer?.start()
+             android.util.Log.d("GameView", "Звук стикера воспроизведен")
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка воспроизведения звука стикера: ${e.message}")
+         }
+     }
 
      /**
       * Обновляет активные эффекты стикеров
@@ -1881,29 +2369,49 @@ class GameView @JvmOverloads constructor(
          val currentTime = System.currentTimeMillis()
          activeStickerEffects.removeAll { it.endTime <= currentTime }
          
-         // Применяем активные эффекты к скорости скроллинга
+         // Базовая скорость
+         var baseSpeed = 1f
+         
+         // В режиме полета увеличиваем базовую скорость в 5 раз
+         if (isFlyModeActive) {
+             baseSpeed = flyScrollSpeedMultiplier
+         }
+         
+         // Применяем активные эффекты стикеров к скорости скроллинга
          var totalSpeedMultiplier = 1.0f
          for (effect in activeStickerEffects) {
              totalSpeedMultiplier *= effect.speedMultiplier
          }
          
          // Применяем к целевой скорости
-         if (activeStickerEffects.isNotEmpty()) {
-             targetScrollSpeed = 1f * totalSpeedMultiplier
-         } else {
-             targetScrollSpeed = 1f
-         }
+         val newTargetSpeed = baseSpeed * totalSpeedMultiplier
+         android.util.Log.d("GameView", "updateStickerEffects: устанавливаем targetScrollSpeed = $newTargetSpeed")
+         targetScrollSpeed = newTargetSpeed
      }
 
      private fun updatePlayerPosition() {
+        // Проверяем инициализацию доски
+        if (!::board.isInitialized) {
+            android.util.Log.w("GameView", "updatePlayerPosition: доска не инициализирована")
+            return
+        }
+        
         // Проверяем безопасность позиции
-        if (playerRow < 0 || playerRow >= rows || playerCol < 0 || playerCol >= cols || 
-            !board[playerRow][playerCol].isPlatform) {
+        if (playerRow < 0 || playerRow >= rows || playerCol < 0 || playerCol >= cols) {
+            android.util.Log.w("GameView", "updatePlayerPosition: позиция вне границ ($playerCol, $playerRow)")
+            // Возвращаем на безопасную позицию
+            playerRow = minOf(maxOf(0, playerRow), rows - 1)
+            playerCol = minOf(maxOf(0, playerCol), cols - 1)
+        }
+        
+        // Проверяем наличие платформы
+        if (!board[playerRow][playerCol].isPlatform) {
             // Если позиция небезопасна, ищем ближайшую безопасную позицию
             var safeRow = playerRow
             var safeCol = playerCol
             
             // Ищем платформу в радиусе 3 клеток
+            var found = false
             for (rowOffset in -3..3) {
                 for (colOffset in -3..3) {
                     val testRow = playerRow + rowOffset
@@ -1912,13 +2420,21 @@ class GameView @JvmOverloads constructor(
                         board[testRow][testCol].isPlatform) {
                         safeRow = testRow
                         safeCol = testCol
+                        found = true
                         break
                     }
                 }
+                if (found) break
             }
             
-            playerRow = safeRow
-            playerCol = safeCol
+            if (found) {
+                playerRow = safeRow
+                playerCol = safeCol
+                android.util.Log.d("GameView", "Игрок перемещен на безопасную позицию ($safeCol, $safeRow)")
+            } else {
+                android.util.Log.e("GameView", "Не найдена безопасная позиция для игрока!")
+                return
+            }
         }
         
         // Начисляем очки за новую минимальную строку
@@ -1999,15 +2515,24 @@ class GameView @JvmOverloads constructor(
                         android.util.Log.d("GameView", "ДАБЛ-ТАП ОБНАРУЖЕН - ПРЫЖОК!")
                         handleJumpButton()
                         lastTapTimeForJump = 0L // Сбрасываем
-                        return true
+                        return true // НЕ передаем в SwipeDetector при дабл-тапе
                     } else {
                         lastTapTimeForJump = currentTime
                         android.util.Log.d("GameView", "Первый тап зафиксирован")
                     }
                 }
                 
-                // Всегда передаем события в SwipeDetector, но он не блокирует дабл-тап
-                swipeDetector.onTouchEvent(it)
+                // Передаем события в SwipeDetector только если не было дабл-тапа
+                val swipeHandled = swipeDetector.onTouchEvent(it)
+                
+                // Если во время возможного дабл-тапа произошел свайп - игнорируем его
+                if (swipeHandled && event.action == MotionEvent.ACTION_UP) {
+                    val timeSinceFirstTap = System.currentTimeMillis() - lastTapTimeForJump
+                    if (timeSinceFirstTap < doubleTapTimeout && lastTapTimeForJump > 0) {
+                        android.util.Log.d("GameView", "Свайп во время ожидания дабл-тапа проигнорирован")
+                        return true // Игнорируем свайп в период ожидания дабл-тапа
+                    }
+                }
                 return true
             }
             // Fallback на обычные касания (кнопки)
@@ -2022,7 +2547,7 @@ class GameView @JvmOverloads constructor(
      */
     private fun handleSwipe(direction: SwipeDetector.SwipeDirection, length: SwipeDetector.SwipeLength) {
         try {
-            if (!isGameActive || isPaused) return
+            if (!isGameActive || isPaused || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
             
             // Преобразуем направление свайпа в направление игрока
             val swipeDirection = when (direction) {
@@ -2047,10 +2572,29 @@ class GameView @JvmOverloads constructor(
             levelCompleteTime = System.currentTimeMillis()
             isProcessingTap = true
             score += 450 // Было 1000, стало 450
+            
+            // ПОЛНАЯ ОЧИСТКА режима левитации
+            if (isFlyModeActive) {
+                isFlyModeActive = false
+                stopFlyMusic()
+                // НЕ ВОЗВРАЩАЕМ управление принудительно - будет восстановлено в startNextLevel
+                // Возвращаем нормальную скорость
+                targetScrollSpeed = 1f
+                scrollSpeed = 1f // Принудительно сбрасываем текущую скорость
+                android.util.Log.d("GameView", "Режим левитации отключен - уровень завершен")
+            }
+            shouldActivateFly = false
+            
+            // Останавливаем скроллинг для стабильности
+            scrollSpeed = 0f
+            targetScrollSpeed = 0f
+            
             // Запускаем анимацию шторки
             isCurtainActive = true
             curtainStartTime = System.currentTimeMillis()
             curtainProgress = 0f
+            
+            android.util.Log.d("GameView", "Уровень $currentLevel завершен, запущена анимация шторки")
         }
     }
 
@@ -2058,17 +2602,82 @@ class GameView @JvmOverloads constructor(
         currentLevel++
         isLevelComplete = false
         isProcessingTap = false
+        
+        // ПОЛНАЯ ОЧИСТКА всех стикеров и эффектов
+        hasJumpSticker = false
+        jumpStickerMessageStartTime = 0L
+        
+        // ПОЛНАЯ ОЧИСТКА режима полета
+        if (isFlyModeActive) {
+            isFlyModeActive = false
+            stopFlyMusic()
+            android.util.Log.d("GameView", "FLY режим принудительно отключен при переходе на новый уровень")
+        }
+        hasFlyGenerated = false // Сбрасываем флаг генерации FLY для нового уровня
+        shouldActivateFly = false
+        
+        // Очищаем все активные эффекты стикеров
+        activeStickerEffects.clear()
+        
+        // Сбрасываем анимации и флаги
+        isPlayerTransferActive = false
+        isCurtainActive = false
+        curtainProgress = 0f
+        
+        // Сбрасываем автозавершение через STAGE END
+        isAutoCompleteActive = false
+        scoreCountdownActive = false
+        visualScore = 0 // Сбрасываем визуальный счетчик
+        scorePlayer?.release()
+        scorePlayer = null
+        
         // Сбрасываем позицию игрока
         playerRow = rows - 1
         playerCol = cols / 2
+        minReachedRow = rows // Сбрасываем минимальную достигнутую строку
+        
         // Сбрасываем скорость скроллинга
         scrollSpeed = 1f
         targetScrollSpeed = 1f
-        // Обновляем уровень
+        
+        // Генерируем новый уровень
         initializeBoard(cellSize)
-        // Обновляем позицию игрока
+        
+        // Правильно устанавливаем позицию игрока
         offsetY = (height / 2f) - (playerRow * cellSize)
-        updatePlayerPosition()
+        
+        // Пересоздаем игрока с правильными координатами
+        val startX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2 // 48f = player.size
+        val startY = playerRow * cellSize + offsetY + (cellSize - 48f) / 2
+        player = Player(startX, startY)
+        player.turnUp()
+        player.isDead = false
+        player.deathRotation = 0f
+        player.isMoving = false
+        player.isWalking = false
+        player.walkFrame = 0
+        
+        // Возвращаем управление для нового уровня - УЧИТЫВАЕМ НАСТРОЙКУ СВАЙПОВ
+        if (!useSwipeControls) {
+            controlsListener?.onControlsEnableChanged(true)
+        } else {
+            controlsListener?.onControlsEnableChanged(false)
+        }
+        
+        // Воспроизводим музыку старта нового уровня
+        try {
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start)
+            mediaPlayer?.apply {
+                setOnCompletionListener { it.release() } // Освобождаем после завершения
+                start()
+            }
+            android.util.Log.d("GameView", "Музыка start.wav воспроизведена для нового уровня $currentLevel")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения музыки start.wav: ${e.message}")
+        }
+        
+        android.util.Log.d("GameView", "Новый уровень $currentLevel запущен, игрок на позиции ($playerCol, $playerRow)")
     }
 
     fun pauseGame() {
@@ -2119,6 +2728,24 @@ class GameView @JvmOverloads constructor(
                 if (isPlaying) stop()
                 release()
                 enemySpawnPlayer = null
+            }
+            
+            flyMusicPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                flyMusicPlayer = null
+            }
+            
+            stickerPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                stickerPlayer = null
+            }
+            
+            scorePlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                scorePlayer = null
             }
             
             android.util.Log.d("GameView", "Все звуки остановлены")
