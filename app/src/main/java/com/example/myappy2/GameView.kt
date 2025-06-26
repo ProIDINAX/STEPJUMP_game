@@ -1138,12 +1138,30 @@ class GameView @JvmOverloads constructor(
                 }
                 val spriteSize = currentSprite.width.toFloat()
                 val spriteOffset = (Enemy.SIZE - spriteSize) / 2
-                canvas.drawBitmap(
-                    currentSprite,
-                    enemy.x + spriteOffset,
-                    adjustedY + spriteOffset,
-                    null
-                )
+                
+                // Если враг движется справа налево - отзеркаливаем спрайт
+                if (enemy.direction == Enemy.Direction.LEFT) {
+                    canvas.save()
+                    // Устанавливаем точку поворота в центре спрайта
+                    val centerX = enemy.x + Enemy.SIZE / 2
+                    val centerY = adjustedY + Enemy.SIZE / 2
+                    canvas.scale(-1f, 1f, centerX, centerY) // Отзеркаливаем по горизонтали
+                    canvas.drawBitmap(
+                        currentSprite,
+                        enemy.x + spriteOffset,
+                        adjustedY + spriteOffset,
+                        null
+                    )
+                    canvas.restore()
+                } else {
+                    // Обычная отрисовка для врагов, движущихся слева направо
+                    canvas.drawBitmap(
+                        currentSprite,
+                        enemy.x + spriteOffset,
+                        adjustedY + spriteOffset,
+                        null
+                    )
+                }
 
                 // DEBUG: рисуем хитбокс врага
                 if (showDebugHitboxes) {

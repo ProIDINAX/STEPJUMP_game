@@ -34,11 +34,21 @@ class EnemyManager {
         val enemyY = Random.nextFloat() * (half - visibleAreaTop) + visibleAreaTop
         val enemySpeed = (Random.nextFloat() * 3f + 1f) * 50f // Скорость от 50 до 200 (в 50 раз быстрее)
         
+        // Случайно выбираем направление движения
+        val direction = if (Random.nextBoolean()) Enemy.Direction.RIGHT else Enemy.Direction.LEFT
+        
+        // Позиция зависит от направления
+        val enemyX = when (direction) {
+            Enemy.Direction.RIGHT -> -Enemy.SIZE // Появляемся слева, движемся направо
+            Enemy.Direction.LEFT -> screenWidth   // Появляемся справа, движемся налево
+        }
+        
         val enemy = Enemy(
             id = nextEnemyId++,
-            x = -Enemy.SIZE, // Начинаем за левым краем
+            x = enemyX,
             y = enemyY,
-            speed = enemySpeed
+            speed = enemySpeed,
+            direction = direction
         )
         
         enemies.add(enemy)
