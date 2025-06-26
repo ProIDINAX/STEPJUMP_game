@@ -500,7 +500,7 @@ class GameView @JvmOverloads constructor(
             }
             // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
             val displayScore = if (scoreAnimationActive) visualScore else score
-            val statusText = "Уровень: $currentLevel   Жизни: $lives   Очки: $displayScore"
+            val statusText = "STAGE: $currentLevel   LIFE: $lives   SCORE: $displayScore"
             canvas.drawText(statusText, width / 2f, 60f, statusPaint)
 
             // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---

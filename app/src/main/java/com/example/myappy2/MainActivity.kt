@@ -333,7 +333,7 @@ class MainActivity : AppCompatActivity() {
         val availableWidth = (screenWidth * 0.98f).toInt() // 98% ширины экрана (максимально большая сетка)
         val availableHeight = (screenHeight * 0.68f).toInt() // 68% высоты экрана (место для кнопок)
         
-        val tileSizePx = maxOf(60, minOf(availableWidth / 6, availableHeight / 13)) // Минимум 60px, подгоняем под экран
+        val tileSizePx = maxOf(60, minOf(availableWidth / 6, availableHeight / 13)) + 50 // Минимум 60px + 50px увеличение, подгоняем под экран
         
         // Определяем позиции букв в сетке 6x13 (ряды 2-4)
         // STEP в ряду 2 (индекс 1), начиная с колонки 1
@@ -385,7 +385,7 @@ class MainActivity : AppCompatActivity() {
                     textView.text = letterText
                     // Размер текста пропорционален размеру плитки
                     textView.textSize = (tileSizePx * 0.5f) / resources.displayMetrics.density // ~40% от размера плитки
-                    textView.setTextColor(android.graphics.Color.parseColor("#e00000"))
+                    textView.setTextColor(android.graphics.Color.parseColor("#ccff00"))
                     textView.typeface = titleTypeface
                     textView.gravity = android.view.Gravity.CENTER
                     textView.layoutParams = FrameLayout.LayoutParams(
@@ -417,7 +417,7 @@ class MainActivity : AppCompatActivity() {
         val ampTextView = android.widget.TextView(this)
         ampTextView.text = "&"
         ampTextView.textSize = (tileSizePx * 0.4f) / resources.displayMetrics.density
-        ampTextView.setTextColor(android.graphics.Color.parseColor("#e00000"))
+        ampTextView.setTextColor(android.graphics.Color.parseColor("#ccff00"))
         ampTextView.typeface = titleTypeface
         ampTextView.gravity = android.view.Gravity.CENTER
         
