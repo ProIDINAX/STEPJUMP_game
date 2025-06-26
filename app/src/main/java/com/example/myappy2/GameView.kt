@@ -523,10 +523,26 @@ class GameView @JvmOverloads constructor(
                     isAntiAlias = true
                     typeface = customTypeface
                 }
+                
+                // Создаем кисть для тени (тёмно-серая)
+                val shadowPaint = Paint().apply {
+                    color = Color.argb(180, 0, 0, 0) // Полупрозрачный чёрный
+                    textSize = 48f
+                    textAlign = Paint.Align.CENTER
+                    isFakeBoldText = true
+                    isAntiAlias = true
+                    typeface = customTypeface
+                }
+                
                 // Моргающий эффект: надпись появляется и исчезает раз в 500 мс
                 val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
                 if (blink) {
-                    canvas.drawText("YOU HAVE SUPER-JUMP!", width / 2f, 150f, jumpModePaint)
+                    val centerX = width / 2f
+                    val centerY = 150f
+                    // Сначала рисуем тень (смещённую на 3 пикселя вправо и вниз)
+                    canvas.drawText("YOU HAVE SUPER-JUMP!", centerX + 3f, centerY + 3f, shadowPaint)
+                    // Затем рисуем основной текст поверх тени
+                    canvas.drawText("YOU HAVE SUPER-JUMP!", centerX, centerY, jumpModePaint)
                 }
             }
         }
