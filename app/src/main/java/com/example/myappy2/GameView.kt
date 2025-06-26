@@ -445,18 +445,6 @@ class GameView @JvmOverloads constructor(
                             
                             canvas.drawText("STAGE", centerX, stageY, stageEndPaint)
                             canvas.drawText("END", centerX, endY, stageEndPaint)
-                        } else {
-                            // 🔍 ОТЛАДКА: Отрисовка номеров строк на платформах (кроме STAGE END области)
-                            val debugPaint = Paint().apply {
-                                color = Color.RED
-                                textSize = cellSize * 0.3f
-                                textAlign = Paint.Align.CENTER
-                                isFakeBoldText = true
-                                isAntiAlias = true
-                            }
-                            val centerX = leftOffset + i * cellSize + cellSize / 2
-                            val centerY = y + cellSize / 2 + (cellSize * 0.1f) // Немного ниже центра
-                            canvas.drawText(j.toString(), centerX, centerY, debugPaint)
                         }
 
                         // Отрисовка стикера на платформе
@@ -1979,18 +1967,24 @@ class GameView @JvmOverloads constructor(
      */
          private fun generateStickers() {
          val stickerChance = 15 // 15% шанс появления стикера на платформе
+         var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
          
          // Генерируем стикеры только на обычных платформах (не в финальной области)
          for (row in 10 until rows - 10) { // Избегаем начала и конца уровня
              for (col in 0 until cols) {
                  val cell = board[row][col]
                  if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
-                     // ТЕСТОВЫЙ РЕЖИМ: убираем ограничение на один FLY для тестирования
-                     val stickerType = Sticker.StickerType.getRandomType()
+                     // Выбираем тип стикера: если FLY уже был, исключаем его
+                     val stickerType = if (flyGenerated) {
+                         Sticker.StickerType.getRandomTypeExcludingFly()
+                     } else {
+                         Sticker.StickerType.getRandomType()
+                     }
                      
-                     // Логируем если сгенерировался FLY
+                     // Отмечаем если сгенерирован FLY стикер
                      if (stickerType == Sticker.StickerType.FLY) {
-                         android.util.Log.d("GameView", "ТЕСТ: Сгенерирован стикер FLY на уровне $currentLevel в позиции [$row, $col]")
+                         flyGenerated = true
+                         android.util.Log.d("GameView", "Сгенерирован стикер FLY на уровне $currentLevel в позиции [$row, $col]")
                      }
                      
                      val stickerX = leftOffset + col * cellSize + cellSize / 2

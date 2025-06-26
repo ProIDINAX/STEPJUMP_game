@@ -35,12 +35,12 @@ data class Sticker(
             fun getRandomType(): StickerType {
                 val random = (0..99).random()
                 return when (random) {
-                    in 0..29 -> BONUS            // 30% шанс
-                    in 30..39 -> SPEED_UP        // 10% шанс
-                    in 40..49 -> SLOW_DOWN       // 10% шанс
-                    in 50..59 -> JUMP            // 10% шанс
-                    in 60..69 -> EXTRA_LIFE      // 10% шанс
-                    in 70..89 -> FLY             // 20% шанс (для тестирования!)
+                    in 0..34 -> BONUS            // 35% шанс
+                    in 35..49 -> SPEED_UP        // 15% шанс
+                    in 50..64 -> SLOW_DOWN       // 15% шанс
+                    in 65..74 -> JUMP            // 10% шанс
+                    in 75..84 -> EXTRA_LIFE      // 10% шанс
+                    in 85..89 -> FLY             // 5% шанс (редкий!)
                     else -> INSTANT_DEATH        // 10% шанс
                 }
             }
@@ -51,12 +51,12 @@ data class Sticker(
             fun getRandomTypeExcludingFly(): StickerType {
                 val random = (0..99).random()
                 return when (random) {
-                    in 0..35 -> BONUS            // 36% шанс
-                    in 36..51 -> SPEED_UP        // 16% шанс (увеличен)
-                    in 52..67 -> SLOW_DOWN       // 16% шанс (увеличен)
-                    in 68..77 -> JUMP            // 10% шанс (увеличен)
-                    in 78..87 -> EXTRA_LIFE      // 10% шанс (увеличен)
-                    else -> INSTANT_DEATH        // 12% шанс
+                    in 0..36 -> BONUS            // 37% шанс
+                    in 37..52 -> SPEED_UP        // 16% шанс
+                    in 53..68 -> SLOW_DOWN       // 16% шанс
+                    in 69..79 -> JUMP            // 11% шанс
+                    in 80..89 -> EXTRA_LIFE      // 10% шанс
+                    else -> INSTANT_DEATH        // 10% шанс
                 }
             }
         }
