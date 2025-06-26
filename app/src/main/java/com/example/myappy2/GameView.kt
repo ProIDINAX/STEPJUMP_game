@@ -1984,11 +1984,11 @@ class GameView @JvmOverloads constructor(
      * Генерирует стикеры на случайных платформах
      */
          private fun generateStickers() {
-         val stickerChance = 15 // 15% шанс появления стикера на платформе
+         val stickerChance = 25 // 25% шанс появления стикера на платформе
          var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
          
          // Генерируем стикеры только на обычных платформах (не в финальной области)
-         for (row in 10 until rows - 10) { // Избегаем начала и конца уровня
+         for (row in 5 until rows - 10) { // Избегаем начало (5 строк) и конец уровня (10 строк)
              for (col in 0 until cols) {
                  val cell = board[row][col]
                  if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
