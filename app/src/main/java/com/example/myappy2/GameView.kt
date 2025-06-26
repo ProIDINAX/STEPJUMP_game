@@ -1988,7 +1988,7 @@ class GameView @JvmOverloads constructor(
          var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
          
          // Генерируем стикеры только на обычных платформах (не в финальной области)
-         for (row in 5 until rows - 10) { // Избегаем начало (5 строк) и конец уровня (10 строк)
+         for (row in 5 until rows - 5) { // Избегаем начало (5 строк) и конец уровня (5 строк)
              for (col in 0 until cols) {
                  val cell = board[row][col]
                  if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
