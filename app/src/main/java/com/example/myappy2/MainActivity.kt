@@ -234,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == SETTINGS_REQUEST_CODE) {
             // Обновляем настройки в GameView когда возвращаемся из настроек
             gameView.updateSettings()
+            gameView.refreshBackgroundSettings() // Обновляем настройки фона
         }
     }
 

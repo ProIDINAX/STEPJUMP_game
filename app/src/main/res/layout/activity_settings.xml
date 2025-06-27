@@ -48,6 +48,50 @@
         android:layout_marginStart="16dp"
         android:layout_marginBottom="16dp"/>
 
+    <Switch
+        android:id="@+id/switchBackgroundType"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Статические фоны"
+        android:textColor="@android:color/white"
+        android:padding="16dp"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Использовать PNG изображения вместо генерируемых фонов"
+        android:textColor="#888888"
+        android:textSize="14sp"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="16dp"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Скорость параллакса"
+        android:textColor="@android:color/white"
+        android:textSize="16sp"
+        android:layout_marginBottom="8dp"/>
+
+    <SeekBar
+        android:id="@+id/seekBarParallaxSpeed"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:max="100"
+        android:progress="30"/>
+
+    <TextView
+        android:id="@+id/textParallaxValue"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="30%"
+        android:textColor="#888888"
+        android:textSize="14sp"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="16dp"/>
+
     <Button
         android:id="@+id/buttonBack"
         android:layout_width="wrap_content"
