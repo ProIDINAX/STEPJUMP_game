@@ -271,7 +271,9 @@ class GameView @JvmOverloads constructor(
     
     enum class BackgroundType {
         EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
+        EARTH_SURFACE2, // земная поверхность 2
         CLOUDS,         // облака
+        CLOUDS2,        // облака 2
         SPACE,          // космос 1
         SPACE2          // космос 2
     }
@@ -279,13 +281,22 @@ class GameView @JvmOverloads constructor(
     // Логика определения фона по уровню
     private fun getBackgroundForLevel(level: Int): BackgroundType {
         return when (level) {
-            1 -> BackgroundType.CLOUDS       // Уровень 1: облака
-            2 -> BackgroundType.EARTH_SURFACE // Уровень 2: земля
-            3 -> BackgroundType.SPACE        // Уровень 3: космос 1  
-            4 -> BackgroundType.SPACE2       // Уровень 4: космос 2
+            1 -> BackgroundType.EARTH_SURFACE  // Уровень 1: background_earth.png
+            2 -> BackgroundType.EARTH_SURFACE2 // Уровень 2: background_earth2.png
+            3 -> BackgroundType.CLOUDS         // Уровень 3: background_clouds.png
+            4 -> BackgroundType.CLOUDS2        // Уровень 4: background_clouds2.png
+            5 -> BackgroundType.SPACE          // Уровень 5: background_space.png
+            6 -> BackgroundType.SPACE2         // Уровень 6: background_space2.png
             else -> {
-                // Уровень 5+ - циклично чередуем все фоны
-                val backgrounds = listOf(BackgroundType.CLOUDS, BackgroundType.EARTH_SURFACE, BackgroundType.SPACE, BackgroundType.SPACE2)
+                // Уровень 7+ - циклично чередуем все фоны
+                val backgrounds = listOf(
+                    BackgroundType.EARTH_SURFACE, 
+                    BackgroundType.EARTH_SURFACE2,
+                    BackgroundType.CLOUDS, 
+                    BackgroundType.CLOUDS2,
+                    BackgroundType.SPACE, 
+                    BackgroundType.SPACE2
+                )
                 backgrounds[(level - 1) % backgrounds.size]
             }
         }
@@ -311,7 +322,9 @@ class GameView @JvmOverloads constructor(
             val bgHeight = height * 2 // Высота фона для зацикливания
             when (type) {
                 BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+                BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight) // Используем тот же
                 BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+                BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight) // Используем тот же
                 BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
                 BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
             }
@@ -324,7 +337,9 @@ class GameView @JvmOverloads constructor(
     private fun loadStaticBackground(type: BackgroundType): Bitmap {
         val resourceId = when (type) {
             BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
+            BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
             BackgroundType.CLOUDS -> R.drawable.background_clouds
+            BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
             BackgroundType.SPACE -> R.drawable.background_space
             BackgroundType.SPACE2 -> R.drawable.background_space2
         }
@@ -379,12 +394,14 @@ class GameView @JvmOverloads constructor(
             android.util.Log.e("GameView", "❌ ОШИБКА загрузки PNG фона $resourceId: ${e.message}")
             // Fallback на процедурный фон
             val bgHeight = height * 2
-                                return when (type) {
-                        BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
-                        BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
-                        BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
-                        BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
-                    }
+            return when (type) {
+                BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+                BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
+                BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+                BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
+                BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
+                BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+            }
         }
     }
     
