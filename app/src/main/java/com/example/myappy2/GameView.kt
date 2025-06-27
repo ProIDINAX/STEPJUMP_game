@@ -211,6 +211,7 @@ class GameView @JvmOverloads constructor(
     private var mediaPlayer: MediaPlayer? = null
 
     private var jumpPlayer: MediaPlayer? = null
+    private var jumpLongPlayer: MediaPlayer? = null // Плеер для звука длинного прыжка
     private var deadPlayer: MediaPlayer? = null
 
     private var isDeadSoundPlayed = false
@@ -253,6 +254,167 @@ class GameView @JvmOverloads constructor(
         val speedMultiplier: Float,
         val endTime: Long
     )
+
+    // --- Переменные для системы фонов ---
+    private var currentBackgroundBitmap: Bitmap? = null
+    private var nextBackgroundBitmap: Bitmap? = null
+    private var backgroundOffsetY: Float = 0f
+    private val backgroundScrollMultiplier = 0.2f // Фон движется медленнее игрового поля
+    
+    // Переменные для плавного перехода фонов
+    private var isBackgroundTransition = false
+    private var transitionStartTime = 0L
+    private val transitionDuration = 2000L // 2 секунды на переход
+    private var transitionAlpha = 0f // 0..1, прозрачность нового фона
+    
+    enum class BackgroundType {
+        EARTH_SURFACE,  // Уровень 1: земная поверхность с высоты птичьего полета
+        CLOUDS,         // Уровень 2: облака
+        SPACE           // Уровень 3+: звездное небо
+    }
+    
+    // Логика определения фона по уровню
+    private fun getBackgroundForLevel(level: Int): BackgroundType {
+        return when (level) {
+            1 -> BackgroundType.EARTH_SURFACE
+            2 -> BackgroundType.CLOUDS
+            else -> BackgroundType.SPACE // Уровень 3 и выше
+        }
+    }
+    
+    /**
+     * Создает процедурный фон в зависимости от типа
+     */
+    private fun createBackground(type: BackgroundType): Bitmap {
+        if (width <= 0 || height <= 0) {
+            // Fallback для случая, когда размеры еще не определены
+            android.util.Log.w("GameView", "createBackground: неправильные размеры width=$width, height=$height")
+            return Bitmap.createBitmap(100, 100, Bitmap.Config.RGB_565)
+        }
+        
+        val bgHeight = height * 2 // Уменьшили с 3 до 2 для экономии памяти
+        android.util.Log.d("GameView", "Создаем фон: тип=$type, размер=${width}x${bgHeight}")
+        return when (type) {
+            BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+            BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+            BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
+        }
+    }
+    
+    /**
+     * Создает фон "земная поверхность с высоты птичьего полета" (приглушенный)
+     */
+    private fun createEarthSurfaceBackground(w: Int, h: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bitmap)
+        
+        // Приглушенный земной градиент
+        val skyPaint = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                Color.parseColor("#1a2f1a"), // Темно-зеленый
+                Color.parseColor("#2d4a2d"), // Зеленый потемнее
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), skyPaint)
+        
+        // Добавляем едва заметные "поля" - очень темные
+        val fieldPaint = Paint().apply { 
+            color = Color.parseColor("#2a2a20")
+            alpha = 30 // Очень слабые
+        }
+        
+        repeat(8) { // Меньше элементов
+            val rectW = (w * 0.15f + Math.random() * w * 0.4f).toFloat()
+            val rectH = (30 + Math.random() * 60).toFloat()
+            val x = (Math.random() * (w - rectW)).toFloat()
+            val y = (Math.random() * h).toFloat()
+            canvas.drawRect(x, y, x + rectW, y + rectH, fieldPaint)
+        }
+        
+        return bitmap
+    }
+    
+    /**
+     * Создает фон "облака" (приглушенный)
+     */
+    private fun createCloudsBackground(w: Int, h: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bitmap)
+        
+        // Приглушенный небесный градиент
+        val skyPaint = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                Color.parseColor("#1a1a2f"), // Темно-синий
+                Color.parseColor("#2a2a4a"), // Синий потемнее
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), skyPaint)
+        
+        // Рисуем приглушенные облака
+        val cloudPaint = Paint().apply {
+            color = Color.parseColor("#3a3a45")
+            alpha = 80 // Более заметные облака
+        }
+        
+        repeat(6) { // Меньше облаков
+            val cloudSize = (60 + Math.random() * 80).toFloat()
+            val x = (Math.random() * w).toFloat()
+            val y = (Math.random() * h).toFloat()
+            
+            // Рисуем облако как несколько кругов
+            canvas.drawCircle(x, y, cloudSize, cloudPaint)
+            canvas.drawCircle(x + cloudSize * 0.7f, y, cloudSize * 0.8f, cloudPaint)
+            canvas.drawCircle(x - cloudSize * 0.5f, y, cloudSize * 0.6f, cloudPaint)
+        }
+        
+        return bitmap
+    }
+    
+    /**
+     * Создает фон "звездное небо" (приглушенный)
+     */
+    private fun createSpaceBackground(w: Int, h: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bitmap)
+        
+        // Приглушенный космический градиент
+        val spacePaint = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                Color.parseColor("#0f0f18"), // Темно-фиолетовый
+                Color.parseColor("#1a1a2a"), // Темно-синий
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), spacePaint)
+        
+        // Рисуем приглушенные звезды
+        val starPaint = Paint()
+        repeat(150) { // Больше звезд
+            val brightness = (40 + Math.random() * 80).toInt() // Ярче
+            starPaint.color = Color.argb(255, brightness, brightness, brightness)
+            
+            val x = (Math.random() * w).toFloat()
+            val y = (Math.random() * h).toFloat()
+            val size = (1 + Math.random() * 3).toFloat() // Больше размер
+            
+            canvas.drawCircle(x, y, size, starPaint)
+        }
+        
+        // Добавляем несколько более ярких звезд
+        starPaint.color = Color.parseColor("#999999") // Светло-серые
+        repeat(20) { // Больше ярких звезд
+            val x = (Math.random() * w).toFloat()
+            val y = (Math.random() * h).toFloat()
+            canvas.drawCircle(x, y, 3f, starPaint) // Больше размер
+        }
+        
+        return bitmap
+    }
 
     init {
         // Загружаем настройки
@@ -408,11 +570,17 @@ class GameView @JvmOverloads constructor(
         cellSize = width / cols.toFloat()
         leftOffset = (width - cols * cellSize) / 2
         initializeBoard(cellSize)
+        
+        // Инициализируем фон после определения размеров
+        initializeBackground()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(Color.BLACK)
+        
+        // Отрисовка приглушенного фона ПЕРВЫМ делом
+        drawBackground(canvas)
+        
         if (!::board.isInitialized) return
 
         // Вычисляем отступ слева для центрирования уровня
@@ -489,19 +657,34 @@ class GameView @JvmOverloads constructor(
             }
             canvas.drawRect(0f, 0f, width.toFloat(), statusBarHeight, statusBarPaint)
 
-            // Жёлтый жирный текст
+            // Жёлтый жирный текст для строки состояния
             val statusPaint = Paint().apply {
                 color = Color.YELLOW
                 textSize = 40f
-                textAlign = Paint.Align.CENTER
+                textAlign = Paint.Align.LEFT
                 isFakeBoldText = true
                 isAntiAlias = true
                 typeface = customTypeface
             }
+            
             // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
             val displayScore = if (scoreAnimationActive) visualScore else score
-            val statusText = "STAGE: $currentLevel   LIFE: $lives   SCORE: $displayScore"
-            canvas.drawText(statusText, width / 2f, 60f, statusPaint)
+            
+            // Разделяем на три блока с фиксированным форматированием для избежания "прыжков"
+            val stageText = "STAGE: $currentLevel"
+            val lifeText = "LIFE: %d".format(lives)  
+            val scoreText = "SCORE: $displayScore"
+            
+            // Вычисляем позиции для равномерного распределения
+            val textY = 60f
+            val leftMargin = 20f
+            val rightMargin = 20f
+            val availableWidth = width - leftMargin - rightMargin
+            
+            // Рисуем три блока с фиксированными позициями
+            canvas.drawText(stageText, leftMargin, textY, statusPaint)
+            canvas.drawText(lifeText, leftMargin + availableWidth * 0.35f, textY, statusPaint)
+            canvas.drawText(scoreText, leftMargin + availableWidth * 0.65f, textY, statusPaint)
 
             // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
             val debugPaint = Paint().apply {
@@ -514,35 +697,34 @@ class GameView @JvmOverloads constructor(
 
             // Отрисовка универсального индикатора режима длинных прыжков
             if (canJumpOverGaps || hasJumpSticker) {
-                val jumpModePaint = Paint().apply {
-                    // Цвет зависит от источника: желтый для настроек, зеленый для стикера
-                    color = if (hasJumpSticker) Color.GREEN else Color.YELLOW
-                    textSize = 48f
-                    textAlign = Paint.Align.CENTER
-                    isFakeBoldText = true
-                    isAntiAlias = true
-                    typeface = customTypeface
-                }
-                
-                // Создаем кисть для тени (тёмно-серая)
-                val shadowPaint = Paint().apply {
-                    color = Color.argb(180, 0, 0, 0) // Полупрозрачный чёрный
-                    textSize = 48f
-                    textAlign = Paint.Align.CENTER
-                    isFakeBoldText = true
-                    isAntiAlias = true
-                    typeface = customTypeface
-                }
-                
                 // Моргающий эффект: надпись появляется и исчезает раз в 500 мс
                 val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
                 if (blink) {
-                    val centerX = width / 2f
-                    val centerY = 150f
-                    // Сначала рисуем тень (смещённую на 3 пикселя вправо и вниз)
-                    canvas.drawText("YOU HAVE SUPER-JUMP!", centerX + 3f, centerY + 3f, shadowPaint)
+                    val textX = width / 2f
+                    val textY = 150f
+                    
+                    // Сначала рисуем тень (черным цветом, смещение +2 пикселя вправо и вниз)
+                    val shadowPaint = Paint().apply {
+                        color = Color.BLACK
+                        textSize = 48f
+                        textAlign = Paint.Align.CENTER
+                        isFakeBoldText = true
+                        isAntiAlias = true
+                        typeface = customTypeface
+                    }
+                    canvas.drawText("YOU HAVE SUPER-JUMP!", textX + 2f, textY + 2f, shadowPaint)
+                    
                     // Затем рисуем основной текст поверх тени
-                    canvas.drawText("YOU HAVE SUPER-JUMP!", centerX, centerY, jumpModePaint)
+                    val jumpModePaint = Paint().apply {
+                        // Цвет зависит от источника: желтый для настроек, зеленый для стикера
+                        color = if (hasJumpSticker) Color.GREEN else Color.YELLOW
+                        textSize = 48f
+                        textAlign = Paint.Align.CENTER
+                        isFakeBoldText = true
+                        isAntiAlias = true
+                        typeface = customTypeface
+                    }
+                    canvas.drawText("YOU HAVE SUPER-JUMP!", textX, textY, jumpModePaint)
                 }
             }
         }
@@ -669,6 +851,8 @@ class GameView @JvmOverloads constructor(
                 canvas.drawRect(0f, height - curtainHeight, width.toFloat(), height.toFloat(), curtainPaint)
             }
         }
+
+        // УДАЛЕН ДУБЛИРУЮЩИЙ ВЫЗОВ drawBackground(canvas) - он был причиной проблемы!
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -855,6 +1039,10 @@ class GameView @JvmOverloads constructor(
         }
 
         if (!isGameActive || isPaused) return
+        
+        // Обновляем фоновые эффекты
+        updateBackgroundTransition()
+        updateBackgroundScroll()
         
         player.update(System.currentTimeMillis())
         
@@ -1510,6 +1698,12 @@ class GameView @JvmOverloads constructor(
         scorePlayer = null
         
         initializeBoard(cellSize)
+        
+        // Сбрасываем фон на первый уровень
+        if (width > 0 && height > 0) {
+            initializeBackground()
+        }
+        
         invalidate()
     }
 
@@ -1747,12 +1941,24 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "Короткий прыжок (дистанция: $jumpDistance ≤ 2) - стикер JUMP остается активным")
             }
             
-            // --- Звук прыжка ---
+            // --- Звук прыжка (обычный или длинный в зависимости от дистанции) ---
             try {
-                jumpPlayer?.release()
-                jumpPlayer = MediaPlayer.create(context, R.raw.jump)
-                jumpPlayer?.start()
-            } catch (e: Exception) {}
+                if (jumpDistance > 2) {
+                    // Длинный прыжок - используем jump_long.wav
+                    jumpLongPlayer?.release()
+                    jumpLongPlayer = MediaPlayer.create(context, R.raw.jump_long)
+                    jumpLongPlayer?.start()
+                    android.util.Log.d("GameView", "Воспроизведен звук длинного прыжка (дистанция: $jumpDistance)")
+                } else {
+                    // Обычный прыжок - используем jump.wav
+                    jumpPlayer?.release()
+                    jumpPlayer = MediaPlayer.create(context, R.raw.jump)
+                    jumpPlayer?.start()
+                    android.util.Log.d("GameView", "Воспроизведен звук обычного прыжка (дистанция: $jumpDistance)")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка воспроизведения звука прыжка: ${e.message}")
+            }
         }
         postDelayed({ isProcessingTap = false }, tapTimeout)
     }
@@ -2002,23 +2208,38 @@ class GameView @JvmOverloads constructor(
          private fun generateStickers() {
          val stickerChance = 25 // 25% шанс появления стикера на платформе
          var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
+         var extraLifeCount = 0 // Счетчик сгенерированных стикеров EXTRA_LIFE
+         val maxExtraLifeStickers = 2 // Максимальное количество стикеров EXTRA_LIFE на уровне
          
          // Генерируем стикеры только на обычных платформах (не в финальной области)
          for (row in 5 until rows - 5) { // Избегаем начало (5 строк) и конец уровня (5 строк)
              for (col in 0 until cols) {
                  val cell = board[row][col]
                  if (cell.isPlatform && !cell.isFinalPlatform && (0..99).random() < stickerChance) {
-                     // Выбираем тип стикера: если FLY уже был, исключаем его
-                     val stickerType = if (flyGenerated) {
+                     // Выбираем тип стикера с учетом ограничений
+                     var stickerType = if (flyGenerated) {
                          Sticker.StickerType.getRandomTypeExcludingFly()
                      } else {
                          Sticker.StickerType.getRandomType()
+                     }
+                     
+                     // Проверяем ограничение на EXTRA_LIFE стикеры
+                     if (stickerType == Sticker.StickerType.EXTRA_LIFE && extraLifeCount >= maxExtraLifeStickers) {
+                         // Заменяем EXTRA_LIFE на BONUS если лимит достигнут
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "EXTRA_LIFE заменен на BONUS - достигнут лимит $maxExtraLifeStickers стикеров LIFE на уровне")
                      }
                      
                      // Отмечаем если сгенерирован FLY стикер
                      if (stickerType == Sticker.StickerType.FLY) {
                          flyGenerated = true
                          android.util.Log.d("GameView", "Сгенерирован стикер FLY на уровне $currentLevel в позиции [$row, $col]")
+                     }
+                     
+                     // Считаем количество EXTRA_LIFE стикеров
+                     if (stickerType == Sticker.StickerType.EXTRA_LIFE) {
+                         extraLifeCount++
+                         android.util.Log.d("GameView", "Сгенерирован EXTRA_LIFE стикер #$extraLifeCount на уровне $currentLevel в позиции [$row, $col]")
                      }
                      
                      val stickerX = leftOffset + col * cellSize + cellSize / 2
@@ -2835,6 +3056,10 @@ class GameView @JvmOverloads constructor(
         isLevelComplete = false
         isProcessingTap = false
         
+        // Запускаем плавный переход фона для нового уровня
+        val newBackgroundType = getBackgroundForLevel(currentLevel)
+        startBackgroundTransition(newBackgroundType)
+        
         // ПОЛНАЯ ОЧИСТКА всех стикеров и эффектов
         hasJumpSticker = false
         jumpStickerMessageStartTime = 0L
@@ -2954,6 +3179,12 @@ class GameView @JvmOverloads constructor(
                 jumpPlayer = null
             }
             
+            jumpLongPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                jumpLongPlayer = null
+            }
+            
             gameOverPlayer?.apply {
                 if (isPlaying) stop()
                 release()
@@ -2984,7 +3215,14 @@ class GameView @JvmOverloads constructor(
                 scorePlayer = null
             }
             
-            android.util.Log.d("GameView", "Все звуки остановлены")
+            // Освобождаем ресурсы фонов
+            currentBackgroundBitmap?.recycle()
+            currentBackgroundBitmap = null
+            nextBackgroundBitmap?.recycle()
+            nextBackgroundBitmap = null
+            isBackgroundTransition = false
+            
+            android.util.Log.d("GameView", "Все звуки остановлены, ресурсы фонов освобождены")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка остановки звуков: ${e.message}")
         }
@@ -3006,5 +3244,100 @@ class GameView @JvmOverloads constructor(
         private fun lerp(start: Float, end: Float, fraction: Float): Float {
             return start + (end - start) * fraction
         }
+    }
+
+    /**
+     * Инициализирует фон для текущего уровня
+     */
+    private fun initializeBackground() {
+        val backgroundType = getBackgroundForLevel(currentLevel)
+        currentBackgroundBitmap?.recycle() // Освобождаем предыдущий
+        currentBackgroundBitmap = createBackground(backgroundType)
+        backgroundOffsetY = 0f
+    }
+    
+    /**
+     * Запускает плавный переход на новый фон
+     */
+    private fun startBackgroundTransition(newType: BackgroundType) {
+        if (isBackgroundTransition) return // Уже идет переход
+        
+        nextBackgroundBitmap?.recycle() // Освобождаем предыдущий новый фон
+        nextBackgroundBitmap = createBackground(newType)
+        
+        isBackgroundTransition = true
+        transitionStartTime = System.currentTimeMillis()
+        transitionAlpha = 0f
+        
+        android.util.Log.d("GameView", "Начат переход фона на: $newType")
+    }
+    
+    /**
+     * Обновляет анимацию перехода фонов
+     */
+    private fun updateBackgroundTransition() {
+        if (!isBackgroundTransition) return
+        
+        val elapsed = System.currentTimeMillis() - transitionStartTime
+        transitionAlpha = (elapsed.toFloat() / transitionDuration).coerceIn(0f, 1f)
+        
+        if (transitionAlpha >= 1f) {
+            // Переход завершен
+            currentBackgroundBitmap?.recycle()
+            currentBackgroundBitmap = nextBackgroundBitmap
+            nextBackgroundBitmap = null
+            isBackgroundTransition = false
+            transitionAlpha = 0f
+            
+            android.util.Log.d("GameView", "Переход фона завершен")
+        }
+    }
+    
+    /**
+     * Обновляет скроллинг фона
+     */
+    private fun updateBackgroundScroll() {
+        val oldOffset = backgroundOffsetY
+        backgroundOffsetY += scrollSpeed * backgroundScrollMultiplier
+        
+        // Цикличность для бесшовного скроллинга
+        currentBackgroundBitmap?.let { bg ->
+            val cycleHeight = bg.height / 2f // Исправляем: теперь height*2
+            if (backgroundOffsetY >= cycleHeight) {
+                backgroundOffsetY -= cycleHeight
+                android.util.Log.d("GameView", "Фон прокрутился полностью, сброс offset: $oldOffset -> $backgroundOffsetY")
+            }
+        }
+    }
+    
+    /**
+     * Отрисовывает фон с поддержкой переходов
+     */
+    private fun drawBackground(canvas: Canvas) {
+        if (width <= 0 || height <= 0) return
+        
+        // Отрисовка только текущего фона
+        currentBackgroundBitmap?.let { bg ->
+            // Простое масштабирование фона на весь экран
+            val srcRect = Rect(0, 0, bg.width, bg.height)
+            val destRect = Rect(0, 0, width, height)
+            
+            canvas.drawBitmap(bg, srcRect, destRect, null)
+        }
+    }
+
+    /**
+     * Публичная функция для смены фона по запросу (например, от стикеров)
+     */
+    fun changeBackgroundTo(backgroundType: BackgroundType) {
+        startBackgroundTransition(backgroundType)
+        android.util.Log.d("GameView", "Смена фона запрошена извне на: $backgroundType")
+    }
+    
+    /**
+     * Получить текущий тип фона для уровня (для внешнего использования)
+     */
+    fun getCurrentBackgroundType(): BackgroundType {
+        return getBackgroundForLevel(currentLevel)
     }
 }
