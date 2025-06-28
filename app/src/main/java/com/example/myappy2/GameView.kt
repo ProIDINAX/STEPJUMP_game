@@ -230,7 +230,7 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerScoreIcon: Bitmap
     private lateinit var stickerLifeIcon: Bitmap  
     private lateinit var stickerSpeedUpIcon: Bitmap
-    private lateinit var stickerSpeedDownIcon: Bitmap
+    private lateinit var stickerWeedIcon: Bitmap
     private lateinit var stickerPenaltyIcon: Bitmap
     private lateinit var stickerDeathIcon: Bitmap
     private lateinit var stickerJumpIcon: Bitmap
@@ -256,6 +256,27 @@ class GameView @JvmOverloads constructor(
         val endTime: Long
     )
 
+    // --- Переменные для эффекта WEED (новый overlay-подход) ---
+    private var isWeedModeActive = false // Флаг активного эффекта травы
+    private var weedStartTime = 0L // Время начала эффекта
+    private var weedDuration = 0L // Длительность эффекта (определяется длительностью музыки)
+    private var weedOverlayBitmap: Bitmap? = null // WEED фон как оверлей
+    private var weedOverlayAlpha = 0f // Прозрачность WEED оверлея (0..1)
+    private var weedMaxAlpha = 0.2f // Максимальная прозрачность WEED (20% - полупрозрачный)
+    private var isWeedFadingIn = false // Флаг плавного появления
+    private var isWeedFadingOut = false // Флаг плавного исчезновения
+    private var weedFadeStartTime = 0L // Время начала fade-эффекта
+    private val weedFadeInDuration = 1000L // Длительность fade-in (1 секунда)
+    private val weedFadeOutDuration = 3000L // Длительность fade-out (3 секунды)
+    private val weedRotationDuration = 13000L // Длительность вращения (12 секунд)
+    private var weedSoundPlayer: MediaPlayer? = null // Плеер для звука травы
+    
+    // Старые Dissolve переменные больше не используются
+    
+    // --- Переменные для вращения WEED фона ---
+    private var weedRotationAngle = 0f // Текущий угол поворота WEED фона
+    private val weedRotationSpeed = 10f // Скорость вращения (градусов в секунду)
+
     // --- Переменные для системы фонов ---
     private var currentBackgroundBitmap: Bitmap? = null
     private var nextBackgroundBitmap: Bitmap? = null
@@ -275,7 +296,8 @@ class GameView @JvmOverloads constructor(
         CLOUDS,         // облака
         CLOUDS2,        // облака 2
         SPACE,          // космос 1
-        SPACE2          // космос 2
+        SPACE2,         // космос 2
+        WEED            // эффект травы
     }
     
     // Логика определения фона по уровню
@@ -319,14 +341,25 @@ class GameView @JvmOverloads constructor(
             loadStaticBackground(type)
         } else {
             android.util.Log.d("GameView", "⚙️ Создаем процедурный фон")
-            val bgHeight = height * 2 // Высота фона для зацикливания
             when (type) {
-                BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
-                BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight) // Используем тот же
-                BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
-                BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight) // Используем тот же
-                BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
-                BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+                BackgroundType.WEED -> {
+                    // ИСПРАВЛЕНИЕ: WEED фон должен быть КВАДРАТНЫМ для вращения
+                    val size = maxOf(width, height) // Квадрат по большей стороне экрана
+                    createWeedBackground(size, size)
+                }
+                else -> {
+                    // Для остальных фонов - обычная логика скроллинга
+                    val bgHeight = height * 2 // Высота фона для зацикливания
+                    when (type) {
+                        BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+                        BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
+                        BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+                        BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
+                        BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
+                        BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+                        else -> createEarthSurfaceBackground(width, bgHeight) // Fallback
+                    }
+                }
             }
         }
     }
@@ -342,6 +375,7 @@ class GameView @JvmOverloads constructor(
             BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
             BackgroundType.SPACE -> R.drawable.background_space
             BackgroundType.SPACE2 -> R.drawable.background_space2
+            BackgroundType.WEED -> R.drawable.background_weed
         }
         
         android.util.Log.d("GameView", "📁 Загружаем PNG: $resourceId для типа $type")
@@ -350,57 +384,76 @@ class GameView @JvmOverloads constructor(
             val originalBitmap = BitmapFactory.decodeResource(resources, resourceId)
             android.util.Log.d("GameView", "✅ PNG загружен: ${originalBitmap.width}x${originalBitmap.height}")
             
-            // Добавляем подробное логирование размеров
-            android.util.Log.d("GameView", "📏 Экран: ${width}x${height}, нужно: ${width}x${height * 2}")
-            android.util.Log.d("GameView", "📏 PNG: ${originalBitmap.width}x${originalBitmap.height}")
-            
-            // Умное масштабирование с сохранением пропорций
-            val needsResizing = originalBitmap.width != width || originalBitmap.height < height * 2
-            
-            if (needsResizing) {
-                android.util.Log.d("GameView", "🔄 Умное масштабирование с сохранением пропорций")
-                
-                // Вычисляем коэффициенты масштабирования для ширины и высоты
-                val scaleX = width.toFloat() / originalBitmap.width.toFloat()
-                val scaleY = (height * 2).toFloat() / originalBitmap.height.toFloat()
-                
-                // Используем меньший коэффициент для сохранения пропорций
-                val scale = minOf(scaleX, scaleY)
-                
-                val scaledWidth = (originalBitmap.width * scale).toInt()
-                val scaledHeight = (originalBitmap.height * scale).toInt()
-                
-                android.util.Log.d("GameView", "📐 Масштабируем: ${originalBitmap.width}x${originalBitmap.height} -> ${scaledWidth}x${scaledHeight} (scale=$scale)")
-                
-                // Создаем масштабированную версию с сохранением пропорций
-                val scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, scaledWidth, scaledHeight, true)
-                
-                // Если нужно - создаем финальный bitmap нужного размера с повторением
-                if (scaledWidth < width || scaledHeight < height * 2) {
-                    android.util.Log.d("GameView", "🔁 Создаем мозаику для заполнения экрана")
-                    val finalBitmap = createTiledBackground(scaledBitmap, width, height * 2)
-                    scaledBitmap.recycle()
-                    originalBitmap.recycle()
-                    finalBitmap
-                } else {
-                    originalBitmap.recycle()
-                    scaledBitmap
-                }
-            } else {
-                android.util.Log.d("GameView", "✅ PNG имеет правильный размер - изменения не нужны")
+            // ИСПРАВЛЕНИЕ: Разная логика для WEED фона и обычных фонов
+            if (type == BackgroundType.WEED) {
+                // Для WEED фона - просто возвращаем оригинал (квадратный 1000x1000)
+                // Масштабирование будет происходить при отрисовке
+                android.util.Log.d("GameView", "🌿 WEED фон: возвращаем оригинал без изменений")
                 originalBitmap
+            } else {
+                // Для обычных фонов - старая логика скроллинга
+                android.util.Log.d("GameView", "📏 Экран: ${width}x${height}, нужно: ${width}x${height * 2}")
+                android.util.Log.d("GameView", "📏 PNG: ${originalBitmap.width}x${originalBitmap.height}")
+                
+                // Умное масштабирование с сохранением пропорций
+                val needsResizing = originalBitmap.width != width || originalBitmap.height < height * 2
+                
+                if (needsResizing) {
+                    android.util.Log.d("GameView", "🔄 Умное масштабирование с сохранением пропорций")
+                    
+                    // Вычисляем коэффициенты масштабирования для ширины и высоты
+                    val scaleX = width.toFloat() / originalBitmap.width.toFloat()
+                    val scaleY = (height * 2).toFloat() / originalBitmap.height.toFloat()
+                    
+                    // Используем меньший коэффициент для сохранения пропорций
+                    val scale = minOf(scaleX, scaleY)
+                    
+                    val scaledWidth = (originalBitmap.width * scale).toInt()
+                    val scaledHeight = (originalBitmap.height * scale).toInt()
+                    
+                    android.util.Log.d("GameView", "📐 Масштабируем: ${originalBitmap.width}x${originalBitmap.height} -> ${scaledWidth}x${scaledHeight} (scale=$scale)")
+                    
+                    // Создаем масштабированную версию с сохранением пропорций
+                    val scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, scaledWidth, scaledHeight, true)
+                    
+                    // Если нужно - создаем финальный bitmap нужного размера с повторением
+                    if (scaledWidth < width || scaledHeight < height * 2) {
+                        android.util.Log.d("GameView", "🔁 Создаем мозаику для заполнения экрана")
+                        val finalBitmap = createTiledBackground(scaledBitmap, width, height * 2)
+                        scaledBitmap.recycle()
+                        originalBitmap.recycle()
+                        finalBitmap
+                    } else {
+                        originalBitmap.recycle()
+                        scaledBitmap
+                    }
+                } else {
+                    android.util.Log.d("GameView", "✅ PNG имеет правильный размер - изменения не нужны")
+                    originalBitmap
+                }
             }
         } catch (e: Exception) {
             android.util.Log.e("GameView", "❌ ОШИБКА загрузки PNG фона $resourceId: ${e.message}")
             // Fallback на процедурный фон
-            val bgHeight = height * 2
             return when (type) {
-                BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
-                BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
-                BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
-                BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
-                BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
-                BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+                BackgroundType.WEED -> {
+                    // Для WEED - квадратный фон
+                    val size = maxOf(width, height)
+                    createWeedBackground(size, size)
+                }
+                else -> {
+                    // Для остальных - обычная логика скроллинга
+                    val bgHeight = height * 2
+                    when (type) {
+                        BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+                        BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
+                        BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+                        BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
+                        BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
+                        BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+                        else -> createEarthSurfaceBackground(width, bgHeight)
+                    }
+                }
             }
         }
     }
@@ -669,6 +722,121 @@ class GameView @JvmOverloads constructor(
         return bitmap
     }
 
+    /**
+     * Создает фон "эффект травы" (зеленоватый психоделический)
+     */
+    private fun createWeedBackground(w: Int, h: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        
+        // Создаем радиальный психоделический фон от центра
+        val centerX = w / 2f
+        val centerY = h / 2f
+        val maxRadius = sqrt((centerX * centerX + centerY * centerY).toDouble()).toFloat()
+        
+        // Основной радиальный градиент
+        val radialPaint = Paint().apply {
+            shader = RadialGradient(
+                centerX, centerY, maxRadius,
+                intArrayOf(
+                    Color.parseColor("#0a1a0a"), // Очень темно-зеленый в центре
+                    Color.parseColor("#1a4a1a"), // Зеленый
+                    Color.parseColor("#2a6a2a"), // Светло-зеленый
+                    Color.parseColor("#0f3f0f")  // Темно-зеленый по краям
+                ),
+                floatArrayOf(0f, 0.3f, 0.7f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), radialPaint)
+        
+        // Добавляем концентрические круги для гипнотического эффекта
+        val ringPaint = Paint().apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            alpha = 60
+        }
+        
+        for (i in 1..12) {
+            val radius = (i * maxRadius / 12f)
+            val hue = (120f + i * 15f) % 360f // Оттенки зеленого
+            ringPaint.color = Color.HSVToColor(floatArrayOf(hue, 0.7f, 0.6f))
+            canvas.drawCircle(centerX, centerY, radius, ringPaint)
+        }
+        
+        // Добавляем спиральные узоры
+        val spiralPaint = Paint().apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            alpha = 80
+        }
+        
+        for (spiral in 0..2) {
+            val spiralPath = Path()
+            val spiralOffset = spiral * 120f // Смещение для каждой спирали
+            var isFirst = true
+            
+            for (angle in 0..720 step 5) {
+                val radians = Math.toRadians((angle + spiralOffset).toDouble())
+                val r = (angle / 720f) * maxRadius * 0.7f
+                val x = centerX + (r * cos(radians)).toFloat()
+                val y = centerY + (r * sin(radians)).toFloat()
+                
+                if (isFirst) {
+                    spiralPath.moveTo(x, y)
+                    isFirst = false
+                } else {
+                    spiralPath.lineTo(x, y)
+                }
+            }
+            
+            spiralPaint.color = Color.parseColor("#4a8a4a")
+            canvas.drawPath(spiralPath, spiralPaint)
+        }
+        
+        // Добавляем "дымку" - полупрозрачные разноцветные круги
+        val smokePaint = Paint()
+        val colors = arrayOf(
+            Color.parseColor("#2a8a2a"), // Ярко-зеленый
+            Color.parseColor("#3a7a3a"), // Зеленый
+            Color.parseColor("#4a6a4a"), // Тусклый зеленый
+            Color.parseColor("#5a5a2a"), // Желто-зеленый
+        )
+        
+        repeat(20) {
+            val x = (Math.random() * w).toFloat()
+            val y = (Math.random() * h).toFloat()
+            val size = (40 + Math.random() * 120).toFloat()
+            val colorIndex = (Math.random() * colors.size).toInt()
+            
+            smokePaint.apply {
+                color = colors[colorIndex]
+                alpha = (60 + Math.random() * 80).toInt()
+            }
+            canvas.drawCircle(x, y, size, smokePaint)
+        }
+        
+        // Добавляем звездочки/искры для магического эффекта
+        val sparkPaint = Paint().apply {
+            color = Color.parseColor("#8aff8a")
+            alpha = 180
+        }
+        
+        repeat(30) {
+            val x = (Math.random() * w).toFloat()
+            val y = (Math.random() * h).toFloat()
+            val size = (2 + Math.random() * 6).toFloat()
+            
+            // Рисуем звездочку как два пересекающихся отрезка
+            canvas.drawLine(x - size, y, x + size, y, sparkPaint)
+            canvas.drawLine(x, y - size, x, y + size, sparkPaint)
+            canvas.drawLine(x - size*0.7f, y - size*0.7f, x + size*0.7f, y + size*0.7f, sparkPaint)
+            canvas.drawLine(x - size*0.7f, y + size*0.7f, x + size*0.7f, y - size*0.7f, sparkPaint)
+        }
+        
+        return bitmap
+    }
+
     init {
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
@@ -766,7 +934,7 @@ class GameView @JvmOverloads constructor(
             stickerScoreIcon = tryLoadIcon(R.drawable.sticker_bonus) ?: createPlaceholderIcon(Color.GREEN)
             stickerLifeIcon = tryLoadIcon(R.drawable.sticker_life) ?: createPlaceholderIcon(Color.RED)
             stickerSpeedUpIcon = tryLoadIcon(R.drawable.sticker_speed_up) ?: createPlaceholderIcon(Color.BLUE)
-            stickerSpeedDownIcon = tryLoadIcon(R.drawable.sticker_speed_down) ?: createPlaceholderIcon(Color.CYAN)
+            stickerWeedIcon = tryLoadIcon(R.drawable.sticker_weed) ?: createPlaceholderIcon(Color.GREEN)
             stickerPenaltyIcon = tryLoadIcon(R.drawable.sticker_penalty) ?: createPlaceholderIcon(Color.MAGENTA)
             stickerDeathIcon = tryLoadIcon(R.drawable.sticker_death) ?: createPlaceholderIcon(Color.BLACK)
             stickerJumpIcon = tryLoadIcon(R.drawable.sticker_jump) ?: createPlaceholderIcon(Color.YELLOW)
@@ -777,7 +945,7 @@ class GameView @JvmOverloads constructor(
             stickerScoreIcon = defaultIcon
             stickerLifeIcon = defaultIcon
             stickerSpeedUpIcon = defaultIcon
-            stickerSpeedDownIcon = defaultIcon
+            stickerWeedIcon = defaultIcon
             stickerPenaltyIcon = defaultIcon
             stickerDeathIcon = defaultIcon
             stickerJumpIcon = defaultIcon
@@ -1312,6 +1480,8 @@ class GameView @JvmOverloads constructor(
         // Обновляем стикеры и проверяем столкновения (БЛОКИРОВАНО во время автозавершения)
         if (!isAutoCompleteActive) {
             updateStickerEffects()
+            updateWeedMode() // Обновляем эффект WEED
+            // Старая updateDissolveTransition больше не используется
             checkStickerCollisions()
         }
         
@@ -1698,6 +1868,17 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "Режим левитации отключен - игрок умер")
             }
             
+            // Останавливаем режим WEED при смерти
+            if (isWeedModeActive || isWeedFadingOut) {
+                isWeedModeActive = false
+                isWeedFadingIn = false
+                isWeedFadingOut = false
+                weedOverlayAlpha = 0f
+                weedRotationAngle = 0f
+                stopWeedSound()
+                android.util.Log.d("GameView", "🌿 Режим WEED отключен - игрок умер")
+            }
+            
             // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь сразу при смерти!
             lives--
             
@@ -1743,6 +1924,17 @@ class GameView @JvmOverloads constructor(
             gameOverStartTime = System.currentTimeMillis()
             isGameActive = false
             isGameOver = true
+            
+            // Полностью очищаем эффект WEED при game over
+            if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
+                isWeedModeActive = false
+                isWeedFadingIn = false
+                isWeedFadingOut = false
+                weedOverlayAlpha = 0f
+                weedRotationAngle = 0f
+                stopWeedSound()
+                android.util.Log.d("GameView", "🌿 Режим WEED очищен при game over")
+            }
             
             // Воспроизводим звук game_over
             if (!gameOverSoundPlayed) {
@@ -1836,6 +2028,17 @@ class GameView @JvmOverloads constructor(
         targetScrollSpeed = 1f
         scrollSpeed = 1f
         
+        // Очищаем эффект WEED при респауне
+        if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
+            isWeedModeActive = false
+            isWeedFadingIn = false
+            isWeedFadingOut = false
+            weedOverlayAlpha = 0f
+            weedRotationAngle = 0f
+            stopWeedSound()
+            android.util.Log.d("GameView", "🌿 Режим WEED очищен при респауне")
+        }
+        
         // Сбрасываем экраны смерти
         isDeathCurtainActive = false
         deathCurtainProgress = 0f
@@ -1875,6 +2078,18 @@ class GameView @JvmOverloads constructor(
         respawnProtectionFrames = 0 // Сбрасываем защиту
         enemyManager.clear()
         lastUpdateTime = System.currentTimeMillis()
+        
+        // Очищаем эффект WEED при перезапуске игры
+        if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
+            isWeedModeActive = false
+            isWeedFadingIn = false
+            isWeedFadingOut = false
+            weedOverlayAlpha = 0f
+            weedRotationAngle = 0f
+            stopWeedSound()
+            android.util.Log.d("GameView", "🌿 Режим WEED очищен при перезапуске")
+        }
+        
         initializeBoard(cellSize)
     }
 
@@ -1937,6 +2152,26 @@ class GameView @JvmOverloads constructor(
         hasFlyGenerated = false
         shouldActivateFly = false
         
+        // ПОЛНАЯ ОЧИСТКА эффекта WEED (новый overlay-подход)
+        if (isWeedModeActive || isWeedFadingIn || isWeedFadingOut) {
+            isWeedModeActive = false
+            isWeedFadingIn = false
+            isWeedFadingOut = false
+            weedOverlayAlpha = 0f
+            weedRotationAngle = 0f
+            stopWeedSound()
+            android.util.Log.d("GameView", "WEED эффект принудительно отключен при сбросе игры")
+        }
+        
+        // Очищаем WEED оверлей
+        weedOverlayBitmap?.recycle()
+        weedOverlayBitmap = null
+        
+        // Старый Dissolve больше не используется
+        
+        // Сбрасываем вращение WEED фона
+        weedRotationAngle = 0f
+        
         // Сбрасываем все флаги анимаций
         isPlayerTransferActive = false
         isCurtainActive = false
@@ -1992,6 +2227,26 @@ class GameView @JvmOverloads constructor(
         }
         hasFlyGenerated = false
         shouldActivateFly = false
+        
+        // ПОЛНАЯ ОЧИСТКА эффекта WEED (новый overlay-подход)
+        if (isWeedModeActive || isWeedFadingIn || isWeedFadingOut) {
+            isWeedModeActive = false
+            isWeedFadingIn = false
+            isWeedFadingOut = false
+            weedOverlayAlpha = 0f
+            weedRotationAngle = 0f
+            stopWeedSound()
+            android.util.Log.d("GameView", "WEED эффект принудительно отключен в startGameIntro")
+        }
+        
+        // Очищаем WEED оверлей
+        weedOverlayBitmap?.recycle()
+        weedOverlayBitmap = null
+        
+        // Старый Dissolve больше не используется
+        
+        // Сбрасываем вращение WEED фона
+        weedRotationAngle = 0f
         
         // Очищаем все активные эффекты стикеров
         activeStickerEffects.clear()
@@ -2148,10 +2403,10 @@ class GameView @JvmOverloads constructor(
         var jumpCol = playerCol
         var targetRow = playerRow
         var targetCol = playerCol
-        // Проверяем режим свободного прыжка (настройки или стикер)
-        val jumpModeActive = canJumpOverGaps || hasJumpSticker
+        // Проверяем режим свободного прыжка (настройки, стикер или WEED эффект)
+        val jumpModeActive = canJumpOverGaps || hasJumpSticker || isWeedModeActive
         
-        android.util.Log.d("GameView", "Прыжок: canJumpOverGaps=$canJumpOverGaps, hasJumpSticker=$hasJumpSticker, jumpModeActive=$jumpModeActive")
+        android.util.Log.d("GameView", "Прыжок: canJumpOverGaps=$canJumpOverGaps, hasJumpSticker=$hasJumpSticker, isWeedModeActive=$isWeedModeActive, jumpModeActive=$jumpModeActive")
         
         // Ищем следующую платформу в направлении прыжка
         if (jumpModeActive) {
@@ -2164,7 +2419,13 @@ class GameView @JvmOverloads constructor(
                 // Обычный прыжок на 2 клетки возможен
                 targetRow = normalJumpRow
                 targetCol = normalJumpCol
-                android.util.Log.d("GameView", "Режим длинных прыжков: выполняем обычный прыжок на 2 клетки")
+                val jumpSource = when {
+                    isWeedModeActive -> "WEED эффект"
+                    hasJumpSticker -> "стикер JUMP"
+                    canJumpOverGaps -> "настройки"
+                    else -> "неизвестно"
+                }
+                android.util.Log.d("GameView", "Режим длинных прыжков ($jumpSource): выполняем обычный прыжок на 2 клетки")
             } else {
                 // Ищем первую платформу дальше 2 клеток
                 var searchRow = playerRow + rowDelta * 3 // Начинаем с 3-й клетки
@@ -2173,7 +2434,13 @@ class GameView @JvmOverloads constructor(
                     if (board[searchRow][searchCol].isPlatform) {
                         targetRow = searchRow
                         targetCol = searchCol
-                        android.util.Log.d("GameView", "Режим длинных прыжков: найдена платформа на расстоянии ${kotlin.math.abs(targetRow - playerRow) + kotlin.math.abs(targetCol - playerCol)} клеток")
+                        val jumpSource = when {
+                            isWeedModeActive -> "WEED эффект"
+                            hasJumpSticker -> "стикер JUMP"
+                            canJumpOverGaps -> "настройки"
+                            else -> "неизвестно"
+                        }
+                        android.util.Log.d("GameView", "Режим длинных прыжков ($jumpSource): найдена платформа на расстоянии ${kotlin.math.abs(targetRow - playerRow) + kotlin.math.abs(targetCol - playerCol)} клеток")
                         break
                     }
                     searchRow += rowDelta
@@ -2204,6 +2471,13 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "Стикер JUMP использован при длинном прыжке (дистанция: $jumpDistance) и отключен!")
             } else if (hasJumpSticker) {
                 android.util.Log.d("GameView", "Короткий прыжок (дистанция: $jumpDistance ≤ 2) - стикер JUMP остается активным")
+            }
+            
+            // Логируем использование WEED эффекта для прыжков
+            if (isWeedModeActive && jumpDistance > 2) {
+                android.util.Log.d("GameView", "🌿 WEED эффект обеспечил длинный прыжок (дистанция: $jumpDistance) - эффект продолжает действовать!")
+            } else if (isWeedModeActive) {
+                android.util.Log.d("GameView", "🌿 WEED эффект активен - выполнен обычный прыжок (дистанция: $jumpDistance)")
             }
             
             // --- Звук прыжка (обычный или длинный в зависимости от дистанции) ---
@@ -2475,6 +2749,8 @@ class GameView @JvmOverloads constructor(
          var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
          var extraLifeCount = 0 // Счетчик сгенерированных стикеров EXTRA_LIFE
          val maxExtraLifeStickers = 2 // Максимальное количество стикеров EXTRA_LIFE на уровне
+         var lastWeedRow = -10 // Последняя строка с WEED стикером (начинаем с -10 чтобы первый мог появиться)
+         val minWeedDistance = 8 // Минимальное расстояние между WEED стикерами (в строках)
          
          // Генерируем стикеры только на обычных платформах (не в финальной области)
          for (row in 5 until rows - 5) { // Избегаем начало (5 строк) и конец уровня (5 строк)
@@ -2498,6 +2774,13 @@ class GameView @JvmOverloads constructor(
                          android.util.Log.d("GameView", "EXTRA_LIFE заменен на BONUS - достигнут лимит $maxExtraLifeStickers стикеров LIFE на уровне")
                      }
                      
+                     // Проверяем расстояние для WEED стикеров - они не должны быть слишком близко
+                     if (stickerType == Sticker.StickerType.WEED && (row - lastWeedRow) < minWeedDistance) {
+                         // Заменяем WEED на BONUS если слишком близко к предыдущему WEED
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к предыдущему WEED (расстояние: ${row - lastWeedRow} < $minWeedDistance)")
+                     }
+                     
                      // Отмечаем если сгенерирован FLY стикер
                      if (stickerType == Sticker.StickerType.FLY) {
                          flyGenerated = true
@@ -2508,6 +2791,13 @@ class GameView @JvmOverloads constructor(
                      if (stickerType == Sticker.StickerType.EXTRA_LIFE) {
                          extraLifeCount++
                          android.util.Log.d("GameView", "Сгенерирован EXTRA_LIFE стикер #$extraLifeCount на уровне $currentLevel в позиции [$row, $col]")
+                     }
+                     
+                     // Обновляем позицию последнего WEED стикера
+                     if (stickerType == Sticker.StickerType.WEED) {
+                         val distanceFromPrevious = if (lastWeedRow == -10) "первый" else "${row - lastWeedRow}"
+                         lastWeedRow = row
+                         android.util.Log.d("GameView", "🌿 Сгенерирован WEED стикер на уровне $currentLevel в позиции [$row, $col] (дистанция от предыдущего: $distanceFromPrevious)")
                      }
                      
                      val stickerX = leftOffset + col * cellSize + cellSize / 2
@@ -2590,8 +2880,8 @@ class GameView @JvmOverloads constructor(
              Sticker.StickerType.SPEED_UP -> {
                  drawIconOrFallback(stickerSpeedUpIcon, "▲", "FAST")
              }
-             Sticker.StickerType.SLOW_DOWN -> {
-                 drawIconOrFallback(stickerSpeedDownIcon, "▼", "SLOW")
+             Sticker.StickerType.WEED -> {
+                 drawIconOrFallback(stickerWeedIcon, "🌿", "WEED")
              }
              Sticker.StickerType.JUMP -> {
                  drawIconOrFallback(stickerJumpIcon, "↗", "JUMP")
@@ -2719,6 +3009,11 @@ class GameView @JvmOverloads constructor(
              }
          }
          
+         // Активация режима WEED
+         if (effect.enableWeedMode) {
+             activateWeedMode()
+         }
+
          // Временные эффекты скорости
          if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
              val endTime = System.currentTimeMillis() + effect.duration
@@ -2890,6 +3185,216 @@ class GameView @JvmOverloads constructor(
          }
      }
      
+     /**
+      * Активирует режим WEED (новый overlay-подход)
+      */
+     private fun activateWeedMode() {
+         isWeedModeActive = true
+         weedStartTime = System.currentTimeMillis()
+         
+         // Создаем WEED оверлей, если еще не создан
+         if (weedOverlayBitmap == null && width > 0 && height > 0) {
+             weedOverlayBitmap = loadWeedPngBackground()
+             android.util.Log.d("GameView", "🌿 WEED оверлей создан из PNG файла")
+         }
+         
+         // Определяем длительность эффекта по длительности музыки
+         weedDuration = getWeedMusicDuration()
+         
+         // Начинаем fade-in эффект
+         startWeedFadeIn()
+         
+         // Воспроизводим звук травы ОДИН РАЗ (без зацикливания)
+         playWeedSound()
+         
+         android.util.Log.d("GameView", "🌿 Активирован стикер WEED! Длительность: ${weedDuration}ms (${weedDuration/1000}с) + ДЛИННЫЕ ПРЫЖКИ")
+     }
+     
+     /**
+      * Деактивирует режим WEED (новый overlay-подход)
+      */
+     private fun deactivateWeedMode() {
+         if (!isWeedModeActive) return
+         
+         // НЕ останавливаем звук сразу - пусть доиграет до конца
+         // stopWeedSound() - убираем отсюда
+         
+         // Начинаем fade-out эффект
+         startWeedFadeOut()
+         
+         android.util.Log.d("GameView", "🌿 Начинаем завершение эффекта WEED с fade-out (звук продолжает играть)")
+     }
+     
+     /**
+      * Обновляет эффект WEED (новый overlay-подход)
+      */
+     private fun updateWeedMode() {
+         if (!isWeedModeActive && !isWeedFadingOut) return
+         
+         val currentTime = System.currentTimeMillis()
+         val elapsed = currentTime - weedStartTime
+         
+         // Обновляем fade-эффекты
+         updateWeedFade()
+         
+         // Обновляем вращение WEED фона ВСЕГДА когда эффект активен (включая fade-in и fade-out)
+         if (weedOverlayAlpha > 0f) {
+             val deltaTime = 16f / 1000f // Примерно 60 FPS (16мс в секундах)
+             weedRotationAngle += weedRotationSpeed * deltaTime
+             
+             // Нормализуем угол (0-360 градусов)
+             if (weedRotationAngle >= 360f) {
+                 weedRotationAngle -= 360f
+             }
+         }
+         
+         // Вычисляем время начала fade-out (общая длительность минус время fade-out)
+         val fadeOutStartTime = weedDuration - weedFadeOutDuration
+         
+         // Проверяем завершилась ли музыка (если больше полной длительности)
+         if (isWeedModeActive && elapsed >= weedDuration) {
+             // Музыка должна была закончиться - завершаем эффект принудительно
+             android.util.Log.d("GameView", "🌿 WEED: музыка закончилась, принудительно завершаем эффект")
+             isWeedModeActive = false
+             isWeedFadingIn = false
+             isWeedFadingOut = false
+             weedOverlayAlpha = 0f
+             weedRotationAngle = 0f
+             stopWeedSound()
+             return
+         }
+         
+         // Проверяем не пора ли начинать fade-out
+         if (isWeedModeActive && !isWeedFadingIn && !isWeedFadingOut && elapsed >= fadeOutStartTime) {
+             android.util.Log.d("GameView", "🌿 WEED: начинаем fade-out через ${elapsed}мс из ${weedDuration}мс")
+             deactivateWeedMode()
+         }
+     }
+     
+     /**
+      * Загружает PNG файл для WEED оверлея
+      */
+     private fun loadWeedPngBackground(): Bitmap {
+         return try {
+             val originalBitmap = BitmapFactory.decodeResource(resources, R.drawable.background_weed)
+             android.util.Log.d("GameView", "✅ WEED PNG загружен: ${originalBitmap.width}x${originalBitmap.height}")
+             
+             // WEED PNG файл должен остаться в оригинальном размере для правильного вращения
+             // Не масштабируем его - просто возвращаем как есть
+             originalBitmap
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "❌ ОШИБКА загрузки WEED PNG: ${e.message}")
+             // Fallback на процедурный фон
+             val size = maxOf(width, height)
+             createWeedBackground(size, size)
+         }
+     }
+
+     /**
+      * Начинает fade-in эффект для WEED оверлея
+      */
+     private fun startWeedFadeIn() {
+         isWeedFadingIn = true
+         isWeedFadingOut = false
+         weedFadeStartTime = System.currentTimeMillis()
+         weedOverlayAlpha = 0f
+         android.util.Log.d("GameView", "🌿 Начинаем fade-in WEED оверлея")
+     }
+     
+     /**
+      * Начинает fade-out эффект для WEED оверлея
+      */
+     private fun startWeedFadeOut() {
+         isWeedFadingIn = false
+         isWeedFadingOut = true
+         weedFadeStartTime = System.currentTimeMillis()
+         android.util.Log.d("GameView", "🌿 Начинаем fade-out WEED оверлея")
+     }
+     
+     /**
+      * Обновляет fade-эффекты WEED оверлея
+      */
+     private fun updateWeedFade() {
+         if (!isWeedFadingIn && !isWeedFadingOut) return
+         
+         val elapsed = System.currentTimeMillis() - weedFadeStartTime
+         
+         if (isWeedFadingIn) {
+             val progress = (elapsed.toFloat() / weedFadeInDuration).coerceIn(0f, 1f)
+             weedOverlayAlpha = progress * weedMaxAlpha // До максимальной полупрозрачности (60%)
+             if (progress >= 1f) {
+                 isWeedFadingIn = false
+                 weedOverlayAlpha = weedMaxAlpha
+                 android.util.Log.d("GameView", "✅ WEED fade-in завершен (альфа: ${weedMaxAlpha})")
+             }
+         } else if (isWeedFadingOut) {
+             val progress = (elapsed.toFloat() / weedFadeOutDuration).coerceIn(0f, 1f)
+             weedOverlayAlpha = weedMaxAlpha * (1f - progress) // От максимальной до 0
+             if (progress >= 1f) {
+                 isWeedFadingOut = false
+                 weedOverlayAlpha = 0f
+                 isWeedModeActive = false
+                 weedRotationAngle = 0f
+                 // Теперь останавливаем звук только когда fade-out полностью завершен
+                 stopWeedSound()
+                 android.util.Log.d("GameView", "✅ WEED fade-out завершен, эффект полностью отключен, звук остановлен")
+             }
+         }
+     }
+     
+     /**
+      * Воспроизводит звук травы ОДИН РАЗ
+      */
+     private fun playWeedSound() {
+         try {
+             weedSoundPlayer?.release()
+             weedSoundPlayer = MediaPlayer.create(context, R.raw.weed)
+             weedSoundPlayer?.apply {
+                 isLooping = false // Играем ОДИН раз без зацикливания
+                 start()
+                 android.util.Log.d("GameView", "🌿 Звук WEED запущен (один раз, ${duration}мс)")
+             }
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка воспроизведения звука WEED: ${e.message}")
+         }
+     }
+     
+     /**
+      * Получает длительность музыки WEED
+      */
+     private fun getWeedMusicDuration(): Long {
+         return try {
+             val tempPlayer = MediaPlayer.create(context, R.raw.weed)
+             val duration = tempPlayer?.duration?.toLong() ?: 16000L // По умолчанию 16 секунд
+             tempPlayer?.release()
+             android.util.Log.d("GameView", "🎵 Длительность музыки WEED: ${duration}мс (${duration/1000}с)")
+             duration
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка получения длительности WEED музыки: ${e.message}")
+             16000L // По умолчанию 16 секунд (1 + 12 + 3)
+         }
+     }
+     
+     /**
+      * Останавливает звук травы
+      */
+     private fun stopWeedSound() {
+         try {
+             weedSoundPlayer?.apply {
+                 if (isPlaying) {
+                     stop()
+                 }
+                 release()
+             }
+             weedSoundPlayer = null
+             android.util.Log.d("GameView", "🌿 Звук WEED остановлен")
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка остановки звука WEED: ${e.message}")
+         }
+     }
+
+     // Старые Dissolve функции удалены - теперь используется overlay-подход
+
      /**
       * Запускает автоматическое завершение уровня через STAGE END
       */
@@ -3604,14 +4109,14 @@ class GameView @JvmOverloads constructor(
     }
     
     /**
-     * Отрисовывает фон с поддержкой переходов и параллакс-скроллинга
+     * Отрисовывает фон с поддержкой WEED overlay и параллакс-скроллинга
      */
     private fun drawBackground(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
         
+        // Сначала рисуем ОБЫЧНЫЙ фон с параллакс-скроллингом (он всегда есть)
         currentBackgroundBitmap?.let { bg ->
             val bgHeight = bg.height.toFloat()
-            val screenHeight = height.toFloat()
             
             // Нормализуем offset для правильного зацикливания
             val normalizedOffset = backgroundOffsetY % bgHeight
@@ -3628,6 +4133,61 @@ class GameView @JvmOverloads constructor(
             val secondDestRect = Rect(0, secondY.toInt(), width, (secondY + bgHeight).toInt())  
             canvas.drawBitmap(bg, null, secondDestRect, null)
         }
+        
+        // ПОВЕРХ обычного фона рисуем WEED оверлей (если активен и видим)
+        if ((isWeedModeActive || isWeedFadingOut) && weedOverlayAlpha > 0f) {
+            weedOverlayBitmap?.let { weedBg ->
+                val overlayPaint = Paint().apply {
+                    alpha = (weedOverlayAlpha * 255).toInt().coerceIn(0, 255)
+                    isAntiAlias = true
+                }
+                drawRotatingWeedBackground(canvas, weedBg, overlayPaint)
+            }
+        }
+    }
+    
+    // Старая функция drawDissolveBackground удалена - больше не используется
+    
+    /**
+     * Отрисовывает вращающийся WEED фон вокруг центра экрана
+     */
+    private fun drawRotatingWeedBackground(canvas: Canvas, weedBg: Bitmap, paint: Paint) {
+        // Сохраняем состояние canvas
+        canvas.save()
+        
+        // Центр экрана
+        val centerX = width / 2f
+        val centerY = height / 2f
+        
+        // Перемещаем точку вращения в центр экрана
+        canvas.translate(centerX, centerY)
+        
+        // Поворачиваем canvas
+        canvas.rotate(weedRotationAngle)
+        
+        // ИСПРАВЛЕНИЕ: Правильное масштабирование для квадратного фона
+        // Вычисляем диагональ экрана для полного покрытия при вращении
+        val diagonal = kotlin.math.sqrt((width * width + height * height).toFloat())
+        
+        // Для квадратного фона нужно растянуть его до размера диагонали
+        // чтобы он покрывал весь экран при любом угле поворота
+        val finalSize = diagonal * 1.1f // Небольшой запас для избежания пустых углов
+        
+        // Рисуем ОДИН экземпляр фона по центру экрана
+        // Canvas уже сдвинут в центр, поэтому рисуем от -size/2 до +size/2
+        val left = -finalSize / 2
+        val top = -finalSize / 2
+        val right = finalSize / 2
+        val bottom = finalSize / 2
+        
+        val destRect = RectF(left, top, right, bottom)
+        
+        // Рисуем весь bitmap в квадратную область
+        // Это растянет квадратный фон (1000x1000) в нужный размер
+        canvas.drawBitmap(weedBg, null, destRect, paint)
+        
+        // Восстанавливаем состояние canvas
+        canvas.restore()
     }
 
     /**
@@ -3636,6 +4196,25 @@ class GameView @JvmOverloads constructor(
     fun changeBackgroundTo(backgroundType: BackgroundType) {
         startBackgroundTransition(backgroundType)
         android.util.Log.d("GameView", "Смена фона запрошена извне на: $backgroundType")
+    }
+    
+    /**
+     * Мгновенно меняет фон без анимации перехода (для эффектов типа WEED)
+     */
+    private fun changeBackgroundInstantly(backgroundType: BackgroundType) {
+        // Останавливаем любой текущий переход
+        isBackgroundTransition = false
+        transitionAlpha = 0f
+        
+        // Освобождаем старые фоны
+        currentBackgroundBitmap?.recycle()
+        nextBackgroundBitmap?.recycle()
+        nextBackgroundBitmap = null
+        
+        // Создаем новый фон и устанавливаем как текущий
+        currentBackgroundBitmap = createBackground(backgroundType)
+        
+        android.util.Log.d("GameView", "🌿 Фон мгновенно изменен на: $backgroundType")
     }
     
     /**
