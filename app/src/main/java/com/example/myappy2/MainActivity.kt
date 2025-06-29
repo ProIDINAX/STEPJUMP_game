@@ -9,7 +9,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
+
 import androidx.appcompat.app.AppCompatActivity
 import com.example.myappy2.databinding.ActivityMainBinding
 import com.example.myappy2.GameView.Player
@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Устанавливаем кастомный шрифт для кнопки прыжка
-        val jumpTypeface = ResourcesCompat.getFont(this, R.font.myfont)
+        val jumpTypeface = ResourcesCompat.getFont(this, R.font.myfont_en)
         binding.gameControls.btnJump.typeface = jumpTypeface
 
         // 🎮 Создаем сетку 6x14 плиток с заголовком STEP&JUMP
@@ -156,26 +156,15 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (gameView.visibility == View.VISIBLE) {
-                    // Показываем диалог паузы
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Пауза")
-                        .setMessage("Выберите действие")
-                        .setPositiveButton("Продолжить") { _, _ ->
-                            gameView.resumeGame()
-                        }
-                        .setNegativeButton("В меню") { _, _ ->
-                            gameView.exitToMenu()
-                            gameView.visibility = View.GONE
-                            binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
-                            binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
-                            // 🎵 Запускаем музыку меню при возврате
-                            startMenuMusic()
-                        }
-                        .setCancelable(false)
-                        .show()
-                    
-                    // Ставим игру на паузу
-                    gameView.pauseGame()
+                    // Передаем обработку кнопки "Назад" в GameView
+                    gameView.handleBackButton {
+                        // Callback для выхода в меню из GameView
+                        gameView.visibility = View.GONE
+                        binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
+                        binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
+                        // 🎵 Запускаем музыку меню при возврате
+                        startMenuMusic()
+                    }
                 } else {
                     finish()
                 }
@@ -324,7 +313,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun createTitleGrid() {
         val gridLayout = findViewById<GridLayout>(R.id.titleGrid)
-        val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_menu)
+        val titleTypeface = ResourcesCompat.getFont(this, R.font.myfont_en)
         
         // Улучшенное масштабирование плиток для разных экранов
         val screenWidth = resources.displayMetrics.widthPixels
@@ -385,7 +374,7 @@ class MainActivity : AppCompatActivity() {
                     val textView = android.widget.TextView(this)
                     textView.text = letterText
                     // Размер текста пропорционален размеру плитки
-                    textView.textSize = (tileSizePx * 0.5f) / resources.displayMetrics.density // ~40% от размера плитки
+                    textView.textSize = (tileSizePx * 0.75f) / resources.displayMetrics.density // Увеличено в 1.5 раза (было 0.5f)
                     textView.setTextColor(android.graphics.Color.parseColor("#ccff00"))
                     textView.typeface = titleTypeface
                     textView.gravity = android.view.Gravity.CENTER
@@ -417,7 +406,7 @@ class MainActivity : AppCompatActivity() {
         // Добавляем знак "&" точно между плитками 2 и 3 в ряду 3
         val ampTextView = android.widget.TextView(this)
         ampTextView.text = "&"
-        ampTextView.textSize = (tileSizePx * 0.4f) / resources.displayMetrics.density
+        ampTextView.textSize = (tileSizePx * 0.6f) / resources.displayMetrics.density // Увеличено в 1.5 раза (было 0.4f)
         ampTextView.setTextColor(android.graphics.Color.parseColor("#ccff00"))
         ampTextView.typeface = titleTypeface
         ampTextView.gravity = android.view.Gravity.CENTER

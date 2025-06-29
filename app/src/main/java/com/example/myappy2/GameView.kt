@@ -224,7 +224,8 @@ class GameView @JvmOverloads constructor(
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
     private val respawnProtectionDuration = 30 // 30 кадров защиты (0.5 секунды при 60 FPS)
 
-    private var customTypeface: Typeface? = null
+    private var customTypeface: Typeface? = null // Русский шрифт
+    private var customTypefaceEn: Typeface? = null // Английский шрифт
 
     // --- Переменные для иконок стикеров ---
     private lateinit var stickerScoreIcon: Bitmap
@@ -914,7 +915,8 @@ class GameView @JvmOverloads constructor(
 
         enemyManager.onEnemySpawn = { onEnemySpawn() }
 
-        customTypeface = ResourcesCompat.getFont(context, R.font.myfont)
+        customTypeface = ResourcesCompat.getFont(context, R.font.myfont) // Русский шрифт
+        customTypefaceEn = ResourcesCompat.getFont(context, R.font.myfont_en) // Английский шрифт
         
         // Загружаем иконки стикеров
         loadStickerIcons()
@@ -1029,6 +1031,7 @@ class GameView @JvmOverloads constructor(
                                 textSize = cellSize * 0.25f // Уменьшаем размер текста
                                 textAlign = Paint.Align.CENTER
                                 isFakeBoldText = true
+                                typeface = customTypefaceEn // Английский шрифт для STAGE END
                             }
                             
                             // Рисуем "STAGE" и "END" с небольшим отступом друг от друга
@@ -1089,7 +1092,7 @@ class GameView @JvmOverloads constructor(
                 textAlign = Paint.Align.LEFT
                 isFakeBoldText = true
                 isAntiAlias = true
-                typeface = customTypeface
+                typeface = customTypefaceEn // Английский шрифт для STAGE, LIFE, SCORE
             }
             
             // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
@@ -1135,7 +1138,7 @@ class GameView @JvmOverloads constructor(
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
                         isAntiAlias = true
-                        typeface = customTypeface
+                        typeface = customTypefaceEn // Английский шрифт для YOU HAVE SUPER-JUMP!
                     }
                     canvas.drawText("YOU HAVE SUPER-JUMP!", textX + 2f, textY + 2f, shadowPaint)
                     
@@ -1147,7 +1150,7 @@ class GameView @JvmOverloads constructor(
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
                         isAntiAlias = true
-                        typeface = customTypeface
+                        typeface = customTypefaceEn // Английский шрифт для YOU HAVE SUPER-JUMP!
                     }
                     canvas.drawText("YOU HAVE SUPER-JUMP!", textX, textY, jumpModePaint)
                 }
@@ -1187,8 +1190,26 @@ class GameView @JvmOverloads constructor(
                 textSize = 40f
                 textAlign = Paint.Align.CENTER
             }
-            canvas.drawText("Нажмите 'Назад' для продолжения", width / 2f, height / 2f + 50f, hintPaint)
-            canvas.drawText("или 'Меню' для выхода", width / 2f, height / 2f + 100f, hintPaint)
+            canvas.drawText("Тап по экрану - продолжить", width / 2f, height / 2f + 50f, hintPaint)
+            canvas.drawText("'Назад' еще раз - выход в меню", width / 2f, height / 2f + 100f, hintPaint)
+        }
+        
+        // DEBUG: Отображение информации о врагах
+        if (showDebugHitboxes) {
+            val activeEnemies = enemyManager.getActiveEnemies()
+            val debugPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = 30f
+                textAlign = Paint.Align.LEFT
+            }
+            canvas.drawText("Врагов: ${activeEnemies.size}", 20f, 100f, debugPaint)
+            canvas.drawText("Игрок: (${player.x.toInt()}, ${player.y.toInt()})", 20f, 140f, debugPaint)
+            
+            activeEnemies.forEachIndexed { index, enemy ->
+                if (index < 3) { // Показываем только первых 3 врагов
+                    canvas.drawText("Враг $index: (${enemy.x.toInt()}, ${(enemy.y + offsetY).toInt()})", 20f, 180f + index * 40f, debugPaint)
+                }
+            }
         }
 
         // Эффект шторки смерти (слева и справа)
@@ -1245,11 +1266,11 @@ class GameView @JvmOverloads constructor(
             // Текст "GAME OVER" зеленым цветом с кастомным шрифтом
             val gameOverPaint = Paint().apply {
                 color = Color.GREEN
-                textSize = 48f
+                textSize = 64f
                 textAlign = Paint.Align.CENTER
                 isFakeBoldText = true
                 isAntiAlias = true
-                typeface = customTypeface
+                typeface = customTypefaceEn // Английский шрифт для GAME OVER
             }
             canvas.drawText("GAME OVER", width / 2f, height / 2f, gameOverPaint)
             
@@ -1283,8 +1304,13 @@ class GameView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (isGameOver) {
+                if (isPaused) {
+                    // Тап по экрану во время паузы - снимаем паузу
+                    resumeGame()
+                    return true
+                } else if (isGameOver) {
                     restart()
+                    return true
                 }
             }
         }
@@ -1500,6 +1526,7 @@ class GameView @JvmOverloads constructor(
             
             // Проверка столкновения с врагами (только в обычном режиме)
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
+                android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
                 gameOver()
                 return
             }
@@ -1736,14 +1763,15 @@ class GameView @JvmOverloads constructor(
 
         // DEBUG: рисуем хитбокс игрока
         if (showDebugHitboxes) {
-            val PLAYER_HITBOX_RATIO = 0.5f
-            val playerHitboxSize = player.size * PLAYER_HITBOX_RATIO
-            val playerHitboxOffset = (player.size - playerHitboxSize) / 2
+            val PLAYER_HITBOX_WIDTH = 90f
+            val PLAYER_HITBOX_HEIGHT = 90f
+            val playerHitboxOffsetX = (player.size - PLAYER_HITBOX_WIDTH) / 2
+            val playerHitboxOffsetY = (player.size - PLAYER_HITBOX_HEIGHT) / 2
             val hitboxRect = RectF(
-                player.x + playerHitboxOffset,
-                player.y + playerHitboxOffset,
-                player.x + player.size - playerHitboxOffset,
-                player.y + player.size - playerHitboxOffset
+                player.x + playerHitboxOffsetX,
+                player.y + playerHitboxOffsetY,
+                player.x + playerHitboxOffsetX + PLAYER_HITBOX_WIDTH,
+                player.y + playerHitboxOffsetY + PLAYER_HITBOX_HEIGHT
             )
             val debugPaint = Paint().apply {
                 color = Color.argb(120, 0, 120, 255)
@@ -1795,14 +1823,16 @@ class GameView @JvmOverloads constructor(
 
                 // DEBUG: рисуем хитбокс врага
                 if (showDebugHitboxes) {
-                    val ENEMY_HITBOX_RATIO = 0.5f
-                    val enemyHitboxSize = Enemy.SIZE * ENEMY_HITBOX_RATIO
-                    val enemyHitboxOffset = (Enemy.SIZE - enemyHitboxSize) / 2
+                    val ENEMY_HITBOX_WIDTH = 125f
+                    val ENEMY_HITBOX_HEIGHT = 112f
+                    val ENEMY_HITBOX_OFFSET_UP = 63f // Поднимаем хитбокс на 63 пикселя вверх
+                    val enemyHitboxOffsetX = (Enemy.SIZE - ENEMY_HITBOX_WIDTH) / 2
+                    val enemyHitboxOffsetY = (Enemy.SIZE - ENEMY_HITBOX_HEIGHT) / 2
                     val hitboxRect = RectF(
-                        enemy.x + enemyHitboxOffset,
-                        adjustedY + enemyHitboxOffset,
-                        enemy.x + Enemy.SIZE - enemyHitboxOffset,
-                        adjustedY + Enemy.SIZE - enemyHitboxOffset
+                        enemy.x + enemyHitboxOffsetX,
+                        adjustedY + enemyHitboxOffsetY - ENEMY_HITBOX_OFFSET_UP,
+                        enemy.x + enemyHitboxOffsetX + ENEMY_HITBOX_WIDTH,
+                        adjustedY + enemyHitboxOffsetY + ENEMY_HITBOX_HEIGHT - ENEMY_HITBOX_OFFSET_UP
                     )
                     val debugPaint = Paint().apply {
                         color = Color.argb(120, 255, 120, 0)
@@ -1826,7 +1856,7 @@ class GameView @JvmOverloads constructor(
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             isAntiAlias = true
-            typeface = customTypeface
+            typeface = customTypefaceEn // Английский шрифт для STAGE
         }
         val luckPaint = Paint().apply {
             color = Color.RED
@@ -1834,7 +1864,7 @@ class GameView @JvmOverloads constructor(
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             isAntiAlias = true
-            typeface = customTypeface
+            typeface = customTypefaceEn // Английский шрифт для GooD LUCK!
         }
         val stageText = "STAGE %03d".format(currentLevel)
         canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
@@ -3240,11 +3270,11 @@ class GameView @JvmOverloads constructor(
          // Обновляем вращение WEED фона ВСЕГДА когда эффект активен (включая fade-in и fade-out)
          if (weedOverlayAlpha > 0f) {
              val deltaTime = 16f / 1000f // Примерно 60 FPS (16мс в секундах)
-             weedRotationAngle += weedRotationSpeed * deltaTime
+             weedRotationAngle -= weedRotationSpeed * deltaTime // Изменено направление вращения
              
              // Нормализуем угол (0-360 градусов)
-             if (weedRotationAngle >= 360f) {
-                 weedRotationAngle -= 360f
+             if (weedRotationAngle <= -360f) {
+                 weedRotationAngle += 360f
              }
          }
          
@@ -3702,6 +3732,12 @@ class GameView @JvmOverloads constructor(
 
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
         event?.let { 
+            // Проверяем паузу ПЕРЕД всем остальным
+            if (event.action == MotionEvent.ACTION_DOWN && isPaused) {
+                resumeGame()
+                return true
+            }
+            
             if (useSwipeControls && isGameActive) {
                 // Проверяем тройной тап для остановки FLY ПЕРЕД всем остальным
                 if (event.action == MotionEvent.ACTION_DOWN) {
@@ -3939,6 +3975,28 @@ class GameView @JvmOverloads constructor(
         isPaused = false
         stopAllSounds()
         invalidate()
+    }
+    
+    /**
+     * Обрабатывает нажатие кнопки "Назад" во время игры
+     * @param onExitToMenu callback для выхода в главное меню
+     */
+    fun handleBackButton(onExitToMenu: () -> Unit) {
+        when {
+            isPaused -> {
+                // Если игра уже на паузе, второе нажатие "Назад" = выход в меню
+                exitToMenu()
+                onExitToMenu()
+            }
+            isGameActive && !isGameOver -> {
+                // Если игра активна, первое нажатие "Назад" = пауза
+                pauseGame()
+            }
+            else -> {
+                // В других случаях (например, game over) - выход в меню
+                onExitToMenu()
+            }
+        }
     }
     
     /**

@@ -58,30 +58,39 @@ class EnemyManager {
     fun getActiveEnemies(): List<Enemy> = enemies.filter { it.isActive }
     
     fun checkCollisionWithPlayer(playerX: Float, playerY: Float, playerSize: Float, offsetY: Float): Boolean {
-        val ENEMY_HITBOX_RATIO = 0.5f
-        val PLAYER_HITBOX_RATIO = 0.5f
-        val enemyHitboxSize = Enemy.SIZE * ENEMY_HITBOX_RATIO
-        val enemyHitboxOffset = (Enemy.SIZE - enemyHitboxSize) / 2
-        val playerHitboxSize = playerSize * PLAYER_HITBOX_RATIO
-        val playerHitboxOffset = (playerSize - playerHitboxSize) / 2
+        val ENEMY_HITBOX_WIDTH = 125f
+        val ENEMY_HITBOX_HEIGHT = 112f
+        val ENEMY_HITBOX_OFFSET_UP = 63f // Поднимаем хитбокс на 63 пикселя вверх
+        val PLAYER_HITBOX_WIDTH = 90f
+        val PLAYER_HITBOX_HEIGHT = 90f
+        val enemyHitboxOffsetX = (Enemy.SIZE - ENEMY_HITBOX_WIDTH) / 2
+        val enemyHitboxOffsetY = (Enemy.SIZE - ENEMY_HITBOX_HEIGHT) / 2
+        val playerHitboxOffsetX = (playerSize - PLAYER_HITBOX_WIDTH) / 2
+        val playerHitboxOffsetY = (playerSize - PLAYER_HITBOX_HEIGHT) / 2
 
         val playerBounds = android.graphics.RectF(
-            playerX + playerHitboxOffset,
-            playerY + playerHitboxOffset,
-            playerX + playerSize - playerHitboxOffset,
-            playerY + playerSize - playerHitboxOffset
+            playerX + playerHitboxOffsetX,
+            playerY + playerHitboxOffsetY,
+            playerX + playerHitboxOffsetX + PLAYER_HITBOX_WIDTH,
+            playerY + playerHitboxOffsetY + PLAYER_HITBOX_HEIGHT
         )
-        return enemies.any { enemy ->
-            enemy.isActive && android.graphics.RectF.intersects(
-                playerBounds,
-                android.graphics.RectF(
-                    enemy.x + enemyHitboxOffset,
-                    enemy.y + offsetY + enemyHitboxOffset,
-                    enemy.x + Enemy.SIZE - enemyHitboxOffset,
-                    enemy.y + offsetY + Enemy.SIZE - enemyHitboxOffset
+        
+        for (enemy in enemies) {
+            if (enemy.isActive) {
+                val enemyBounds = android.graphics.RectF(
+                    enemy.x + enemyHitboxOffsetX,
+                    enemy.y + offsetY + enemyHitboxOffsetY - ENEMY_HITBOX_OFFSET_UP,
+                    enemy.x + enemyHitboxOffsetX + ENEMY_HITBOX_WIDTH,
+                    enemy.y + offsetY + enemyHitboxOffsetY + ENEMY_HITBOX_HEIGHT - ENEMY_HITBOX_OFFSET_UP
                 )
-            )
+                
+                if (android.graphics.RectF.intersects(playerBounds, enemyBounds)) {
+                    android.util.Log.d("EnemyManager", "💥 СТОЛКНОВЕНИЕ! Игрок: (${playerBounds.left}, ${playerBounds.top}, ${playerBounds.right}, ${playerBounds.bottom}) Враг: (${enemyBounds.left}, ${enemyBounds.top}, ${enemyBounds.right}, ${enemyBounds.bottom})")
+                    return true
+                }
+            }
         }
+        return false
     }
     
     fun clear() {
