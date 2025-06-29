@@ -9,6 +9,7 @@ class EnemyManager {
     private var lastSpawnTime = 0L
     private val spawnInterval = Random.nextLong(6000, 14000) // 6-14 секунд
     private var nextSpawnInterval = spawnInterval
+    private var spawnDisabledUntil: Long = 0L // Время до которого спавн выключен
     var onEnemySpawn: (() -> Unit)? = null
     
     fun update(deltaTime: Float, screenWidth: Float, currentTime: Long, visibleAreaTop: Float, visibleAreaBottom: Float) {
@@ -20,8 +21,8 @@ class EnemyManager {
         // Удаляем неактивных врагов
         enemies.removeAll { !it.isActive }
         
-        // Спавним новых врагов
-        if (currentTime - lastSpawnTime > nextSpawnInterval) {
+        // Спавним новых врагов (если не отключено BIO стикером)
+        if (currentTime >= spawnDisabledUntil && currentTime - lastSpawnTime > nextSpawnInterval) {
             spawnEnemy(screenWidth, visibleAreaTop, visibleAreaBottom)
             lastSpawnTime = currentTime
             nextSpawnInterval = Random.nextLong(6000, 14000) // Новый случайный интервал
@@ -108,5 +109,9 @@ class EnemyManager {
             enemy.x + Enemy.SIZE > xMin && enemy.x < xMax &&
             enemy.y + offsetY + Enemy.SIZE > yMin && enemy.y + offsetY < yMax
         }
+    }
+    
+    fun disableSpawning(durationMs: Long) {
+        spawnDisabledUntil = System.currentTimeMillis() + durationMs
     }
 } 

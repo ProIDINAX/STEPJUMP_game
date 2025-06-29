@@ -236,6 +236,12 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerDeathIcon: Bitmap
     private lateinit var stickerJumpIcon: Bitmap
     private lateinit var stickerFlyIcon: Bitmap
+    private lateinit var stickerBioIcon: Bitmap
+    private lateinit var stickerFruitIcon: Bitmap
+    private lateinit var stickerFruitIcons: Array<Bitmap> // Массив иконок фруктов
+    private var fruitIconIndex = 0 // Текущий индекс иконки фрукта
+    private lateinit var stickerDeathIcons: Array<Bitmap> // Массив иконок смерти
+    private var deathIconIndex = 0 // Текущий индекс иконки смерти
 
     // --- Переменные для экрана GAME OVER ---
     private var isGameOverScreenActive = false
@@ -941,6 +947,24 @@ class GameView @JvmOverloads constructor(
             stickerDeathIcon = tryLoadIcon(R.drawable.sticker_death) ?: createPlaceholderIcon(Color.BLACK)
             stickerJumpIcon = tryLoadIcon(R.drawable.sticker_jump) ?: createPlaceholderIcon(Color.YELLOW)
             stickerFlyIcon = tryLoadIcon(R.drawable.sticker_fly) ?: createPlaceholderIcon(Color.CYAN)
+            stickerBioIcon = tryLoadIcon(R.drawable.sticker_bio) ?: createPlaceholderIcon(Color.LTGRAY)
+            stickerFruitIcon = tryLoadIcon(R.drawable.sticker_fruit) ?: createPlaceholderIcon(Color.GREEN)
+            
+            // Загружаем все иконки фруктов
+            stickerFruitIcons = arrayOf(
+                tryLoadIcon(R.drawable.sticker_fruit) ?: createPlaceholderIcon(Color.GREEN),
+                tryLoadIcon(R.drawable.sticker_fruit1) ?: createPlaceholderIcon(Color.YELLOW),
+                tryLoadIcon(R.drawable.sticker_fruit2) ?: createPlaceholderIcon(Color.RED),
+                tryLoadIcon(R.drawable.sticker_fruit3) ?: createPlaceholderIcon(Color.BLUE)
+            )
+            
+            // Загружаем все иконки смерти
+            stickerDeathIcons = arrayOf(
+                tryLoadIcon(R.drawable.sticker_death) ?: createPlaceholderIcon(Color.BLACK),
+                tryLoadIcon(R.drawable.sticker_death1) ?: createPlaceholderIcon(Color.DKGRAY),
+                tryLoadIcon(R.drawable.sticker_death2) ?: createPlaceholderIcon(Color.RED),
+                tryLoadIcon(R.drawable.sticker_death3) ?: createPlaceholderIcon(Color.MAGENTA)
+            )
         } catch (e: Exception) {
             // Fallback на заглушки при любой ошибке
             val defaultIcon = createPlaceholderIcon(Color.GRAY)
@@ -952,6 +976,10 @@ class GameView @JvmOverloads constructor(
             stickerDeathIcon = defaultIcon
             stickerJumpIcon = defaultIcon
             stickerFlyIcon = defaultIcon
+            stickerBioIcon = defaultIcon
+            stickerFruitIcon = defaultIcon
+            stickerFruitIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
+            stickerDeathIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
         }
     }
     
@@ -1860,7 +1888,7 @@ class GameView @JvmOverloads constructor(
         }
         val luckPaint = Paint().apply {
             color = Color.RED
-            textSize = 43f
+            textSize = 56f
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             isAntiAlias = true
@@ -2837,7 +2865,13 @@ class GameView @JvmOverloads constructor(
                          type = stickerType,
                          x = stickerX,
                          y = stickerY,
-                         isCollected = false
+                         isCollected = false,
+                         fruitIconIndex = if (stickerType == Sticker.StickerType.FRUIT) {
+                             (fruitIconIndex++) % 4 // Выбираем иконку по порядку для FRUIT
+                         } else 0,
+                         deathIconIndex = if (stickerType == Sticker.StickerType.INSTANT_DEATH) {
+                             (deathIconIndex++) % 4 // Выбираем иконку по порядку для DEATH
+                         } else 0
                      )
                      
                      // Добавляем стикер к клетке
@@ -2920,8 +2954,18 @@ class GameView @JvmOverloads constructor(
                  drawIconOrFallback(stickerFlyIcon, "✈", "FLY")
              }
              Sticker.StickerType.INSTANT_DEATH -> {
-                 drawIconOrFallback(stickerDeathIcon, "✕", "DEATH")
+                 // Используем сохраненный индекс иконки для этого стикера
+                 val currentDeathIcon = stickerDeathIcons[sticker.deathIconIndex]
+                 drawIconOrFallback(currentDeathIcon, "✕", "DEATH")
              }
+             Sticker.StickerType.BIO -> {
+                 drawIconOrFallback(stickerBioIcon, "☢", "BIO")
+             }
+                         Sticker.StickerType.FRUIT -> {
+                // Используем сохраненный индекс иконки для этого стикера
+                val currentFruitIcon = stickerFruitIcons[sticker.fruitIconIndex]
+                drawIconOrFallback(currentFruitIcon, "🍎", "FRUIT")
+            }
          }
      }
 
@@ -3048,6 +3092,12 @@ class GameView @JvmOverloads constructor(
          if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
              val endTime = System.currentTimeMillis() + effect.duration
              activeStickerEffects.add(ActiveStickerEffect(effect.speedMultiplier, endTime))
+         }
+
+         // Отключение генерации врагов
+         if (effect.disableEnemySpawn) {
+             enemyManager.disableSpawning(effect.duration)
+             android.util.Log.d("GameView", "🛡 BIO стикер: отключена генерация врагов на ${effect.duration}мс")
          }
      }
 
