@@ -160,6 +160,9 @@ class MainActivity : AppCompatActivity() {
         binding.recordsButton.typeface = menuTypeface
         binding.buttonSettings.typeface = menuTypeface
         binding.exitButton.typeface = menuTypeface
+        
+        // Обновляем тексты кнопок в соответствии с текущим языком
+        updateMenuButtonTexts()
 
         // Обработка кнопки "Назад"
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -234,13 +237,23 @@ class MainActivity : AppCompatActivity() {
             gameView.updateSettings()
             gameView.refreshBackgroundSettings() // Обновляем настройки фона и локализацию
             
-            // Проверяем изменилась ли локализация и перезагружаем активность если нужно
-            val savedLanguage = getSharedPreferences(LocalizationManager.PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(LocalizationManager.KEY_LANGUAGE, LocalizationManager.LANG_RUSSIAN)
-            if (savedLanguage != localizationManager.getCurrentLanguage()) {
-                recreate() // Перезапускаем активность для применения нового языка
-            }
+            // Просто обновляем тексты кнопок меню
+            updateMenuButtonTexts()
         }
+    }
+
+    /**
+     * Обновляет тексты кнопок главного меню при смене языка
+     */
+    private fun updateMenuButtonTexts() {
+        // Обновляем LocalizationManager чтобы он подхватил новый язык
+        localizationManager = LocalizationManager(this)
+        
+        // Используем LocalizationManager для получения строк
+        binding.startButton.text = localizationManager.getString("start_game")
+        binding.recordsButton.text = localizationManager.getString("records") 
+        binding.buttonSettings.text = localizationManager.getString("settings")
+        binding.exitButton.text = localizationManager.getString("exit")
     }
 
     private fun animateStartCurtain(onEnd: () -> Unit) {

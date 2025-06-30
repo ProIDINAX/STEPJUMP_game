@@ -78,6 +78,12 @@ class LocalizationManager(private val context: Context) {
     
     // Словарь переводов для игровых элементов
     private val translations = mapOf(
+        // Кнопки главного меню
+        "start_game" to mapOf(LANG_RUSSIAN to "НАЧАТЬ ИГРУ", LANG_ENGLISH to "START GAME"),
+        "records" to mapOf(LANG_RUSSIAN to "РЕКОРДЫ", LANG_ENGLISH to "RECORDS"),
+        "settings" to mapOf(LANG_RUSSIAN to "НАСТРОЙКИ", LANG_ENGLISH to "SETTINGS"),
+        "exit" to mapOf(LANG_RUSSIAN to "ВЫХОД", LANG_ENGLISH to "EXIT"),
+        
         // Строка состояния игры
         "stage" to mapOf(LANG_RUSSIAN to "ЭТАП", LANG_ENGLISH to "STAGE"),
         "life" to mapOf(LANG_RUSSIAN to "ЖИЗНИ", LANG_ENGLISH to "LIFE"),

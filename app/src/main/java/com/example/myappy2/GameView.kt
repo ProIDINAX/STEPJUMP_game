@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import kotlin.math.*
 import kotlin.math.PI
 import kotlin.math.cos
@@ -847,6 +848,9 @@ class GameView @JvmOverloads constructor(
     }
 
     init {
+        // Устанавливаем флаг чтобы экран не гас во время игры
+        keepScreenOn = true
+        
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
         canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
@@ -1161,13 +1165,13 @@ class GameView @JvmOverloads constructor(
             canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
 
             // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
-            val debugPaint = Paint().apply {
-                color = Color.CYAN
-                textSize = 36f
-                textAlign = Paint.Align.LEFT
-                isAntiAlias = true
-            }
-            canvas.drawText("speed: %.3f".format(scrollSpeed), 16f, height - 24f, debugPaint)
+            // val debugPaint = Paint().apply {
+            //     color = Color.CYAN
+            //     textSize = 36f
+            //     textAlign = Paint.Align.LEFT
+            //     isAntiAlias = true
+            // }
+            // canvas.drawText("speed: %.3f".format(scrollSpeed), 16f, height - 24f, debugPaint)
 
             // Отрисовка универсального индикатора режима длинных прыжков
             if (canJumpOverGaps || hasJumpSticker) {
@@ -2284,7 +2288,7 @@ class GameView @JvmOverloads constructor(
     private fun startGameLoop() {
         handler.post(object : Runnable {
             override fun run() {
-                if (isGameActive) {
+                if (isGameActive && !isPaused) {
                     update()
                     invalidate()
                     handler.postDelayed(this, 16) // ~60 FPS
@@ -4051,8 +4055,12 @@ class GameView @JvmOverloads constructor(
     }
 
     fun resumeGame() {
-        isPaused = false
-        invalidate()
+        if (isPaused) {
+            isPaused = false
+            // Перезапускаем игровой цикл
+            startGameLoop()
+            invalidate()
+        }
     }
 
     fun exitToMenu() {
@@ -4387,5 +4395,16 @@ class GameView @JvmOverloads constructor(
         
         // Обновляем локализацию
         localizationManager = LocalizationManager(context)
+    }
+    
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        // Останавливаем игровой цикл
+        isGameActive = false
+        isPaused = false
+        // Останавливаем все звуки
+        stopAllSounds()
+        // Удаляем все pending callbacks
+        handler.removeCallbacksAndMessages(null)
     }
 }
