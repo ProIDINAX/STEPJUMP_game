@@ -1,5 +1,6 @@
 package com.example.myappy2
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
 import android.media.MediaPlayer
@@ -20,6 +21,8 @@ import android.widget.GridLayout
 import android.widget.FrameLayout
 
 class MainActivity : AppCompatActivity() {
+    
+    private lateinit var localizationManager: LocalizationManager
     private lateinit var binding: ActivityMainBinding
     private lateinit var gameView: GameView
     // 🎮 Убрали gameOverPlayer - теперь звук проигрывается в GameView
@@ -79,6 +82,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
+        // Инициализируем менеджер локализации
+        localizationManager = LocalizationManager(this)
+        // Применяем сохраненную локаль для Android строковых ресурсов
+        localizationManager.applyCurrentLocale()
+        
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -110,7 +119,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         addButtonPressEffect(binding.recordsButton) {
-            Toast.makeText(this, "Рекорды пока недоступны", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, localizationManager.getString("records_unavailable"), Toast.LENGTH_SHORT).show()
         }
 
         addButtonPressEffect(binding.exitButton) {
@@ -159,12 +168,12 @@ class MainActivity : AppCompatActivity() {
                     // Передаем обработку кнопки "Назад" в GameView
                     gameView.handleBackButton {
                         // Callback для выхода в меню из GameView
-                        gameView.visibility = View.GONE
-                        binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
-                        binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
-                        // 🎵 Запускаем музыку меню при возврате
-                        startMenuMusic()
-                    }
+                            gameView.visibility = View.GONE
+                            binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
+                            binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
+                            // 🎵 Запускаем музыку меню при возврате
+                            startMenuMusic()
+                        }
                 } else {
                     finish()
                 }
@@ -187,9 +196,9 @@ class MainActivity : AppCompatActivity() {
                 
                 // Показываем Toast с результатом (опционально)
                 if (isVictory) {
-                    Toast.makeText(this@MainActivity, "Победа! Счет: $score", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "${localizationManager.getString("victory")} $score", Toast.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(this@MainActivity, "Игра окончена. Счет: $score", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "${localizationManager.getString("game_ended")} $score", Toast.LENGTH_LONG).show()
                 }
             }
         })
@@ -223,7 +232,14 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == SETTINGS_REQUEST_CODE) {
             // Обновляем настройки в GameView когда возвращаемся из настроек
             gameView.updateSettings()
-            gameView.refreshBackgroundSettings() // Обновляем настройки фона
+            gameView.refreshBackgroundSettings() // Обновляем настройки фона и локализацию
+            
+            // Проверяем изменилась ли локализация и перезагружаем активность если нужно
+            val savedLanguage = getSharedPreferences(LocalizationManager.PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(LocalizationManager.KEY_LANGUAGE, LocalizationManager.LANG_RUSSIAN)
+            if (savedLanguage != localizationManager.getCurrentLanguage()) {
+                recreate() // Перезапускаем активность для применения нового языка
+            }
         }
     }
 

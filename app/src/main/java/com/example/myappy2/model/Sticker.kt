@@ -78,7 +78,7 @@ data class Sticker(
             StickerType.BONUS -> StickerEffect(scoreChange = type.scoreValue)
             StickerType.FRUIT -> StickerEffect(scoreChange = type.scoreValue)
             StickerType.EXTRA_LIFE -> StickerEffect(scoreChange = type.scoreValue, livesChange = 1)
-            StickerType.SPEED_UP -> StickerEffect(scoreChange = type.scoreValue, speedMultiplier = 2.0f, duration = 5000L)
+            StickerType.SPEED_UP -> StickerEffect(scoreChange = type.scoreValue, speedMultiplier = 1.7f, duration = 5000L)
             StickerType.WEED -> StickerEffect(scoreChange = type.scoreValue, speedMultiplier = 0.7f, duration = 5000L, enableWeedMode = true)
             StickerType.JUMP -> StickerEffect(scoreChange = type.scoreValue, enableJumpMode = true)
             StickerType.FLY -> StickerEffect(scoreChange = type.scoreValue, enableFlyMode = true)

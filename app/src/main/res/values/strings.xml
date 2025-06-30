@@ -1,3 +1,28 @@
 <resources>
     <string name="app_name">MyAppy2</string>
+    
+    <!-- Главное меню -->
+    <string name="start_game">НАЧАТЬ ИГРУ</string>
+    <string name="records">РЕКОРДЫ</string>
+    <string name="settings">НАСТРОЙКИ</string>
+    <string name="exit">ВЫХОД</string>
+    
+    <!-- Настройки -->
+    <string name="settings_title">Настройки</string>
+    <string name="jump_mode">Режим свободных прыжков</string>
+    <string name="jump_mode_desc">Позволяет прыгать через пустоты</string>
+    <string name="swipe_controls">Сенсорное управление</string>
+    <string name="swipe_controls_desc">Управление свайпами вместо кнопок</string>
+    <string name="static_backgrounds">Статические фоны</string>
+    <string name="static_backgrounds_desc">Использовать PNG изображения вместо генерируемых фонов</string>
+    <string name="parallax_speed">Скорость параллакса</string>
+    <string name="language">Язык интерфейса</string>
+    <string name="language_desc">Переключение между русским и английским</string>
+    <string name="back">Назад</string>
+    
+    <!-- Описания кнопок -->
+    <string name="up_desc">Вверх</string>
+    <string name="down_desc">Вниз</string>
+    <string name="left_desc">Влево</string>
+    <string name="right_desc">Вправо</string>
 </resources>

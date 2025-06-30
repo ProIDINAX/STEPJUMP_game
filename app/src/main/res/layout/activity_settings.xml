@@ -3,100 +3,192 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="16dp"
-    android:background="@color/background_dark">
+    android:padding="24dp"
+    android:background="@color/background_dark"
+    android:gravity="center_horizontal">
 
+    <!-- Заголовок -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Настройки"
-        android:textSize="24sp"
+        android:text="@string/settings_title"
+        android:textSize="32sp"
         android:textColor="@android:color/white"
-        android:layout_marginBottom="24dp"/>
+        android:layout_marginTop="32dp"
+        android:layout_marginBottom="48dp"
+        android:gravity="center"
+        android:textStyle="bold"/>
 
-    <Switch
-        android:id="@+id/switchJumpOverGaps"
+    <!-- Контейнер для настроек -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Режим свободных прыжков"
-        android:textColor="@android:color/white"
-        android:padding="16dp"/>
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:padding="16dp">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Позволяет прыгать через пустоты"
-        android:textColor="#888888"
-        android:textSize="14sp"
-        android:layout_marginStart="16dp"
-        android:layout_marginBottom="16dp"/>
+        <!-- Режим свободных прыжков -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
 
-    <Switch
-        android:id="@+id/switchSwipeControls"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Сенсорное управление"
-        android:textColor="@android:color/white"
-        android:padding="16dp"/>
+            <Switch
+                android:id="@+id/switchJumpOverGaps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/jump_mode"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:padding="16dp"
+                android:background="@android:color/transparent"/>
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Управление свайпами вместо кнопок"
-        android:textColor="#888888"
-        android:textSize="14sp"
-        android:layout_marginStart="16dp"
-        android:layout_marginBottom="16dp"/>
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/jump_mode_desc"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="4dp"/>
+        </LinearLayout>
 
-    <Switch
-        android:id="@+id/switchBackgroundType"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Статические фоны"
-        android:textColor="@android:color/white"
-        android:padding="16dp"/>
+        <!-- Сенсорное управление -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Использовать PNG изображения вместо генерируемых фонов"
-        android:textColor="#888888"
-        android:textSize="14sp"
-        android:layout_marginStart="16dp"
-        android:layout_marginBottom="16dp"/>
+            <Switch
+                android:id="@+id/switchSwipeControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/swipe_controls"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:padding="16dp"
+                android:background="@android:color/transparent"/>
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Скорость параллакса"
-        android:textColor="@android:color/white"
-        android:textSize="16sp"
-        android:layout_marginBottom="8dp"/>
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/swipe_controls_desc"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="4dp"/>
+        </LinearLayout>
 
-    <SeekBar
-        android:id="@+id/seekBarParallaxSpeed"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:max="100"
-        android:progress="30"/>
+        <!-- Статические фоны -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
 
-    <TextView
-        android:id="@+id/textParallaxValue"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="30%"
-        android:textColor="#888888"
-        android:textSize="14sp"
-        android:layout_marginStart="16dp"
-        android:layout_marginBottom="16dp"/>
+            <Switch
+                android:id="@+id/switchBackgroundType"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/static_backgrounds"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:padding="16dp"
+                android:background="@android:color/transparent"/>
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/static_backgrounds_desc"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="4dp"/>
+        </LinearLayout>
+
+        <!-- Язык интерфейса -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
+
+            <Switch
+                android:id="@+id/switchLanguage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/language"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:padding="16dp"
+                android:background="@android:color/transparent"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/language_desc"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="4dp"/>
+        </LinearLayout>
+
+        <!-- Скорость параллакса -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/parallax_speed"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:layout_marginBottom="12dp"
+                android:padding="16dp"/>
+
+            <SeekBar
+                android:id="@+id/seekBarParallaxSpeed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:max="100"
+                android:progress="30"
+                android:progressTint="@android:color/white"
+                android:thumbTint="@android:color/white"/>
+
+            <TextView
+                android:id="@+id/textParallaxValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="30%"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"/>
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Кнопка назад -->
     <Button
         android:id="@+id/buttonBack"
-        android:layout_width="wrap_content"
+        android:layout_width="200dp"
         android:layout_height="wrap_content"
-        android:text="Назад"
-        android:layout_marginTop="24dp"/>
+        android:text="@string/back"
+        android:textSize="18sp"
+        android:textColor="@android:color/white"
+        android:background="@android:color/transparent"
+        android:layout_marginBottom="32dp"
+        android:padding="16dp"/>
 
 </LinearLayout> 

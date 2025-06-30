@@ -41,7 +41,7 @@
                 android:id="@+id/startButton"
                 android:layout_width="200dp"
                 android:layout_height="wrap_content"
-                android:text="НАЧАТЬ ИГРУ"
+                android:text="@string/start_game"
                 android:textSize="16sp"
                 android:layout_marginBottom="20dp"/>
 
@@ -49,7 +49,7 @@
                 android:id="@+id/recordsButton"
                 android:layout_width="200dp"
                 android:layout_height="wrap_content"
-                android:text="РЕКоРДЫ"
+                android:text="@string/records"
                 android:textSize="16sp"
                 android:layout_marginBottom="20dp"/>
 
@@ -57,7 +57,7 @@
                 android:id="@+id/buttonSettings"
                 android:layout_width="200dp"
                 android:layout_height="wrap_content"
-                android:text="НАСТРоЙКИ"
+                android:text="@string/settings"
                 android:textSize="16sp"
                 android:layout_marginBottom="20dp"/>
 
@@ -65,7 +65,7 @@
                 android:id="@+id/exitButton"
                 android:layout_width="200dp"
                 android:layout_height="wrap_content"
-                android:text="ВЫХоД"
+                android:text="@string/exit"
                 android:textSize="16sp"/>
 
         </LinearLayout>

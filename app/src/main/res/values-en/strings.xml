@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">MyAppy2</string>
+    
+    <!-- Main menu -->
+    <string name="start_game">START GAME</string>
+    <string name="records">RECORDS</string>
+    <string name="settings">SETTINGS</string>
+    <string name="exit">EXIT</string>
+    
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="jump_mode">Free Jump Mode</string>
+    <string name="jump_mode_desc">Allows jumping over gaps</string>
+    <string name="swipe_controls">Touch Controls</string>
+    <string name="swipe_controls_desc">Swipe controls instead of buttons</string>
+    <string name="static_backgrounds">Static Backgrounds</string>
+    <string name="static_backgrounds_desc">Use PNG images instead of generated backgrounds</string>
+    <string name="parallax_speed">Parallax Speed</string>
+    <string name="language">Interface Language</string>
+    <string name="language_desc">Switch between Russian and English</string>
+    <string name="back">Back</string>
+    
+    <!-- Button descriptions -->
+    <string name="up_desc">Up</string>
+    <string name="down_desc">Down</string>
+    <string name="left_desc">Left</string>
+    <string name="right_desc">Right</string>
+</resources> 

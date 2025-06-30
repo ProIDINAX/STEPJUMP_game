@@ -158,6 +158,7 @@ class GameView @JvmOverloads constructor(
         textSize = 100f
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
+        isAntiAlias = true
     }
 
     // Менеджер врагов
@@ -226,6 +227,7 @@ class GameView @JvmOverloads constructor(
 
     private var customTypeface: Typeface? = null // Русский шрифт
     private var customTypefaceEn: Typeface? = null // Английский шрифт
+    private lateinit var localizationManager: LocalizationManager
 
     // --- Переменные для иконок стикеров ---
     private lateinit var stickerScoreIcon: Bitmap
@@ -924,6 +926,11 @@ class GameView @JvmOverloads constructor(
         customTypeface = ResourcesCompat.getFont(context, R.font.myfont) // Русский шрифт
         customTypefaceEn = ResourcesCompat.getFont(context, R.font.myfont_en) // Английский шрифт
         
+        android.util.Log.d("GameView", "Загружены шрифты: customTypeface=${customTypeface != null}, customTypefaceEn=${customTypefaceEn != null}")
+        
+        // Инициализируем менеджер локализации
+        localizationManager = LocalizationManager(context)
+        
         // Загружаем иконки стикеров
         loadStickerIcons()
         
@@ -1059,10 +1066,10 @@ class GameView @JvmOverloads constructor(
                                 textSize = cellSize * 0.25f // Уменьшаем размер текста
                                 textAlign = Paint.Align.CENTER
                                 isFakeBoldText = true
-                                typeface = customTypefaceEn // Английский шрифт для STAGE END
+                                typeface = customTypefaceEn // Всегда английский шрифт для STAGE END
                             }
                             
-                            // Рисуем "STAGE" и "END" с небольшим отступом друг от друга
+                            // Рисуем "STAGE" и "END" с небольшим отступом друг от друга (всегда на английском)
                             val centerX = leftOffset + i * cellSize + cellSize / 2
                             val stageY = y + cellSize * 0.4f // Позиция для "STAGE"
                             val endY = y + cellSize * 0.7f   // Позиция для "END"
@@ -1086,12 +1093,13 @@ class GameView @JvmOverloads constructor(
         if (showLevelIntro) {
             val introPaint = Paint().apply {
                 color = Color.YELLOW
-                textSize = 90f
+                textSize = localizationManager.getTextSize(90f)
                 textAlign = Paint.Align.CENTER
                 isFakeBoldText = true
                 isAntiAlias = true
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            canvas.drawText("Уровень $currentLevel", width / 2f, height / 2f, introPaint)
+            canvas.drawText("${localizationManager.getString("level")} $currentLevel", width / 2f, height / 2f, introPaint)
             return
         }
 
@@ -1116,31 +1124,41 @@ class GameView @JvmOverloads constructor(
             // Жёлтый жирный текст для строки состояния
             val statusPaint = Paint().apply {
                 color = Color.YELLOW
-                textSize = 40f
+                textSize = localizationManager.getTextSize(48f) // Динамический размер шрифта
                 textAlign = Paint.Align.LEFT
                 isFakeBoldText = true
                 isAntiAlias = true
-                typeface = customTypefaceEn // Английский шрифт для STAGE, LIFE, SCORE
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
+            
+            // Отладочная информация о шрифте
+            val currentTypeface = localizationManager.getTypeface()
+            android.util.Log.d("GameView", "Шрифт для статуса: ${currentTypeface != null}, язык: ${localizationManager.getCurrentLanguage()}")
             
             // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
             val displayScore = if (scoreAnimationActive) visualScore else score
             
             // Разделяем на три блока с фиксированным форматированием для избежания "прыжков"
-            val stageText = "STAGE: $currentLevel"
-            val lifeText = "LIFE: %d".format(lives)  
-            val scoreText = "SCORE: $displayScore"
+            val stageText = "${localizationManager.getString("stage")}: $currentLevel"
+            val lifeText = "${localizationManager.getString("life")}: $lives"  
+            val scoreText = "${localizationManager.getString("score")}: $displayScore"
             
-            // Вычисляем позиции для равномерного распределения
+            // Вычисляем позиции для выравнивания по краям и центру
             val textY = 60f
             val leftMargin = 20f
             val rightMargin = 20f
-            val availableWidth = width - leftMargin - rightMargin
             
-            // Рисуем три блока с фиксированными позициями
+            // STAGE по левому краю
+            statusPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(stageText, leftMargin, textY, statusPaint)
-            canvas.drawText(lifeText, leftMargin + availableWidth * 0.35f, textY, statusPaint)
-            canvas.drawText(scoreText, leftMargin + availableWidth * 0.65f, textY, statusPaint)
+            
+            // LIFE по центру
+            statusPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(lifeText, width / 2f, textY, statusPaint)
+            
+            // SCORE по правому краю
+            statusPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
 
             // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
             val debugPaint = Paint().apply {
@@ -1166,9 +1184,9 @@ class GameView @JvmOverloads constructor(
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
                         isAntiAlias = true
-                        typeface = customTypefaceEn // Английский шрифт для YOU HAVE SUPER-JUMP!
+                        typeface = localizationManager.getTypeface() ?: customTypefaceEn
                     }
-                    canvas.drawText("YOU HAVE SUPER-JUMP!", textX + 2f, textY + 2f, shadowPaint)
+                    canvas.drawText(localizationManager.getString("super_jump"), textX + 2f, textY + 2f, shadowPaint)
                     
                     // Затем рисуем основной текст поверх тени
                     val jumpModePaint = Paint().apply {
@@ -1178,9 +1196,9 @@ class GameView @JvmOverloads constructor(
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
                         isAntiAlias = true
-                        typeface = customTypefaceEn // Английский шрифт для YOU HAVE SUPER-JUMP!
+                        typeface = localizationManager.getTypeface() ?: customTypefaceEn
                     }
-                    canvas.drawText("YOU HAVE SUPER-JUMP!", textX, textY, jumpModePaint)
+                    canvas.drawText(localizationManager.getString("super_jump"), textX, textY, jumpModePaint)
                 }
             }
         }
@@ -1209,17 +1227,21 @@ class GameView @JvmOverloads constructor(
             paint.color = Color.argb(128, 0, 0, 0)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
             
+            // Устанавливаем правильный шрифт для паузы
+            pausePaint.typeface = localizationManager.getTypeface() ?: customTypefaceEn
+            
             // Текст "ПАУЗА"
-            canvas.drawText("ПАУЗА", width / 2f, height / 2f - 100f, pausePaint)
+            canvas.drawText(localizationManager.getString("pause"), width / 2f, height / 2f - 100f, pausePaint)
             
             // Подсказка
             val hintPaint = Paint().apply {
                 color = Color.WHITE
-                textSize = 40f
+                textSize = localizationManager.getTextSize(40f)
                 textAlign = Paint.Align.CENTER
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            canvas.drawText("Тап по экрану - продолжить", width / 2f, height / 2f + 50f, hintPaint)
-            canvas.drawText("'Назад' еще раз - выход в меню", width / 2f, height / 2f + 100f, hintPaint)
+            canvas.drawText(localizationManager.getString("tap_to_continue"), width / 2f, height / 2f + 50f, hintPaint)
+            canvas.drawText(localizationManager.getString("back_to_exit"), width / 2f, height / 2f + 100f, hintPaint)
         }
         
         // DEBUG: Отображение информации о врагах
@@ -1294,23 +1316,23 @@ class GameView @JvmOverloads constructor(
             // Текст "GAME OVER" зеленым цветом с кастомным шрифтом
             val gameOverPaint = Paint().apply {
                 color = Color.GREEN
-                textSize = 64f
+                textSize = localizationManager.getTextSize(64f)
                 textAlign = Paint.Align.CENTER
                 isFakeBoldText = true
                 isAntiAlias = true
-                typeface = customTypefaceEn // Английский шрифт для GAME OVER
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            canvas.drawText("GAME OVER", width / 2f, height / 2f, gameOverPaint)
+            canvas.drawText(localizationManager.getString("game_over"), width / 2f, height / 2f, gameOverPaint)
             
             // Дополнительно показываем итоговый счет под GAME OVER
             val scorePaint = Paint().apply {
                 color = Color.WHITE
-                textSize = 48f
+                textSize = localizationManager.getTextSize(48f)
                 textAlign = Paint.Align.CENTER
                 isAntiAlias = true
-                typeface = customTypeface
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            canvas.drawText("Счет: $score", width / 2f, height / 2f + 120f, scorePaint)
+            canvas.drawText("${localizationManager.getString("score_label")} $score", width / 2f, height / 2f + 120f, scorePaint)
         }
 
         // 🎭 ОТРИСОВКА ШТОРКИ ЗАВЕРШЕНИЯ УРОВНЯ - В САМОМ КОНЦЕ, ПОВЕРХ ВСЕГО!
@@ -1880,23 +1902,23 @@ class GameView @JvmOverloads constructor(
         val bottomY = actualEndRow * cellSize + offsetY + cellSize + 120f // +20 пикселей ниже
         val stagePaint = Paint().apply {
             color = Color.YELLOW
-            textSize = 56f
+            textSize = localizationManager.getTextSize(56f)
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             isAntiAlias = true
-            typeface = customTypefaceEn // Английский шрифт для STAGE
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
         val luckPaint = Paint().apply {
             color = Color.RED
-            textSize = 56f
+            textSize = localizationManager.getTextSize(56f)
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
             isAntiAlias = true
-            typeface = customTypefaceEn // Английский шрифт для GooD LUCK!
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
-        val stageText = "STAGE %03d".format(currentLevel)
+        val stageText = "${localizationManager.getString("stage")} %03d".format(currentLevel)
         canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
-        canvas.drawText("GooD LUCK!", width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
+        canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
     }
 
     // 🔍 Находит реальную последнюю строку с платформами в текущем уровне
@@ -2029,8 +2051,8 @@ class GameView @JvmOverloads constructor(
             safeCol = cols / 2 // По центру
         }
         
-        // 🏗️ Создаем 5 безопасных платформ ДО места смерти
-        val safeStartRow = maxOf(0, safeRow - 5) // 5 строк безопасности перед местом смерти
+        // 🏗️ Создаем 3 безопасных платформ ДО места смерти (новая схема)
+        val safeStartRow = maxOf(0, safeRow - 3) // 3 строки безопасности перед местом смерти
         
         // 🧹 УДАЛЯЕМ ВСЕ СТАРЫЕ ПЛАТФОРМЫ НИЖЕ безопасной зоны
         for (lineRow in safeRow until rows) {
@@ -2039,14 +2061,15 @@ class GameView @JvmOverloads constructor(
             }
         }
         
-        // Создаем 5 полных строк платформ перед местом смерти
+        // Создаем стартовую зону по новой схеме (как в initializeBoard)
+        // Создаем 3 полностью заполненных ряда безопасности
         for (lineRow in safeStartRow until safeRow) {
             for (col in 0 until cols) {
-                board[lineRow][col] = Cell(true, lineRow * cellSize, platformType = 0) // Обычные платформы
+                board[lineRow][col] = Cell(true, lineRow * cellSize, platformType = 0)
             }
         }
         
-        // 📍 Устанавливаем игрока на последней из 5 безопасных платформ
+        // 📍 Устанавливаем игрока на последней из 3 безопасных платформ
         playerRow = safeRow - 1 // На последней безопасной строке перед местом смерти
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize) // Центрируем на игроке
@@ -2709,27 +2732,39 @@ class GameView @JvmOverloads constructor(
                 }
             }
 
-            // Генерируем платформы, начиная ПОСЛЕ финальной области
-            for (row in 14 until rows) {
+            // Генерируем платформы, начиная ПОСЛЕ финальной области и НЕ затрагивая стартовую зону
+            for (row in 14 until rows - 3) {
                 val platformCount = (2..4).random()
                 val positions = (0 until cols).toMutableList()
                 positions.shuffle()
                 for (i in 0 until platformCount) {
                     if (positions.isNotEmpty()) {
                         val col = positions.removeAt(0)
-                        // Для последних 5 строк (конец уровня) используем только обычные платформы
-                        val isFinal = row >= rows - 5
-                        val type = if (isFinal) 0 else (1..2).random() // 1=red, 2=green
-                        board[row][col] = if (isFinal) Cell(true, row * cellSize, platformType = 0) else Cell(true, row * cellSize, platformType = type)
+                        val type = (1..2).random() // 1=red, 2=green
+                        board[row][col] = Cell(true, row * cellSize, platformType = type)
                     }
                 }
             }
 
             // Гарантированные платформы в конце уровня
-            for (row in rows - 5 until rows) {
-                for (col in 0 until cols) {
-                    board[row][col] = Cell(true, row * cellSize, platformType = 0)
+            // Линия 149 (rows - 1): 4 платформы по центру
+            val centerStart = (cols / 2) - 2
+            for (col in centerStart until centerStart + 4) {
+                if (col in 0 until cols) {
+                    board[rows - 1][col] = Cell(true, (rows - 1) * cellSize, platformType = 0)
                 }
+            }
+            
+            // Линия 148 (rows - 2): 4 платформы по центру
+            for (col in centerStart until centerStart + 4) {
+                if (col in 0 until cols) {
+                    board[rows - 2][col] = Cell(true, (rows - 2) * cellSize, platformType = 0)
+                }
+            }
+            
+            // Линия 147 (rows - 3): полностью заполнена
+            for (col in 0 until cols) {
+                board[rows - 3][col] = Cell(true, (rows - 3) * cellSize, platformType = 0)
             }
 
             // Проверяем проходимость
@@ -2786,8 +2821,8 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun createBasicPassableLevel() {
-        // Создаем простой проходимый уровень с лестницей платформ (НЕ ТРОГАЯ финальную область 0-13)
-        for (row in 14 until rows) {
+        // Создаем простой проходимый уровень с лестницей платформ (НЕ ТРОГАЯ финальную область 0-13 и стартовую зону)
+        for (row in 14 until rows - 3) {
             for (col in 0 until cols) {
                 // Создаем платформы в виде лестницы
                 if (col >= (row - 14) && col < (row - 14) + 3) {
@@ -4349,5 +4384,8 @@ class GameView @JvmOverloads constructor(
         }
         
         backgroundScrollSpeed = newParallaxSpeed
+        
+        // Обновляем локализацию
+        localizationManager = LocalizationManager(context)
     }
 }
