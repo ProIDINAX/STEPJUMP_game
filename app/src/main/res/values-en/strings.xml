@@ -25,4 +25,18 @@
     <string name="down_desc">Down</string>
     <string name="left_desc">Left</string>
     <string name="right_desc">Right</string>
+    
+    <!-- Game messages -->
+    <string name="new_record">New record!</string>
+    <string name="victory">Victory!</string>
+    <string name="game_ended">Game over</string>
+    <string name="save_record">Save record</string>
+    <string name="enter_name">Enter your name</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="refresh">Refresh</string>
+    
+    <!-- Debug settings -->
+    <string name="debug_start_level">Debug Start Level</string>
+    <string name="debug_start_level_desc">Choose level to start game from (testing only)</string>
 </resources> 

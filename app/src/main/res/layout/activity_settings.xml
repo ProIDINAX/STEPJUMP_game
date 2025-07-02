@@ -20,12 +20,17 @@
         android:textStyle="bold"/>
 
     <!-- Контейнер для настроек -->
-    <LinearLayout
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
         <!-- Режим свободных прыжков -->
         <LinearLayout
@@ -177,7 +182,57 @@
                 android:layout_marginTop="8dp"/>
         </LinearLayout>
 
-    </LinearLayout>
+        <!-- Отладочная настройка: Стартовый уровень -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/debug_start_level"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:layout_marginBottom="12dp"
+                android:padding="16dp"/>
+
+            <SeekBar
+                android:id="@+id/seekBarStartLevel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:max="5"
+                android:progress="0"
+                android:progressTint="@android:color/white"
+                android:thumbTint="@android:color/white"/>
+
+            <TextView
+                android:id="@+id/textStartLevelValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/debug_start_level_desc"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="4dp"/>
+        </LinearLayout>
+
+        </LinearLayout>
+
+    </ScrollView>
 
     <!-- Кнопка назад -->
     <Button

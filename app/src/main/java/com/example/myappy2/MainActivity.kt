@@ -10,6 +10,9 @@ import android.view.View
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import android.app.AlertDialog
+import android.widget.EditText
+import android.widget.LinearLayout
 
 import androidx.appcompat.app.AppCompatActivity
 import com.example.myappy2.databinding.ActivityMainBinding
@@ -19,6 +22,10 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.myappy2.R
 import android.widget.GridLayout
 import android.widget.FrameLayout
+import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     
@@ -28,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     // 🎮 Убрали gameOverPlayer - теперь звук проигрывается в GameView
     private var menuMusicPlayer: MediaPlayer? = null
     private var buttonSoundPlayer: MediaPlayer? = null
+    private val firebaseManager = FirebaseManager()
     
     companion object {
         private const val SETTINGS_REQUEST_CODE = 1001
@@ -83,6 +91,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
+        // Инициализируем Firebase
+        FirebaseApp.initializeApp(this)
+        
         // Инициализируем менеджер локализации
         localizationManager = LocalizationManager(this)
         // Применяем сохраненную локаль для Android строковых ресурсов
@@ -119,7 +130,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         addButtonPressEffect(binding.recordsButton) {
-            Toast.makeText(this, localizationManager.getString("records_unavailable"), Toast.LENGTH_SHORT).show()
+            val intent = android.content.Intent(this, HighScoreActivity::class.java)
+            startActivity(intent)
         }
 
         addButtonPressEffect(binding.exitButton) {
@@ -186,6 +198,34 @@ class MainActivity : AppCompatActivity() {
         // 🎮 НОВАЯ ЛОГИКА: Простой обработчик окончания игры без диалогов
         gameView.setGameOverListener(object : GameView.GameOverListener {
             override fun onGameOver(score: Int, isVictory: Boolean) {
+                // Сохраняем рекорд в Firebase
+                CoroutineScope(Dispatchers.Main).launch {
+                    try {
+                        val isHighScore = firebaseManager.isHighScore(score)
+                        if (isHighScore) {
+                            // Если это рекорд, показываем диалог для ввода имени
+                            showPlayerNameDialog(score) { playerName ->
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    try {
+                                        firebaseManager.saveHighScore(score, playerName)
+                                        Toast.makeText(this@MainActivity, 
+                                            "${localizationManager.getString("new_record")} $score", Toast.LENGTH_LONG).show()
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                    }
+                                }
+                            }
+                        } else {
+                            // Если не рекорд, просто сохраняем без имени
+                            firebaseManager.saveHighScore(score, "Player")
+                        }
+                        
+                    } catch (e: Exception) {
+                        // Если ошибка с Firebase, просто логируем
+                        e.printStackTrace()
+                    }
+                }
+                
                 // Автоматически возвращаемся в главное меню
                 binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
                 binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
@@ -513,5 +553,34 @@ class MainActivity : AppCompatActivity() {
         buttonSoundPlayer?.release()
         buttonSoundPlayer = null
         gameView.stopAllSounds()
+    }
+
+    /**
+     * Показывает диалог для ввода имени игрока
+     */
+    private fun showPlayerNameDialog(score: Int, onNameEntered: (String) -> Unit) {
+        val editText = EditText(this).apply {
+            hint = localizationManager.getString("enter_name")
+            setText("Player")
+        }
+        
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(50, 20, 50, 20)
+            addView(editText)
+        }
+        
+        AlertDialog.Builder(this)
+            .setTitle("${localizationManager.getString("save_record")}: $score")
+            .setView(layout)
+            .setPositiveButton(localizationManager.getString("save")) { _, _ ->
+                val playerName = editText.text.toString().takeIf { it.isNotBlank() } ?: "Player"
+                onNameEntered(playerName)
+            }
+            .setNegativeButton(localizationManager.getString("cancel")) { _, _ ->
+                // Не сохраняем рекорд
+            }
+            .setCancelable(false)
+            .show()
     }
 }

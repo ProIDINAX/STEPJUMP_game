@@ -25,4 +25,18 @@
     <string name="down_desc">Вниз</string>
     <string name="left_desc">Влево</string>
     <string name="right_desc">Вправо</string>
+    
+    <!-- Игровые сообщения -->
+    <string name="new_record">Новый рекорд!</string>
+    <string name="victory">Победа!</string>
+    <string name="game_ended">Игра окончена</string>
+    <string name="save_record">Сохранение рекорда</string>
+    <string name="enter_name">Введите ваше имя</string>
+    <string name="save">Сохранить</string>
+    <string name="cancel">Отмена</string>
+    <string name="refresh">Обновить</string>
+    
+    <!-- Отладочные настройки -->
+    <string name="debug_start_level">Отладочный стартовый уровень</string>
+    <string name="debug_start_level_desc">Выберите уровень для начала игры (только для тестирования)</string>
 </resources>

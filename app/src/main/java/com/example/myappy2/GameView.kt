@@ -17,6 +17,8 @@ import androidx.core.content.res.ResourcesCompat
 import com.example.myappy2.Cell
 import com.example.myappy2.model.Enemy
 import com.example.myappy2.model.Sticker
+import com.example.myappy2.model.Boss
+import com.example.myappy2.SettingsActivity
 
 class GameView @JvmOverloads constructor(
     context: Context,
@@ -169,12 +171,90 @@ class GameView @JvmOverloads constructor(
     private lateinit var enemyBitmap2: Bitmap
     private lateinit var enemyBitmap3: Bitmap
 
+    // Переменные для босса
+    private var boss: Boss? = null
+    private var isBossLevel = false
+    private var bossLevelNumber = 3 // Босс на 3-м уровне (после 2-го)
+    
+    /**
+     * Проверяет, является ли уровень уровнем с боссом
+     * Боссы появляются на уровнях 3, 5, 7 (после 2-го, 4-го, 6-го)
+     */
+    private fun isBossLevel(level: Int): Boolean {
+        return level == 3 || level == 5 || level == 7
+    }
+    
+    /**
+     * Создает босса с анимацией появления сверху
+     */
+    private fun createBoss() {
+        // Позиционируем босса относительно игрока
+        val bossTargetX = player.x - Boss.SIZE / 2f // Центрируем относительно игрока по X
+        val bossStartY = player.y - height.toFloat() // Начинаем за верхним краем экрана относительно игрока
+        val bossTargetY = player.y - height * 0.3f // Целевая позиция в верхней части экрана
+        
+        android.util.Log.d("GameView", "🎮 Создание босса: игрок (${player.x}, ${player.y}), экран ${width}x${height}")
+        android.util.Log.d("GameView", "🎮 Позиции босса: targetX=$bossTargetX, startY=$bossStartY, targetY=$bossTargetY")
+        
+        boss = Boss(
+            id = 1,
+            x = bossTargetX,
+            y = bossStartY, // Начинаем за верхним краем экрана
+            health = 100,
+            maxHealth = 100,
+            phase = Boss.BossPhase.INTRO
+        )
+        bossProjectiles.clear()
+        
+        // Запускаем анимацию появления
+        isBossIntroActive = true
+        bossIntroStartTime = System.currentTimeMillis()
+        
+        android.util.Log.d("GameView", "🎮 Босс создан для уровня $currentLevel, анимация появления запущена")
+        android.util.Log.d("GameView", "🎮 ПОСЛЕ создания босса: boss=${boss != null}, позиция (${boss?.x}, ${boss?.y})")
+    }
+    private lateinit var bossBitmap: Bitmap
+    private lateinit var bossBitmaps: Array<Bitmap> // Массив спрайтов босса для анимации
+    private var bossProjectiles = mutableListOf<BossProjectile>()
+    private var lastBossAttackTime = 0L
+    
+    // Анимация появления босса
+    private var isBossIntroActive = false
+    private var bossIntroStartTime = 0L
+    private val bossIntroDuration = 2000L // 2 секунды на появление
+
+    // Простой класс для снарядов босса
+    data class BossProjectile(
+        val id: Int,
+        var x: Float,
+        var y: Float,
+        var velocityX: Float,
+        var velocityY: Float,
+        var isActive: Boolean = true
+    ) {
+        companion object {
+            const val SIZE = 32f
+        }
+        
+        fun update(deltaTime: Float) {
+            if (!isActive) return
+            x += velocityX * deltaTime
+            y += velocityY * deltaTime
+        }
+        
+        fun getBounds(): RectF {
+            return RectF(x, y, x + SIZE, y + SIZE)
+        }
+    }
+
+
+
     // Добавляем переменные для интро уровня
     private var showLevelIntro = false
     private var levelIntroTime = 0L
     private val levelIntroDuration = 2000L // 2 секунды
 
-    private val showDebugHitboxes = false // Включить отображение хитбоксов
+    private val showDebugHitboxes = false // Отключить отображение хитбоксов
 
     // 1. Переменные для анимации шторки
     private var curtainProgress = 0f // 0..1
@@ -921,6 +1001,35 @@ class GameView @JvmOverloads constructor(
             }
         }
 
+        // Загружаем спрайты босса для анимации
+        try {
+            // Загружаем все 9 спрайтов босса
+            bossBitmaps = arrayOf(
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss1),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss2),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss3),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss4),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss5),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss6),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss7),
+                BitmapFactory.decodeResource(resources, R.drawable.enemy_boss8)
+            )
+            // Устанавливаем основной спрайт как первый
+            bossBitmap = bossBitmaps[0]
+            Log.d("GameView", "Спрайты босса загружены: ${bossBitmaps.size} кадров")
+        } catch (e: Exception) {
+            Log.e("GameView", "Ошибка загрузки спрайтов босса: ${e.message}")
+            // Fallback - создаем большой красный круг для босса
+            val fallbackBitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply {
+                Canvas(this).drawCircle(128f, 128f, 120f, Paint().apply { color = Color.RED })
+                Canvas(this).drawCircle(128f, 128f, 100f, Paint().apply { color = Color.rgb(139, 0, 0) }) // DarkRed
+                Canvas(this).drawCircle(128f, 128f, 80f, Paint().apply { color = Color.rgb(128, 0, 0) }) // Maroon
+            }
+            bossBitmaps = Array(9) { fallbackBitmap }
+            bossBitmap = fallbackBitmap
+        }
+
         paint.isAntiAlias = true
         paint.style = Paint.Style.FILL
         setOnTouchListener(this)
@@ -1115,6 +1224,14 @@ class GameView @JvmOverloads constructor(
             drawEnemies(canvas)
         }
 
+        // Отрисовка босса (только на уровне босса)
+        if (isBossLevel && boss != null && !isAutoCompleteActive) {
+            android.util.Log.d("GameView", "🎨 Отрисовка босса: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
+            drawBoss(canvas)
+        } else {
+            android.util.Log.d("GameView", "🎨 Босс НЕ отрисовывается: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
+        }
+
         // Отрисовка текущего уровня и статистики только если игра активна
         if (isGameActive) {
             // Рисуем чёрный фон для строки состояния
@@ -1250,20 +1367,21 @@ class GameView @JvmOverloads constructor(
         
         // DEBUG: Отображение информации о врагах
         if (showDebugHitboxes) {
-            val activeEnemies = enemyManager.getActiveEnemies()
-            val debugPaint = Paint().apply {
-                color = Color.WHITE
-                textSize = 30f
-                textAlign = Paint.Align.LEFT
-            }
-            canvas.drawText("Врагов: ${activeEnemies.size}", 20f, 100f, debugPaint)
-            canvas.drawText("Игрок: (${player.x.toInt()}, ${player.y.toInt()})", 20f, 140f, debugPaint)
-            
-            activeEnemies.forEachIndexed { index, enemy ->
-                if (index < 3) { // Показываем только первых 3 врагов
-                    canvas.drawText("Враг $index: (${enemy.x.toInt()}, ${(enemy.y + offsetY).toInt()})", 20f, 180f + index * 40f, debugPaint)
-                }
-            }
+            // Отладочная информация отключена
+            // val activeEnemies = enemyManager.getActiveEnemies()
+            // val debugPaint = Paint().apply {
+            //     color = Color.WHITE
+            //     textSize = 30f
+            //     textAlign = Paint.Align.LEFT
+            // }
+            // canvas.drawText("Врагов: ${activeEnemies.size}", 20f, 100f, debugPaint)
+            // canvas.drawText("Игрок: (${player.x.toInt()}, ${player.y.toInt()})", 20f, 140f, debugPaint)
+            // 
+            // activeEnemies.forEachIndexed { index, enemy ->
+            //     if (index < 3) { // Показываем только первых 3 врагов
+            //         canvas.drawText("Враг $index: (${enemy.x.toInt()}, ${(enemy.y + offsetY).toInt()})", 20f, 180f + index * 40f, debugPaint)
+            //     }
+            // }
         }
 
         // Эффект шторки смерти (слева и справа)
@@ -1586,6 +1704,14 @@ class GameView @JvmOverloads constructor(
             }
         }
         
+        // Обновляем босса и его снаряды (только на уровне босса)
+        if (isBossLevel && boss != null && !isAutoCompleteActive) {
+            android.util.Log.d("GameView", "🎮 Обновляем босса: isBossLevel=$isBossLevel, boss=${boss != null}")
+            updateBoss(deltaTime, currentTime)
+        } else {
+            android.util.Log.d("GameView", "🎮 Босс НЕ обновляется: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
+        }
+        
         // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
         if (player.isRotating || player.isMoving || player.isDead) {
             invalidate()
@@ -1833,6 +1959,118 @@ class GameView @JvmOverloads constructor(
                 strokeWidth = 4f
         }
             canvas.drawRect(hitboxRect, debugPaint)
+        }
+    }
+
+    /**
+     * Отрисовывает босса и его снаряды
+     */
+    private fun drawBoss(canvas: Canvas) {
+        boss?.let { boss ->
+            android.util.Log.d("GameView", "🎨 Отрисовка босса: позиция (${boss.x}, ${boss.y}), фаза ${boss.phase}, кадр ${boss.animationFrame}, движется вниз: ${boss.isMovingDown}")
+            // Отрисовываем анимированного босса
+            if (::bossBitmaps.isInitialized) {
+                val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
+                if (frameToShow < bossBitmaps.size) {
+                    canvas.drawBitmap(bossBitmaps[frameToShow], boss.x, boss.y, null)
+                } else {
+                    // Fallback на основной спрайт
+                    canvas.drawBitmap(bossBitmap, boss.x, boss.y, null)
+                }
+            } else {
+                // Fallback на основной спрайт
+                canvas.drawBitmap(bossBitmap, boss.x, boss.y, null)
+            }
+            
+            // Отрисовываем снаряды босса - сине-голубые трассирующие лазеры
+            bossProjectiles.forEach { projectile ->
+                if (projectile.isActive) {
+                    // Основной лазер
+                    val laserPaint = Paint().apply {
+                        color = Color.CYAN
+                        style = Paint.Style.FILL
+                        strokeWidth = 8f
+                    }
+                    
+                    // Трассирующий эффект
+                    val tracerPaint = Paint().apply {
+                        color = Color.BLUE
+                        style = Paint.Style.FILL
+                        strokeWidth = 4f
+                    }
+                    
+                    // Рисуем трассирующий след
+                    canvas.drawCircle(projectile.x + BossProjectile.SIZE / 2f, projectile.y + BossProjectile.SIZE / 2f, BossProjectile.SIZE / 2f + 4f, tracerPaint)
+                    
+                    // Рисуем основной лазер
+                    canvas.drawCircle(projectile.x + BossProjectile.SIZE / 2f, projectile.y + BossProjectile.SIZE / 2f, BossProjectile.SIZE / 2f, laserPaint)
+                    
+                    // Яркая точка в центре
+                    val corePaint = Paint().apply {
+                        color = Color.WHITE
+                        style = Paint.Style.FILL
+                    }
+                    canvas.drawCircle(projectile.x + BossProjectile.SIZE / 2f, projectile.y + BossProjectile.SIZE / 2f, 4f, corePaint)
+                }
+            }
+            
+            // Отрисовываем полоску здоровья босса
+            val healthBarWidth = 200f
+            val healthBarHeight = 20f
+            val healthBarX = boss.x + (Boss.SIZE - healthBarWidth) / 2f
+            val healthBarY = boss.y - 30f
+            
+            // Фон полоски здоровья
+            val healthBarBgPaint = Paint().apply {
+                color = Color.DKGRAY
+                style = Paint.Style.FILL
+            }
+            canvas.drawRect(healthBarX, healthBarY, healthBarX + healthBarWidth, healthBarY + healthBarHeight, healthBarBgPaint)
+            
+            // Полоска здоровья
+            val healthBarPaint = Paint().apply {
+                color = when {
+                    boss.getHealthPercentage() > 0.6f -> Color.GREEN
+                    boss.getHealthPercentage() > 0.3f -> Color.YELLOW
+                    else -> Color.RED
+                }
+                style = Paint.Style.FILL
+            }
+            val currentHealthWidth = healthBarWidth * boss.getHealthPercentage()
+            canvas.drawRect(healthBarX, healthBarY, healthBarX + currentHealthWidth, healthBarY + healthBarHeight, healthBarPaint)
+            
+            // DEBUG: рисуем хитбокс босса
+            if (showDebugHitboxes) {
+                val bossHitboxWidth = 300f
+                val bossHitboxHeight = 200f
+                val bossHitboxOffsetX = (Boss.SIZE - bossHitboxWidth) / 2f // Центрируем хитбокс
+                val bossHitboxOffsetY = (Boss.SIZE - bossHitboxHeight) / 2f - 120f // Поднимаем хитбокс на 120 пикселей
+                val bossHitboxRect = RectF(
+                    boss.x + bossHitboxOffsetX,
+                    boss.y + bossHitboxOffsetY,
+                    boss.x + bossHitboxOffsetX + bossHitboxWidth,
+                    boss.y + bossHitboxOffsetY + bossHitboxHeight
+                )
+                val bossDebugPaint = Paint().apply {
+                    color = Color.argb(120, 255, 0, 0) // Красный полупрозрачный
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4f
+                }
+                canvas.drawRect(bossHitboxRect, bossDebugPaint)
+                
+                // Хитбоксы снарядов
+                bossProjectiles.forEach { projectile ->
+                    if (projectile.isActive) {
+                        val projectileHitboxRect = RectF(projectile.x, projectile.y, projectile.x + BossProjectile.SIZE, projectile.y + BossProjectile.SIZE)
+                        val projectileDebugPaint = Paint().apply {
+                            color = Color.argb(120, 0, 255, 255) // Голубой полупрозрачный
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2f
+                        }
+                        canvas.drawRect(projectileHitboxRect, projectileDebugPaint)
+                    }
+                }
+            }
         }
     }
 
@@ -2209,7 +2447,13 @@ class GameView @JvmOverloads constructor(
         // minReachedRow удалена
         isGameOver = false
         lives = 3
-        currentLevel = 1
+        
+        // Читаем отладочную настройку стартового уровня
+        val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val debugStartLevel = prefs.getInt(SettingsActivity.KEY_DEBUG_START_LEVEL, 1)
+        currentLevel = debugStartLevel
+        android.util.Log.d("GameView", "🎯 Отладочный стартовый уровень (reset): $currentLevel")
+        
         isLevelComplete = false
         respawnProtectionFrames = 0 // Сбрасываем защиту
         player = Player(0f, 0f)
@@ -2300,6 +2544,20 @@ class GameView @JvmOverloads constructor(
     fun startGameIntro() {
         // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ в начале игры!
         controlsListener?.onControlsEnableChanged(false)
+        
+        // Читаем отладочную настройку стартового уровня
+        val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
+        val debugStartLevel = prefs.getInt(SettingsActivity.KEY_DEBUG_START_LEVEL, 1)
+        currentLevel = debugStartLevel
+        android.util.Log.d("GameView", "🎯 Отладочный стартовый уровень: $currentLevel")
+        
+        // Проверяем, является ли это уровнем босса
+        isBossLevel = isBossLevel(currentLevel)
+        android.util.Log.d("GameView", "🔍 Проверка босса в startGameIntro: currentLevel=$currentLevel, isBossLevel=$isBossLevel")
+        
+        // НЕ создаем босса здесь - создадим его ПОСЛЕ позиционирования игрока
+        boss = null
+        bossProjectiles.clear()
         
         // ПОЛНАЯ ОЧИСТКА всех состояний перед стартом
         stopAllSounds() // Останавливаем ВСЕ звуки
@@ -2402,6 +2660,12 @@ class GameView @JvmOverloads constructor(
             // 👻 ПОКАЗЫВАЕМ игрока ТОЛЬКО после создания и позиционирования!
             isPlayerVisible = true
             
+            // Создаем босса ПОСЛЕ создания игрока, если это уровень с боссом
+            if (isBossLevel) {
+                android.util.Log.d("GameView", "🎮 Создаем босса ПОСЛЕ создания игрока для уровня $currentLevel")
+                createBoss()
+            }
+            
             if (board[playerRow][playerCol].isPlatform) {
                 updatePlayerPosition()
                 invalidate()
@@ -2477,6 +2741,9 @@ class GameView @JvmOverloads constructor(
         if (currentTime - lastTapTime < tapTimeout) return
         isProcessingTap = true
         lastTapTime = currentTime
+        
+
+        
         // Определяем направление прыжка
         val (rowDelta, colDelta) = when (player.direction) {
             Player.Direction.UP -> Pair(-1, 0)
@@ -2708,33 +2975,43 @@ class GameView @JvmOverloads constructor(
             while (targetRotation - currentRotation > 180) targetRotation -= 360
             while (targetRotation - currentRotation < -180) targetRotation += 360
         }
+
+
     }
 
     private fun initializeBoard(cellSize: Float) {
         this.cellSize = cellSize
+        
+        // Проверяем, является ли это уровень с боссом
+        val isBossLevelNow = isBossLevel(currentLevel)
+        
         board = Array(rows) { row ->
             Array(cols) { col ->
                 when {
                     // Финальная область (строки 0-13) - все клетки заполнены фиолетовыми платформами БЕЗ дыр
                     row in 0..13 -> Cell(true, row * cellSize, isFinalPlatform = true, platformType = 0)
+                    // Уровень с боссом - сплошные зеленые платформы
+                    isBossLevelNow -> Cell(true, row * cellSize, platformType = 2) // 2 = green
                     // Остальные платформы
                     else -> Cell(false, row * cellSize, platformType = 0)
                 }
             }
         }
 
-        // Генерируем платформы с проверкой проходимости
-        var attempts = 0
-        val maxAttempts = 10
-        var isLevelValid = false
+        // Для уровней с боссами не генерируем дополнительные платформы - они уже сплошные
+        if (!isBossLevelNow) {
+            // Генерируем платформы с проверкой проходимости
+            var attempts = 0
+            val maxAttempts = 10
+            var isLevelValid = false
 
-        while (!isLevelValid && attempts < maxAttempts) {
-            // Очищаем предыдущую генерацию, НЕ ТРОГАЯ финальную область (строки 0-13)
-            for (row in 14 until rows) {
-                for (col in 0 until cols) {
-                    board[row][col] = Cell(false, row * cellSize, platformType = 0)
+            while (!isLevelValid && attempts < maxAttempts) {
+                // Очищаем предыдущую генерацию, НЕ ТРОГАЯ финальную область (строки 0-13)
+                for (row in 14 until rows) {
+                    for (col in 0 until cols) {
+                        board[row][col] = Cell(false, row * cellSize, platformType = 0)
+                    }
                 }
-            }
 
             // Генерируем платформы, начиная ПОСЛЕ финальной области и НЕ затрагивая стартовую зону
             for (row in 14 until rows - 3) {
@@ -2780,9 +3057,14 @@ class GameView @JvmOverloads constructor(
         if (!isLevelValid) {
             createBasicPassableLevel()
         }
+        } // Закрываем блок для обычных уровней
 
-        // Генерируем стикеры на платформах
-        generateStickers()
+        // Генерируем стикеры на платформах (только для обычных уровней)
+        if (!isBossLevelNow) {
+            generateStickers()
+        } else {
+            generateBioStickersForBossLevel()
+        }
 
         // Устанавливаем начальную позицию игрока
         playerRow = rows - 1
@@ -3087,6 +3369,15 @@ class GameView @JvmOverloads constructor(
          // Изменение очков
          if (effect.scoreChange != 0) {
              score = maxOf(0, score + effect.scoreChange)
+             
+             // Если это уровень с боссом, наносим урон боссу за стикер
+             if (isBossLevel) {
+                 boss?.let { currentBoss ->
+                     currentBoss.takeDamage(1) // 1 урон за стикер
+                     android.util.Log.d("GameView", "💥 Стикер нанес урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
+                 }
+             }
+             
              checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
          }
          
@@ -3773,6 +4064,15 @@ class GameView @JvmOverloads constructor(
                 board[playerRow][playerCol] = board[playerRow][playerCol].copy(platformType = 0)
                 score += 1 // Начисляем 1 очко за каждую закрашенную платформу
                 android.util.Log.d("GameView", "💎 Платформа закрашена! Очки: +1, общий счёт: $score")
+                
+                                 // Если это уровень с боссом, наносим урон боссу
+                 if (isBossLevel) {
+                     boss?.let { currentBoss ->
+                         currentBoss.takeDamage(1) // 1 урон за платформу
+                         android.util.Log.d("GameView", "💥 Урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
+                     }
+                 }
+                
                 checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
             }
         }
@@ -4005,6 +4305,20 @@ class GameView @JvmOverloads constructor(
         scrollSpeed = 1f
         targetScrollSpeed = 1f
         
+        // Проверяем, является ли это уровнем босса
+        isBossLevel = isBossLevel(currentLevel)
+        android.util.Log.d("GameView", "🔍 Проверка босса: currentLevel=$currentLevel, isBossLevel=$isBossLevel")
+        android.util.Log.d("GameView", "🔍 ДО создания босса: boss=${boss != null}")
+        if (isBossLevel) {
+            android.util.Log.d("GameView", "🎮 Создаем босса в startNextLevel для уровня $currentLevel")
+            createBoss()
+        } else {
+            // Обычный уровень - очищаем босса
+            boss = null
+            bossProjectiles.clear()
+            android.util.Log.d("GameView", "🎮 Босс очищен для обычного уровня")
+        }
+        
         // Генерируем новый уровень
         initializeBoard(cellSize)
         
@@ -4092,6 +4406,164 @@ class GameView @JvmOverloads constructor(
         }
     }
     
+    /**
+     * Обновляет босса и его снаряды
+     */
+    private fun updateBoss(deltaTime: Float, currentTime: Long) {
+        boss?.let { boss ->
+            // Обновляем анимацию появления босса
+            if (isBossIntroActive) {
+                val elapsed = currentTime - bossIntroStartTime
+                val progress = min(1f, elapsed.toFloat() / bossIntroDuration)
+                
+                // Вычисляем позиции относительно текущей позиции игрока
+                val bossTargetX = player.x - Boss.SIZE / 2f
+                val bossStartY = player.y - height.toFloat()
+                val bossTargetY = player.y - height * 0.3f
+                
+                // Плавно перемещаем босса сверху вниз
+                boss.x = bossTargetX // X позиция всегда центрирована относительно игрока
+                boss.y = lerp(bossStartY, bossTargetY, progress)
+                
+                // Логируем каждые 500мс для отладки
+                if (elapsed % 500 < 16) { // Примерно каждые 500мс
+                    android.util.Log.d("GameView", "🎮 Анимация босса: elapsed=${elapsed}ms, progress=$progress, позиция (${boss.x}, ${boss.y})")
+                }
+                
+                if (progress >= 1f) {
+                    // Анимация завершена
+                    isBossIntroActive = false
+                    boss.phase = Boss.BossPhase.PHASE_1 // Переходим к первой фазе
+                    android.util.Log.d("GameView", "🎮 Анимация появления босса завершена, переходим к фазе 1, финальная позиция (${boss.x}, ${boss.y})")
+                }
+                return // Не обновляем босса во время анимации появления
+            }
+            
+            // Обновляем босса
+            boss.update(deltaTime, width.toFloat(), height.toFloat(), player.x, player.y, currentTime)
+            
+            // Проверяем, может ли босс атаковать
+            if (boss.canAttack()) {
+                performBossAttack(boss)
+                boss.resetAttackTimer()
+            }
+            
+            // Обновляем снаряды босса
+            bossProjectiles.forEach { projectile ->
+                projectile.update(deltaTime)
+            }
+            
+            // Удаляем неактивные снаряды
+            bossProjectiles.removeAll { !it.isActive }
+            
+
+            
+            // Проверяем столкновения снарядов с игроком
+            bossProjectiles.forEach { projectile ->
+                if (projectile.isActive && checkCollision(player.x, player.y, player.size, projectile.x, projectile.y, BossProjectile.SIZE)) {
+                    android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
+                    gameOver()
+                    return
+                }
+            }
+            
+
+            
+            // Проверяем столкновение игрока с боссом (используем правильный хитбокс)
+            val bossHitboxWidth = 300f
+            val bossHitboxHeight = 200f
+            val bossHitboxOffsetX = (Boss.SIZE - bossHitboxWidth) / 2f
+            val bossHitboxOffsetY = (Boss.SIZE - bossHitboxHeight) / 2f - 120f // Поднимаем хитбокс на 120 пикселей
+            val bossHitboxX = boss.x + bossHitboxOffsetX
+            val bossHitboxY = boss.y + bossHitboxOffsetY
+            
+            if (checkCollision(player.x, player.y, player.size, bossHitboxX, bossHitboxY, bossHitboxWidth)) {
+                android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
+                gameOver()
+                return
+            }
+            
+            // Проверяем победу над боссом
+            if (boss.phase == Boss.BossPhase.DEFEATED) {
+                android.util.Log.d("GameView", "🎉 БОСС ПОБЕЖДЕН!")
+                completeLevel()
+            }
+        }
+    }
+    
+
+
+    /**
+     * Выполняет атаку босса
+     */
+    private fun performBossAttack(boss: Boss) {
+        android.util.Log.d("GameView", "🎯 Атака босса: позиция босса (${boss.x}, ${boss.y}), позиция игрока (${player.x}, ${player.y})")
+        when (boss.phase) {
+            Boss.BossPhase.PHASE_1 -> {
+                // Одиночный выстрел в игрока из центра спрайта босса
+                val bossCenterX = boss.x + Boss.SIZE / 2f
+                val bossCenterY = boss.y + Boss.SIZE / 2f
+                val projectileX = bossCenterX - BossProjectile.SIZE / 2f
+                val projectileY = bossCenterY - BossProjectile.SIZE / 2f
+                val projectile = BossProjectile(
+                    id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                    x = projectileX,
+                    y = projectileY,
+                    velocityX = (player.x - bossCenterX) * 0.5f,
+                    velocityY = (player.y - bossCenterY) * 0.5f + 100f
+                )
+                android.util.Log.d("GameView", "🎯 Снаряд создан: позиция (${projectile.x}, ${projectile.y}), скорость (${projectile.velocityX}, ${projectile.velocityY})")
+                bossProjectiles.add(projectile)
+            }
+            Boss.BossPhase.PHASE_2 -> {
+                // Двойной выстрел из центра спрайта босса
+                val bossCenterX = boss.x + Boss.SIZE / 2f
+                val bossCenterY = boss.y + Boss.SIZE / 2f
+                val projectile1 = BossProjectile(
+                    id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                    x = bossCenterX - BossProjectile.SIZE / 2f - 20f,
+                    y = bossCenterY - BossProjectile.SIZE / 2f,
+                    velocityX = (player.x - bossCenterX) * 0.4f,
+                    velocityY = (player.y - bossCenterY) * 0.4f + 100f
+                )
+                val projectile2 = BossProjectile(
+                    id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt() + 1,
+                    x = bossCenterX - BossProjectile.SIZE / 2f + 20f,
+                    y = bossCenterY - BossProjectile.SIZE / 2f,
+                    velocityX = (player.x - bossCenterX) * 0.6f,
+                    velocityY = (player.y - bossCenterY) * 0.6f + 100f
+                )
+                android.util.Log.d("GameView", "🎯 Двойной выстрел: снаряд1 (${projectile1.x}, ${projectile1.y}), снаряд2 (${projectile2.x}, ${projectile2.y})")
+                bossProjectiles.add(projectile1)
+                bossProjectiles.add(projectile2)
+            }
+            Boss.BossPhase.PHASE_3 -> {
+                // Веерный выстрел из центра спрайта босса
+                val bossCenterX = boss.x + Boss.SIZE / 2f
+                val bossCenterY = boss.y + Boss.SIZE / 2f
+                for (i in 0..4) {
+                    val angle = (i - 2) * 0.3f // -0.6 до 0.6 радиан
+                    val projectile = BossProjectile(
+                        id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt() + i,
+                        x = bossCenterX - BossProjectile.SIZE / 2f,
+                        y = bossCenterY - BossProjectile.SIZE / 2f,
+                        velocityX = sin(angle) * 200f,
+                        velocityY = cos(angle) * 200f + 100f
+                    )
+                    bossProjectiles.add(projectile)
+                }
+            }
+            else -> {} // INTRO и DEFEATED не атакуют
+        }
+    }
+    
+    /**
+     * Проверяет столкновение между двумя объектами
+     */
+    private fun checkCollision(x1: Float, y1: Float, size1: Float, x2: Float, y2: Float, size2: Float): Boolean {
+        return x1 < x2 + size2 && x1 + size1 > x2 && y1 < y2 + size2 && y1 + size1 > y2
+    }
+
     /**
      * Останавливает все звуки игры
      */
@@ -4406,5 +4878,35 @@ class GameView @JvmOverloads constructor(
         stopAllSounds()
         // Удаляем все pending callbacks
         handler.removeCallbacksAndMessages(null)
+    }
+
+    /**
+     * Генерирует BIO-стикеры на случайных платформах для уровня с боссом
+     */
+    private fun generateBioStickersForBossLevel() {
+        val bioStickerCount = 12 // Количество BIO-стикеров
+        val possiblePositions = mutableListOf<Pair<Int, Int>>()
+        // BIO-стикеры не должны появляться в финальной зоне (0..13) и на старте (последняя строка)
+        for (row in 14 until rows - 1) {
+            for (col in 0 until cols) {
+                val cell = board[row][col]
+                if (cell.isPlatform && !cell.isFinalPlatform) {
+                    possiblePositions.add(row to col)
+                }
+            }
+        }
+        possiblePositions.shuffle()
+        for (i in 0 until minOf(bioStickerCount, possiblePositions.size)) {
+            val (row, col) = possiblePositions[i]
+            val stickerX = leftOffset + col * cellSize + cellSize / 2
+            val stickerY = row * cellSize + cellSize / 2
+            val sticker = Sticker(
+                type = Sticker.StickerType.BIO,
+                x = stickerX,
+                y = stickerY,
+                isCollected = false
+            )
+            board[row][col] = board[row][col].copy(sticker = sticker)
+        }
     }
 }
