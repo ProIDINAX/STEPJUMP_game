@@ -178,10 +178,11 @@ class GameView @JvmOverloads constructor(
     
     /**
      * Проверяет, является ли уровень уровнем с боссом
-     * Боссы появляются на уровнях 3, 5, 7 (после 2-го, 4-го, 6-го)
+     * Боссы появляются на уровнях 3, 6, 9 (после 2-го, 5-го, 8-го)
+     * Теперь босс-уровни отдельные без нумерации
      */
     private fun isBossLevel(level: Int): Boolean {
-        return level == 3 || level == 5 || level == 7
+        return level == 3 || level == 6 || level == 9
     }
     
     /**
@@ -1212,7 +1213,12 @@ class GameView @JvmOverloads constructor(
                 isAntiAlias = true
                 typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            canvas.drawText("${localizationManager.getString("level")} $currentLevel", width / 2f, height / 2f, introPaint)
+            val introText = if (isBossLevel) {
+                localizationManager.getString("boss")
+            } else {
+                "${localizationManager.getString("level")} $currentLevel"
+            }
+            canvas.drawText(introText, width / 2f, height / 2f, introPaint)
             return
         }
 
@@ -1260,7 +1266,11 @@ class GameView @JvmOverloads constructor(
             val displayScore = if (scoreAnimationActive) visualScore else score
             
             // Разделяем на три блока с фиксированным форматированием для избежания "прыжков"
-            val stageText = "${localizationManager.getString("stage")}: $currentLevel"
+            val stageText = if (isBossLevel) {
+                "${localizationManager.getString("boss")}"
+            } else {
+                "${localizationManager.getString("stage")}: $currentLevel"
+            }
             val lifeText = "${localizationManager.getString("life")}: $lives"  
             val scoreText = "${localizationManager.getString("score")}: $displayScore"
             
@@ -2158,7 +2168,11 @@ class GameView @JvmOverloads constructor(
             isAntiAlias = true
             typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
-        val stageText = "${localizationManager.getString("stage")} %03d".format(currentLevel)
+        val stageText = if (isBossLevel) {
+            localizationManager.getString("boss")
+        } else {
+            "${localizationManager.getString("stage")} %03d".format(currentLevel)
+        }
         canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
         canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
     }
@@ -3365,21 +3379,27 @@ class GameView @JvmOverloads constructor(
      /**
       * Применяет эффект стикера к игре
       */
-     private fun applyStickerEffect(effect: com.example.myappy2.model.StickerEffect) {
-         // Изменение очков
-         if (effect.scoreChange != 0) {
-             score = maxOf(0, score + effect.scoreChange)
-             
-             // Если это уровень с боссом, наносим урон боссу за стикер
-             if (isBossLevel) {
-                 boss?.let { currentBoss ->
-                     currentBoss.takeDamage(1) // 1 урон за стикер
-                     android.util.Log.d("GameView", "💥 Стикер нанес урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
-                 }
-             }
-             
-             checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
-         }
+         private fun applyStickerEffect(effect: com.example.myappy2.model.StickerEffect) {
+        // Изменение очков
+        if (effect.scoreChange != 0) {
+            score = maxOf(0, score + effect.scoreChange)
+            
+            // Если это уровень с боссом, наносим урон боссу за стикер
+            if (isBossLevel) {
+                boss?.let { currentBoss ->
+                    // Определяем урон в зависимости от типа стикера
+                    val damage = if (effect.disableEnemySpawn) {
+                        10 // BIO стикер наносит 10 урона
+                    } else {
+                        1 // Остальные стикеры наносят 1 урон
+                    }
+                    currentBoss.takeDamage(damage)
+                    android.util.Log.d("GameView", "💥 Стикер нанес урон боссу! Урон: $damage, Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
+                }
+            }
+            
+            checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
+        }
          
          // Изменение жизней
          if (effect.livesChange != 0) {

@@ -86,6 +86,7 @@ class LocalizationManager(private val context: Context) {
         
         // Строка состояния игры
         "stage" to mapOf(LANG_RUSSIAN to "ЭТАП", LANG_ENGLISH to "STAGE"),
+        "boss" to mapOf(LANG_RUSSIAN to "БОСС", LANG_ENGLISH to "BOSS"),
         "life" to mapOf(LANG_RUSSIAN to "ЖИЗНИ", LANG_ENGLISH to "LIFE"),
         "score" to mapOf(LANG_RUSSIAN to "СЧЕТ", LANG_ENGLISH to "SCORE"),
         
