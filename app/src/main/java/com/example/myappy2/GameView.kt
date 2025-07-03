@@ -628,35 +628,40 @@ class GameView @JvmOverloads constructor(
     }
     
     /**
-     * Создает мозаичный фон из исходного изображения
+     * Создает мозаичный фон из исходного изображения БЕЗ обрезания тайлов
      */
     private fun createTiledBackground(sourceBitmap: Bitmap, targetWidth: Int, targetHeight: Int): Bitmap {
-        val finalBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
-        val canvas = Canvas(finalBitmap)
-        
         val sourceWidth = sourceBitmap.width
         val sourceHeight = sourceBitmap.height
         
-        // Заполняем пространство повторением изображения
-        var y = 0f
-        while (y < targetHeight) {
-            var x = 0f
-            while (x < targetWidth) {
-                // Вычисляем размер текущего фрагмента (может быть обрезан у краев)
-                val fragmentWidth = minOf(sourceWidth.toFloat(), targetWidth - x)
-                val fragmentHeight = minOf(sourceHeight.toFloat(), targetHeight - y)
+        // ИСПРАВЛЕНИЕ: Вычисляем количество полных тайлов для покрытия экрана
+        val tilesX = (targetWidth / sourceWidth.toFloat()).toInt() + 2 // +2 для запаса
+        val tilesY = (targetHeight / sourceHeight.toFloat()).toInt() + 2 // +2 для запаса
+        
+        // Создаем фон с полными тайлами (без обрезания)
+        val actualWidth = tilesX * sourceWidth
+        val actualHeight = tilesY * sourceHeight
+        
+        android.util.Log.d("GameView", "🔧 Создаем мозаику: ${tilesX}x${tilesY} тайлов, размер: ${actualWidth}x${actualHeight}")
+        
+        val finalBitmap = Bitmap.createBitmap(actualWidth, actualHeight, Bitmap.Config.RGB_565)
+        val canvas = Canvas(finalBitmap)
+        
+        // Заполняем пространство ПОЛНЫМИ тайлами без обрезания
+        for (tileY in 0 until tilesY) {
+            for (tileX in 0 until tilesX) {
+                val x = tileX * sourceWidth
+                val y = tileY * sourceHeight
                 
-                // Рисуем фрагмент
-                val srcRect = android.graphics.Rect(0, 0, fragmentWidth.toInt(), fragmentHeight.toInt())
-                val dstRect = android.graphics.RectF(x, y, x + fragmentWidth, y + fragmentHeight)
-                canvas.drawBitmap(sourceBitmap, srcRect, dstRect, null)
-                
-                x += sourceWidth
+                // Рисуем ПОЛНЫЙ тайл без обрезания
+                val dstRect = android.graphics.RectF(x.toFloat(), y.toFloat(), 
+                                                   (x + sourceWidth).toFloat(), 
+                                                   (y + sourceHeight).toFloat())
+                canvas.drawBitmap(sourceBitmap, null, dstRect, null)
             }
-            y += sourceHeight
         }
         
-        android.util.Log.d("GameView", "✅ Мозаичный фон создан: ${targetWidth}x${targetHeight}")
+        android.util.Log.d("GameView", "✅ Мозаичный фон создан: ${actualWidth}x${actualHeight} (вместо ${targetWidth}x${targetHeight})")
         return finalBitmap
     }
 
@@ -2296,6 +2301,8 @@ class GameView @JvmOverloads constructor(
         // 🎯 ИЗМЕНЕНО: Привязываем к концу текущего уровня вместо всего игрового поля
         val actualEndRow = findActualEndRow() // Находим реальную последнюю строку с платформами
         val bottomY = actualEndRow * cellSize + offsetY + cellSize + 120f // +20 пикселей ниже
+        
+        // Основные краски для текста
         val stagePaint = Paint().apply {
             color = Color.YELLOW
             textSize = localizationManager.getTextSize(56f)
@@ -2312,11 +2319,38 @@ class GameView @JvmOverloads constructor(
             isAntiAlias = true
             typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
+        
+        // Краски для черных теней
+        val stageShadowPaint = Paint().apply {
+            color = Color.BLACK
+            textSize = localizationManager.getTextSize(56f)
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            isAntiAlias = true
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
+            setShadowLayer(4f, 2f, 2f, Color.BLACK) // Черная тень с размытием
+        }
+        val luckShadowPaint = Paint().apply {
+            color = Color.BLACK
+            textSize = localizationManager.getTextSize(56f)
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            isAntiAlias = true
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
+            setShadowLayer(4f, 2f, 2f, Color.BLACK) // Черная тень с размытием
+        }
+        
         val stageText = if (isBossLevel) {
             localizationManager.getString("boss")
         } else {
             "${localizationManager.getString("stage")} %03d".format(displayLevel)
         }
+        
+        // Рисуем тени
+        canvas.drawText(stageText, width / 2f, bottomY, stageShadowPaint)
+        canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckShadowPaint)
+        
+        // Рисуем основной текст поверх теней
         canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
         canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
     }
@@ -5118,12 +5152,13 @@ class GameView @JvmOverloads constructor(
         currentBackgroundBitmap?.let { bg ->
             val bgHeight = bg.height.toFloat()
             
-            // Обрабатываем прокрутку в обе стороны с полной высотой фона
-            if (backgroundOffsetY <= -bgHeight) {
+            // ИСПРАВЛЕНИЕ: Обрабатываем прокрутку с учетом новых размеров фона
+            // Теперь фон больше экрана, поэтому сбрасываем только когда полностью ушел за экран
+            if (backgroundOffsetY <= -height) {
                 backgroundOffsetY += bgHeight
                 android.util.Log.d("GameView", "🔄 Фон прокрутился назад, сброс offset: $oldOffset -> $backgroundOffsetY")
             }
-            if (backgroundOffsetY >= bgHeight) {
+            if (backgroundOffsetY >= bgHeight - height) {
                 backgroundOffsetY -= bgHeight
                 android.util.Log.d("GameView", "🔄 Фон прокрутился вперед, сброс offset: $oldOffset -> $backgroundOffsetY")
             }
@@ -5139,21 +5174,35 @@ class GameView @JvmOverloads constructor(
         // Сначала рисуем ОБЫЧНЫЙ фон с параллакс-скроллингом (он всегда есть)
         currentBackgroundBitmap?.let { bg ->
             val bgHeight = bg.height.toFloat()
+            val bgWidth = bg.width.toFloat()
             
-            // Нормализуем offset для правильного зацикливания
-            val normalizedOffset = backgroundOffsetY % bgHeight
+            // ИСПРАВЛЕНИЕ: Нормализуем offset для правильного зацикливания с новыми размерами
+            val normalizedOffsetY = backgroundOffsetY % bgHeight
             
-            // Всегда рисуем два экземпляра фона для полного покрытия экрана
-            val firstY = normalizedOffset
-            val secondY = normalizedOffset - bgHeight
+            // Вычисляем видимую область фона
+            val visibleHeight = height.toFloat()
             
-            // Рисуем первый экземпляр фона
-            val firstDestRect = Rect(0, firstY.toInt(), width, (firstY + bgHeight).toInt())
-            canvas.drawBitmap(bg, null, firstDestRect, null)
+            // Рисуем видимую часть фона
+            val srcRect = Rect(0, normalizedOffsetY.toInt(), bgWidth.toInt(), 
+                             (normalizedOffsetY + visibleHeight).toInt())
+            val dstRect = Rect(0, 0, width, height)
             
-            // Рисуем второй экземпляр фона для зацикливания
-            val secondDestRect = Rect(0, secondY.toInt(), width, (secondY + bgHeight).toInt())  
-            canvas.drawBitmap(bg, null, secondDestRect, null)
+            // Если видимая область выходит за пределы фона, рисуем дополнительную часть
+            if (normalizedOffsetY + visibleHeight > bgHeight) {
+                // Рисуем основную часть
+                val mainSrcRect = Rect(0, normalizedOffsetY.toInt(), bgWidth.toInt(), bgHeight.toInt())
+                val mainDstRect = Rect(0, 0, width, (bgHeight - normalizedOffsetY).toInt())
+                canvas.drawBitmap(bg, mainSrcRect, mainDstRect, null)
+                
+                // Рисуем дополнительную часть сверху (зацикливание)
+                val extraHeight = (normalizedOffsetY + visibleHeight - bgHeight).toInt()
+                val extraSrcRect = Rect(0, 0, bgWidth.toInt(), extraHeight)
+                val extraDstRect = Rect(0, (bgHeight - normalizedOffsetY).toInt(), width, height)
+                canvas.drawBitmap(bg, extraSrcRect, extraDstRect, null)
+            } else {
+                // Рисуем обычную видимую область
+                canvas.drawBitmap(bg, srcRect, dstRect, null)
+            }
         }
         
         // ПОВЕРХ обычного фона рисуем WEED оверлей (если активен и видим)
