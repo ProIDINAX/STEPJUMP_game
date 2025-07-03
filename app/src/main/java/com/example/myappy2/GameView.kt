@@ -634,32 +634,34 @@ class GameView @JvmOverloads constructor(
         val sourceWidth = sourceBitmap.width
         val sourceHeight = sourceBitmap.height
         
-        // ИСПРАВЛЕНИЕ: Вычисляем количество полных тайлов для покрытия экрана
-        val tilesX = (targetWidth / sourceWidth.toFloat()).toInt() + 2 // +2 для запаса
-        val tilesY = (targetHeight / sourceHeight.toFloat()).toInt() + 2 // +2 для запаса
+        // ИСПРАВЛЕНИЕ: Мозаика только по высоте, ширина = ширина экрана
+        val tilesY = (targetHeight / sourceHeight.toFloat()).toInt() + 2 // +2 для запаса по высоте
+        val actualWidth = targetWidth // Ширина точно по экрану
+        val actualHeight = tilesY * sourceHeight // Высота = количество тайлов * высота тайла
         
-        // Создаем фон с полными тайлами (без обрезания)
-        val actualWidth = tilesX * sourceWidth
-        val actualHeight = tilesY * sourceHeight
-        
-        android.util.Log.d("GameView", "🔧 Создаем мозаику: ${tilesX}x${tilesY} тайлов, размер: ${actualWidth}x${actualHeight}")
+        android.util.Log.d("GameView", "🔧 Создаем мозаику: 1x${tilesY} тайлов, размер: ${actualWidth}x${actualHeight}")
         
         val finalBitmap = Bitmap.createBitmap(actualWidth, actualHeight, Bitmap.Config.RGB_565)
         val canvas = Canvas(finalBitmap)
         
-        // Заполняем пространство ПОЛНЫМИ тайлами без обрезания
+        // Масштабируем исходное изображение по ширине экрана
+        val scaledSourceWidth = targetWidth.toFloat()
+        val scaledSourceHeight = (sourceHeight * targetWidth / sourceWidth).toFloat()
+        
+        // Создаем масштабированную версию исходного изображения
+        val scaledSourceBitmap = Bitmap.createScaledBitmap(sourceBitmap, targetWidth, scaledSourceHeight.toInt(), true)
+        
+        // Заполняем пространство ПОЛНЫМИ тайлами только по высоте
         for (tileY in 0 until tilesY) {
-            for (tileX in 0 until tilesX) {
-                val x = tileX * sourceWidth
-                val y = tileY * sourceHeight
-                
-                // Рисуем ПОЛНЫЙ тайл без обрезания
-                val dstRect = android.graphics.RectF(x.toFloat(), y.toFloat(), 
-                                                   (x + sourceWidth).toFloat(), 
-                                                   (y + sourceHeight).toFloat())
-                canvas.drawBitmap(sourceBitmap, null, dstRect, null)
-            }
+            val y = tileY * scaledSourceHeight
+            
+            // Рисуем ПОЛНЫЙ тайл по ширине экрана
+            val dstRect = android.graphics.RectF(0f, y, scaledSourceWidth, y + scaledSourceHeight)
+            canvas.drawBitmap(scaledSourceBitmap, null, dstRect, null)
         }
+        
+        // Освобождаем временный bitmap
+        scaledSourceBitmap.recycle()
         
         android.util.Log.d("GameView", "✅ Мозаичный фон создан: ${actualWidth}x${actualHeight} (вместо ${targetWidth}x${targetHeight})")
         return finalBitmap
@@ -5145,8 +5147,8 @@ class GameView @JvmOverloads constructor(
      */
     private fun updateBackgroundScroll() {
         val oldOffset = backgroundOffsetY
-        // ПОПУТНЫЙ скроллинг фона (в том же направлении что и платформы)
-        backgroundOffsetY += scrollSpeed * backgroundScrollSpeed
+        // ИСПРАВЛЕНИЕ: ПРОТИВОПОЛОЖНЫЙ скроллинг фона (в противоположном направлении от платформ)
+        backgroundOffsetY -= scrollSpeed * backgroundScrollSpeed
         
         // Цикличность для бесшовного скроллинга
         currentBackgroundBitmap?.let { bg ->
