@@ -95,7 +95,8 @@ class GameView @JvmOverloads constructor(
     private var deathRow = 0 // Строка, на которой произошла смерть
     private var deathCol = 0 // Колонка, на которой произошла смерть
 
-    private var currentLevel = 1 // Текущий уровень
+    private var currentLevel = 1 // Внутренний счетчик уровней (включая босс-уровни)
+    private var displayLevel = 1 // Номер для отображения (только обычные уровни) // Текущий уровень
     private var isLevelComplete = false // Флаг завершения уровня
     private var levelCompleteTime = 0L // Время завершения уровня
     private val levelTransitionDelay = 2000L // Задержка перед следующим уровнем
@@ -109,6 +110,7 @@ class GameView @JvmOverloads constructor(
     // Переменные для стикера FLY
     private var isFlyModeActive = false // Флаг режима левитации
     private var flyMusicPlayer: MediaPlayer? = null // Плеер для музыки полета
+    private var bossMusicPlayer: MediaPlayer? = null // Плеер для музыки босса
     private var hasFlyGenerated = false // Флаг, что стикер FLY уже сгенерирован на этом уровне
     private var flyStartTime = 0L // Время начала полета
     private val flyScrollSpeedMultiplier = 6f // Ускорение скроллинга во время полета
@@ -178,11 +180,13 @@ class GameView @JvmOverloads constructor(
     
     /**
      * Проверяет, является ли уровень уровнем с боссом
-     * Боссы появляются на уровнях 3, 6, 9 (после 2-го, 5-го, 8-го)
-     * Теперь босс-уровни отдельные без нумерации
+     * Боссы появляются между обычными уровнями: после 2-го, 4-го, 6-го, 8-го...
+     * Босс-уровни не имеют номера и вставляются между обычными уровнями
      */
     private fun isBossLevel(level: Int): Boolean {
-        return level == 3 || level == 6 || level == 9
+        // Босс-уровни появляются после каждого четного обычного уровня
+        // Уровни: 1, 2, БОСС, 3, 4, БОСС, 5, 6, БОСС, 7, 8, БОСС, 9...
+        return level % 2 == 0 && level > 0
     }
     
     /**
@@ -214,6 +218,42 @@ class GameView @JvmOverloads constructor(
         android.util.Log.d("GameView", "🎮 Босс создан для уровня $currentLevel, анимация появления запущена")
         android.util.Log.d("GameView", "🎮 ПОСЛЕ создания босса: boss=${boss != null}, позиция (${boss?.x}, ${boss?.y})")
     }
+    
+    /**
+     * Сбрасывает позицию босса при респауне, сохраняя его здоровье
+     */
+    private fun resetBossPosition() {
+        boss?.let { currentBoss ->
+            // Сохраняем текущее здоровье босса
+            val currentHealth = currentBoss.health
+            val currentMaxHealth = currentBoss.maxHealth
+            
+            // Позиционируем босса относительно игрока
+            val bossTargetX = player.x - Boss.SIZE / 2f // Центрируем относительно игрока по X
+            val bossStartY = player.y - height.toFloat() // Начинаем за верхним краем экрана относительно игрока
+            
+            // Сбрасываем позицию босса
+            currentBoss.x = bossTargetX
+            currentBoss.y = bossStartY
+            
+            // Восстанавливаем здоровье
+            currentBoss.health = currentHealth
+            currentBoss.maxHealth = currentMaxHealth
+            
+            // Сбрасываем фазу на INTRO для анимации появления
+            currentBoss.phase = Boss.BossPhase.INTRO
+            
+            // Очищаем пули босса
+            bossProjectiles.clear()
+            
+            // Запускаем анимацию появления
+            isBossIntroActive = true
+            bossIntroStartTime = System.currentTimeMillis()
+            
+            android.util.Log.d("GameView", "🎮 Позиция босса сброшена при респауне: здоровье $currentHealth/$currentMaxHealth, позиция (${currentBoss.x}, ${currentBoss.y})")
+        }
+    }
+    
     private lateinit var bossBitmap: Bitmap
     private lateinit var bossBitmaps: Array<Bitmap> // Массив спрайтов босса для анимации
     private var bossProjectiles = mutableListOf<BossProjectile>()
@@ -223,6 +263,44 @@ class GameView @JvmOverloads constructor(
     private var isBossIntroActive = false
     private var bossIntroStartTime = 0L
     private val bossIntroDuration = 2000L // 2 секунды на появление
+    
+    // Анимация смерти босса
+    private var isBossDeathActive = false
+    private var bossDeathStartTime = 0L
+    private val bossDeathDuration = 3000L // 3 секунды на смерть
+    private var bossDeathPhase = BossDeathPhase.STOPPING // Фаза смерти босса
+    private var bossDeathParticles = mutableListOf<BossDeathParticle>() // Частицы взрыва
+    private var bossVictoryTextAlpha = 0f // Прозрачность текста "ПОБЕДА!"
+    private var bossDeathShake = 0f // Тряска экрана
+    private var bossDeathBonus = 0 // Бонусные очки за босса
+    
+    // Фазы смерти босса
+    enum class BossDeathPhase {
+        STOPPING,    // Босс останавливается
+        GLOWING,     // Босс светится
+        EXPLODING,   // Босс взрывается
+        FINISHED     // Анимация завершена
+    }
+    
+    // Класс для частиц взрыва босса
+    data class BossDeathParticle(
+        var x: Float,
+        var y: Float,
+        var velocityX: Float,
+        var velocityY: Float,
+        var alpha: Float = 1f,
+        var scale: Float = 1f,
+        var color: Int = Color.YELLOW
+    ) {
+        fun update(deltaTime: Float) {
+            x += velocityX * deltaTime
+            y += velocityY * deltaTime
+            alpha -= 0.5f * deltaTime // Уменьшаем прозрачность
+            scale -= 0.3f * deltaTime // Уменьшаем размер
+        }
+        
+        fun isActive(): Boolean = alpha > 0f && scale > 0f
+    }
 
     // Простой класс для снарядов босса
     data class BossProjectile(
@@ -1216,7 +1294,7 @@ class GameView @JvmOverloads constructor(
             val introText = if (isBossLevel) {
                 localizationManager.getString("boss")
             } else {
-                "${localizationManager.getString("level")} $currentLevel"
+                "${localizationManager.getString("level")} $displayLevel"
             }
             canvas.drawText(introText, width / 2f, height / 2f, introPaint)
             return
@@ -1269,7 +1347,7 @@ class GameView @JvmOverloads constructor(
             val stageText = if (isBossLevel) {
                 "${localizationManager.getString("boss")}"
             } else {
-                "${localizationManager.getString("stage")}: $currentLevel"
+                "${localizationManager.getString("stage")}: $displayLevel"
             }
             val lifeText = "${localizationManager.getString("life")}: $lives"  
             val scoreText = "${localizationManager.getString("score")}: $displayScore"
@@ -1722,6 +1800,11 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "🎮 Босс НЕ обновляется: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
         }
         
+        // Обновляем анимацию смерти босса
+        if (isBossDeathActive) {
+            updateBossDeathAnimation(deltaTime, currentTime)
+        }
+        
         // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
         if (player.isRotating || player.isMoving || player.isDead) {
             invalidate()
@@ -1977,19 +2060,51 @@ class GameView @JvmOverloads constructor(
      */
     private fun drawBoss(canvas: Canvas) {
         boss?.let { boss ->
+            // Применяем тряску экрана во время смерти босса
+            val shakeOffsetX = if (isBossDeathActive) (Math.random() * bossDeathShake - bossDeathShake / 2).toFloat() else 0f
+            val shakeOffsetY = if (isBossDeathActive) (Math.random() * bossDeathShake - bossDeathShake / 2).toFloat() else 0f
+            
             android.util.Log.d("GameView", "🎨 Отрисовка босса: позиция (${boss.x}, ${boss.y}), фаза ${boss.phase}, кадр ${boss.animationFrame}, движется вниз: ${boss.isMovingDown}")
-            // Отрисовываем анимированного босса
-            if (::bossBitmaps.isInitialized) {
-                val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
-                if (frameToShow < bossBitmaps.size) {
-                    canvas.drawBitmap(bossBitmaps[frameToShow], boss.x, boss.y, null)
+            
+            // Отрисовываем босса только если не в анимации смерти
+            if (!isBossDeathActive) {
+                // Отрисовываем анимированного босса
+                if (::bossBitmaps.isInitialized) {
+                    val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
+                    if (frameToShow < bossBitmaps.size) {
+                        canvas.drawBitmap(bossBitmaps[frameToShow], boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                    } else {
+                        // Fallback на основной спрайт
+                        canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                    }
                 } else {
                     // Fallback на основной спрайт
-                    canvas.drawBitmap(bossBitmap, boss.x, boss.y, null)
+                    canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
                 }
             } else {
-                // Fallback на основной спрайт
-                canvas.drawBitmap(bossBitmap, boss.x, boss.y, null)
+                // Во время анимации смерти показываем только в фазе GLOWING
+                if (bossDeathPhase == BossDeathPhase.GLOWING) {
+                    // Отрисовываем босса с эффектом свечения
+                    if (::bossBitmaps.isInitialized) {
+                        val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
+                        if (frameToShow < bossBitmaps.size) {
+                            canvas.drawBitmap(bossBitmaps[frameToShow], boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                        } else {
+                            canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                        }
+                    } else {
+                        canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                    }
+                    
+                    // Добавляем эффект свечения
+                    val glowPaint = Paint().apply {
+                        color = Color.YELLOW
+                        alpha = (bossVictoryTextAlpha * 100).toInt()
+                        style = Paint.Style.FILL
+                        maskFilter = BlurMaskFilter(20f, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    canvas.drawCircle(boss.x + Boss.SIZE / 2f, boss.y + Boss.SIZE / 2f, Boss.SIZE * 0.8f, glowPaint)
+                }
             }
             
             // Отрисовываем снаряды босса - сине-голубые трассирующие лазеры
@@ -2024,7 +2139,8 @@ class GameView @JvmOverloads constructor(
                 }
             }
             
-            // Отрисовываем полоску здоровья босса
+            // Отрисовываем полоску здоровья босса только если не в анимации смерти
+            if (!isBossDeathActive) {
             val healthBarWidth = 200f
             val healthBarHeight = 20f
             val healthBarX = boss.x + (Boss.SIZE - healthBarWidth) / 2f
@@ -2048,6 +2164,7 @@ class GameView @JvmOverloads constructor(
             }
             val currentHealthWidth = healthBarWidth * boss.getHealthPercentage()
             canvas.drawRect(healthBarX, healthBarY, healthBarX + currentHealthWidth, healthBarY + healthBarHeight, healthBarPaint)
+            }
             
             // DEBUG: рисуем хитбокс босса
             if (showDebugHitboxes) {
@@ -2079,6 +2196,33 @@ class GameView @JvmOverloads constructor(
                         }
                         canvas.drawRect(projectileHitboxRect, projectileDebugPaint)
                     }
+                }
+            }
+            
+            // Отрисовываем частицы взрыва босса
+            if (isBossDeathActive) {
+                bossDeathParticles.forEach { particle ->
+                    val particlePaint = Paint().apply {
+                        color = particle.color
+                        alpha = (particle.alpha * 255).toInt()
+                        style = Paint.Style.FILL
+                    }
+                    val radius = 8f * particle.scale
+                    canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
+                }
+                
+                // Отрисовываем текст "ПОБЕДА!" во время фазы GLOWING
+                if (bossDeathPhase == BossDeathPhase.GLOWING && bossVictoryTextAlpha > 0f) {
+                    val victoryPaint = Paint().apply {
+                        color = Color.YELLOW
+                        alpha = (bossVictoryTextAlpha * 255).toInt()
+                        textSize = localizationManager.getTextSize(90f) // Уменьшили с 120f до 90f
+                        textAlign = Paint.Align.CENTER
+                        isFakeBoldText = true
+                        isAntiAlias = true
+                        typeface = localizationManager.getTypeface() ?: customTypefaceEn
+                    }
+                    canvas.drawText(localizationManager.getString("victory"), width / 2f, height / 2f, victoryPaint)
                 }
             }
         }
@@ -2171,7 +2315,7 @@ class GameView @JvmOverloads constructor(
         val stageText = if (isBossLevel) {
             localizationManager.getString("boss")
         } else {
-            "${localizationManager.getString("stage")} %03d".format(currentLevel)
+            "${localizationManager.getString("stage")} %03d".format(displayLevel)
         }
         canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
         canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
@@ -2213,6 +2357,11 @@ class GameView @JvmOverloads constructor(
                 weedRotationAngle = 0f
                 stopWeedSound()
                 android.util.Log.d("GameView", "🌿 Режим WEED отключен - игрок умер")
+            }
+            
+            // Останавливаем музыку босса при смерти
+            if (isBossLevel) {
+                stopBossMusic()
             }
             
             // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь сразу при смерти!
@@ -2336,12 +2485,24 @@ class GameView @JvmOverloads constructor(
         player.x = newStartX
         player.y = newStartY
         
-        // 🎵 Воспроизводим музыку старта
+        // 🎵 Воспроизводим музыку старта (пропускаем интро на босс-уровнях)
+        if (isBossLevel) {
+            // На босс-уровнях сразу запускаем босс-музыку
+            startBossMusic()
+            android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу после респауна")
+        } else {
+            // На обычных уровнях воспроизводим интро-звук
         try {
             mediaPlayer?.release()
             mediaPlayer = MediaPlayer.create(context, R.raw.start)
-            mediaPlayer?.start()
+                mediaPlayer?.apply {
+                    setOnCompletionListener { 
+                        it.release()
+                    }
+                    start()
+                }
         } catch (e: Exception) {}
+        }
         
         // 🎬 Запускаем интро-последовательность
         isStartIntroActive = true
@@ -2351,6 +2512,13 @@ class GameView @JvmOverloads constructor(
         
         // Очищаем врагов и сбрасываем состояния
         enemyManager.clear()
+        
+        // Сбрасываем позицию босса при респауне, сохраняя его здоровье
+        if (isBossLevel) {
+            android.util.Log.d("GameView", "🎮 Сбрасываем позицию босса при респауне для уровня $currentLevel")
+            resetBossPosition()
+        }
+        
         player.isDead = false
         player.deathRotation = 0f
         // 👻 ПОКАЗЫВАЕМ игрока при респауне!
@@ -2563,6 +2731,7 @@ class GameView @JvmOverloads constructor(
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
         val debugStartLevel = prefs.getInt(SettingsActivity.KEY_DEBUG_START_LEVEL, 1)
         currentLevel = debugStartLevel
+        displayLevel = 1 // Сброс отображаемого номера уровня при старте новой игры
         android.util.Log.d("GameView", "🎯 Отладочный стартовый уровень: $currentLevel")
         
         // Проверяем, является ли это уровнем босса
@@ -2570,8 +2739,8 @@ class GameView @JvmOverloads constructor(
         android.util.Log.d("GameView", "🔍 Проверка босса в startGameIntro: currentLevel=$currentLevel, isBossLevel=$isBossLevel")
         
         // НЕ создаем босса здесь - создадим его ПОСЛЕ позиционирования игрока
-        boss = null
-        bossProjectiles.clear()
+            boss = null
+            bossProjectiles.clear()
         
         // ПОЛНАЯ ОЧИСТКА всех состояний перед стартом
         stopAllSounds() // Останавливаем ВСЕ звуки
@@ -2650,13 +2819,26 @@ class GameView @JvmOverloads constructor(
         startIntroTime = System.currentTimeMillis()
         startSoundPlayed = false
         invalidate()
-        // Воспроизводим звук старта
+        // Воспроизводим звук старта (пропускаем интро на босс-уровнях)
+        if (isBossLevel) {
+            // На босс-уровнях сразу запускаем босс-музыку
+            startBossMusic()
+            android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу при старте игры")
+            startSoundPlayed = true
+        } else {
+            // На обычных уровнях воспроизводим интро-звук
         try {
             mediaPlayer?.release()
             mediaPlayer = MediaPlayer.create(context, R.raw.start)
-            mediaPlayer?.start()
+                mediaPlayer?.apply {
+                    setOnCompletionListener { 
+                        it.release()
+                    }
+                    start()
+                }
             startSoundPlayed = true
         } catch (e: Exception) {}
+        }
         // Через паузу запускаем игру
         handler.postDelayed({
             isStartIntroActive = false
@@ -3379,10 +3561,10 @@ class GameView @JvmOverloads constructor(
      /**
       * Применяет эффект стикера к игре
       */
-         private fun applyStickerEffect(effect: com.example.myappy2.model.StickerEffect) {
-        // Изменение очков
-        if (effect.scoreChange != 0) {
-            score = maxOf(0, score + effect.scoreChange)
+     private fun applyStickerEffect(effect: com.example.myappy2.model.StickerEffect) {
+         // Изменение очков
+         if (effect.scoreChange != 0) {
+             score = maxOf(0, score + effect.scoreChange)
             
             // Если это уровень с боссом, наносим урон боссу за стикер
             if (isBossLevel) {
@@ -3398,8 +3580,8 @@ class GameView @JvmOverloads constructor(
                 }
             }
             
-            checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
-        }
+             checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
+         }
          
          // Изменение жизней
          if (effect.livesChange != 0) {
@@ -3614,6 +3796,44 @@ class GameView @JvmOverloads constructor(
              android.util.Log.e("GameView", "Ошибка остановки музыки полета: ${e.message}")
          }
      }
+    
+    /**
+     * Запускает музыку босса
+     */
+    private fun startBossMusic() {
+        try {
+            // Останавливаем предыдущую музыку босса
+            stopBossMusic()
+            
+            // Пока используем существующий файл, но можно заменить на boss_music.mp3
+            bossMusicPlayer = MediaPlayer.create(context, R.raw.boss_music)
+            bossMusicPlayer?.apply {
+                isLooping = true // Зацикливаем музыку до конца уровня
+                start()
+                android.util.Log.d("GameView", "Музыка босса запущена")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка запуска музыки босса: ${e.message}")
+        }
+    }
+    
+    /**
+     * Останавливает музыку босса
+     */
+    private fun stopBossMusic() {
+        try {
+            bossMusicPlayer?.apply {
+                if (isPlaying) {
+                    stop()
+                }
+                release()
+            }
+            bossMusicPlayer = null
+            android.util.Log.d("GameView", "Музыка босса остановлена")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки музыки босса: ${e.message}")
+        }
+    }
      
      /**
       * Активирует режим WEED (новый overlay-подход)
@@ -4240,6 +4460,15 @@ class GameView @JvmOverloads constructor(
             isProcessingTap = true
             score += 250 // Было 450, стало 250
             
+            // ОСТАНАВЛИВАЕМ анимацию смерти босса при завершении уровня
+            if (isBossDeathActive) {
+                isBossDeathActive = false
+                bossDeathParticles.clear()
+                bossVictoryTextAlpha = 0f
+                bossDeathShake = 0f
+                android.util.Log.d("GameView", "💀 Анимация смерти босса остановлена при завершении уровня")
+            }
+            
             // ПОЛНАЯ ОЧИСТКА режима левитации
             if (isFlyModeActive) {
                 isFlyModeActive = false
@@ -4251,6 +4480,11 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "Режим левитации отключен - уровень завершен")
             }
             shouldActivateFly = false
+            
+            // Останавливаем музыку босса при завершении уровня
+            if (isBossLevel) {
+                stopBossMusic()
+            }
             
             // Останавливаем скроллинг для стабильности
             scrollSpeed = 0f
@@ -4271,6 +4505,12 @@ class GameView @JvmOverloads constructor(
     private fun startNextLevel() {
         android.util.Log.d("GameView", "🆕 START NEXT LEVEL вызван! Переходим на уровень ${currentLevel + 1}")
         currentLevel++
+        
+        // Обновляем номер для отображения (только для обычных уровней)
+        if (!isBossLevel(currentLevel)) {
+            displayLevel++
+        }
+        
         isLevelComplete = false
         isProcessingTap = false
         
@@ -4316,6 +4556,12 @@ class GameView @JvmOverloads constructor(
         scorePlayer?.release()
         scorePlayer = null
         
+        // Сбрасываем анимацию смерти босса
+        isBossDeathActive = false
+        bossDeathParticles.clear()
+        bossVictoryTextAlpha = 0f
+        bossDeathShake = 0f
+        
         // Сбрасываем позицию игрока
         playerRow = rows - 1
         playerCol = cols / 2
@@ -4329,6 +4575,10 @@ class GameView @JvmOverloads constructor(
         isBossLevel = isBossLevel(currentLevel)
         android.util.Log.d("GameView", "🔍 Проверка босса: currentLevel=$currentLevel, isBossLevel=$isBossLevel")
         android.util.Log.d("GameView", "🔍 ДО создания босса: boss=${boss != null}")
+        
+        // Останавливаем босс-музыку перед переходом на новый уровень
+        stopBossMusic()
+        
         if (isBossLevel) {
             android.util.Log.d("GameView", "🎮 Создаем босса в startNextLevel для уровня $currentLevel")
             createBoss()
@@ -4364,17 +4614,26 @@ class GameView @JvmOverloads constructor(
             controlsListener?.onControlsEnableChanged(false)
         }
         
-        // Воспроизводим музыку старта нового уровня
+        // Воспроизводим музыку старта нового уровня (пропускаем интро на босс-уровнях)
+        if (isBossLevel) {
+            // На босс-уровнях сразу запускаем босс-музыку
+            startBossMusic()
+            android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу для нового уровня $currentLevel")
+        } else {
+            // На обычных уровнях воспроизводим интро-звук
         try {
             mediaPlayer?.release()
             mediaPlayer = MediaPlayer.create(context, R.raw.start)
             mediaPlayer?.apply {
-                setOnCompletionListener { it.release() } // Освобождаем после завершения
+                    setOnCompletionListener { 
+                        it.release()
+                    }
                 start()
             }
             android.util.Log.d("GameView", "Музыка start.wav воспроизведена для нового уровня $currentLevel")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка воспроизведения музыки start.wav: ${e.message}")
+            }
         }
         
         android.util.Log.d("GameView", "Новый уровень $currentLevel запущен, игрок на позиции ($playerCol, $playerRow)")
@@ -4401,6 +4660,8 @@ class GameView @JvmOverloads constructor(
         isGameActive = false
         isPaused = false
         stopAllSounds()
+        // Дополнительно останавливаем босс-музыку
+        stopBossMusic()
         invalidate()
     }
     
@@ -4504,15 +4765,127 @@ class GameView @JvmOverloads constructor(
             }
             
             // Проверяем победу над боссом
-            if (boss.phase == Boss.BossPhase.DEFEATED) {
-                android.util.Log.d("GameView", "🎉 БОСС ПОБЕЖДЕН!")
-                completeLevel()
+            if (boss.phase == Boss.BossPhase.DEFEATED && !isBossDeathActive) {
+                android.util.Log.d("GameView", "🎉 БОСС ПОБЕЖДЕН! Запускаем анимацию смерти")
+                startBossDeathAnimation()
             }
         }
     }
     
 
 
+    /**
+     * Запускает анимацию смерти босса
+     */
+    private fun startBossDeathAnimation() {
+        isBossDeathActive = true
+        bossDeathStartTime = System.currentTimeMillis()
+        bossDeathPhase = BossDeathPhase.STOPPING
+        bossDeathParticles.clear()
+        bossVictoryTextAlpha = 0f
+        bossDeathShake = 0f
+        bossDeathBonus = 500 // Бонус за победу над боссом
+        
+        // Останавливаем движение босса
+        boss?.let { currentBoss ->
+            currentBoss.isActive = false
+        }
+        
+        // Воспроизводим звук победы (если есть)
+        try {
+            // Можно добавить специальный звук победы над боссом
+            android.util.Log.d("GameView", "🎵 Звук победы над боссом воспроизведен")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения звука победы: ${e.message}")
+        }
+        
+        android.util.Log.d("GameView", "💀 Анимация смерти босса запущена")
+    }
+    
+    /**
+     * Обновляет анимацию смерти босса
+     */
+    private fun updateBossDeathAnimation(deltaTime: Float, currentTime: Long) {
+        if (!isBossDeathActive) return
+        
+        val elapsed = currentTime - bossDeathStartTime
+        val progress = elapsed.toFloat() / bossDeathDuration
+        
+        when (bossDeathPhase) {
+            BossDeathPhase.STOPPING -> {
+                // Фаза 1: Босс останавливается (0-0.2)
+                if (progress >= 0.2f) {
+                    bossDeathPhase = BossDeathPhase.GLOWING
+                    android.util.Log.d("GameView", "💀 Фаза GLOWING началась")
+                }
+            }
+            BossDeathPhase.GLOWING -> {
+                // Фаза 2: Босс светится (0.2-0.4)
+                bossVictoryTextAlpha = ((progress - 0.2f) / 0.2f).coerceIn(0f, 1f)
+                if (progress >= 0.4f) {
+                    bossDeathPhase = BossDeathPhase.EXPLODING
+                    createBossExplosion()
+                    android.util.Log.d("GameView", "💀 Фаза EXPLODING началась")
+                }
+            }
+            BossDeathPhase.EXPLODING -> {
+                // Фаза 3: Босс взрывается (0.4-0.8)
+                bossDeathShake = (1f - (progress - 0.4f) / 0.4f).coerceIn(0f, 1f) * 10f
+                
+                // Обновляем частицы
+                bossDeathParticles.forEach { particle ->
+                    particle.update(deltaTime)
+                }
+                bossDeathParticles.removeAll { !it.isActive() }
+                
+                if (progress >= 0.8f) {
+                    bossDeathPhase = BossDeathPhase.FINISHED
+                    android.util.Log.d("GameView", "💀 Фаза FINISHED началась")
+                }
+            }
+            BossDeathPhase.FINISHED -> {
+                // Фаза 4: Завершение (0.8-1.0)
+                if (progress >= 1.0f) {
+                    // Анимация завершена
+                    isBossDeathActive = false
+                    score += bossDeathBonus
+                    android.util.Log.d("GameView", "💀 Анимация смерти босса завершена, бонус: +$bossDeathBonus")
+                completeLevel()
+                }
+            }
+        }
+    }
+    
+    /**
+     * Создает эффект взрыва босса
+     */
+    private fun createBossExplosion() {
+        boss?.let { currentBoss ->
+            val centerX = currentBoss.x + Boss.SIZE / 2f
+            val centerY = currentBoss.y + Boss.SIZE / 2f
+            
+            // Создаем множество частиц
+            for (i in 0 until 30) {
+                val angle = (i * 12f) * (Math.PI / 180f) // 12 градусов между частицами
+                val speed = (100..300).random().toFloat()
+                val particle = BossDeathParticle(
+                    x = centerX,
+                    y = centerY,
+                    velocityX = (kotlin.math.sin(angle) * speed).toFloat(),
+                    velocityY = (kotlin.math.cos(angle) * speed).toFloat(),
+                    alpha = 1f,
+                    scale = (0.5f + Math.random() * 1.0f).toFloat(),
+                    color = when (i % 3) {
+                        0 -> Color.YELLOW
+                        1 -> Color.rgb(255, 165, 0) // Orange
+                        else -> Color.RED
+                    }
+                )
+                bossDeathParticles.add(particle)
+            }
+        }
+    }
+    
     /**
      * Выполняет атаку босса
      */
@@ -4636,6 +5009,12 @@ class GameView @JvmOverloads constructor(
                 if (isPlaying) stop()
                 release()
                 scorePlayer = null
+            }
+            
+            bossMusicPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                bossMusicPlayer = null
             }
             
             // НЕ ОСВОБОЖДАЕМ ресурсы фонов в stopAllSounds - только звуки!

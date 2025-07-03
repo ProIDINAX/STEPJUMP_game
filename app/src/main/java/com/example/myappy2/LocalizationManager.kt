@@ -87,6 +87,7 @@ class LocalizationManager(private val context: Context) {
         // Строка состояния игры
         "stage" to mapOf(LANG_RUSSIAN to "ЭТАП", LANG_ENGLISH to "STAGE"),
         "boss" to mapOf(LANG_RUSSIAN to "БОСС", LANG_ENGLISH to "BOSS"),
+        "victory" to mapOf(LANG_RUSSIAN to "ПОБЕДА!", LANG_ENGLISH to "VICTORY!"),
         "life" to mapOf(LANG_RUSSIAN to "ЖИЗНИ", LANG_ENGLISH to "LIFE"),
         "score" to mapOf(LANG_RUSSIAN to "СЧЕТ", LANG_ENGLISH to "SCORE"),
         
@@ -104,7 +105,6 @@ class LocalizationManager(private val context: Context) {
         
         // Toast сообщения
         "records_unavailable" to mapOf(LANG_RUSSIAN to "Рекорды пока недоступны", LANG_ENGLISH to "Records not available yet"),
-        "victory" to mapOf(LANG_RUSSIAN to "Победа! Счет:", LANG_ENGLISH to "Victory! Score:"),
         "game_ended" to mapOf(LANG_RUSSIAN to "Игра окончена. Счет:", LANG_ENGLISH to "Game Over. Score:")
     )
     
