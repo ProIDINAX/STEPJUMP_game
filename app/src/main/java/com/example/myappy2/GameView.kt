@@ -398,9 +398,14 @@ class GameView @JvmOverloads constructor(
     private var isDeadSoundPlayed = false
 
     private var enemySpawnPlayer: MediaPlayer? = null
-    private var stickerSoundPool: SoundPool? = null // Пул звуков для стикеров
+    private var gameSoundPool: SoundPool? = null // Пул звуков для игры
     private var stickerSoundId: Int = 0 // ID обычного звука стикера
     private var bioStickerSoundId: Int = 0 // ID звука BIO стикера
+    private var jumpSoundId: Int = 0 // ID звука прыжка
+    private var jumpLongSoundId: Int = 0 // ID звука длинного прыжка
+    private var scoreSoundId: Int = 0 // ID звука очков
+    private var enemySoundId: Int = 0 // ID звука врага
+    private var deadSoundId: Int = 0 // ID звука смерти
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -2441,13 +2446,7 @@ class GameView @JvmOverloads constructor(
             // --- Звук смерти ---
             if (!isDeadSoundPlayed) {
                 try {
-                    deadPlayer?.release()
-                    deadPlayer = MediaPlayer.create(context, R.raw.dead)
-                    deadPlayer?.setOnCompletionListener {
-                        it.release()
-                        isDeadSoundPlayed = false
-                    }
-                    deadPlayer?.start()
+                    gameSoundPool?.play(deadSoundId, 1f, 1f, 1, 0, 1f)
                     isDeadSoundPlayed = true
                 } catch (e: Exception) {}
             }
@@ -2810,8 +2809,8 @@ class GameView @JvmOverloads constructor(
         // ПОЛНАЯ ОЧИСТКА всех состояний перед стартом
         stopAllSounds() // Останавливаем ВСЕ звуки
         
-        // Инициализируем SoundPool для стикеров
-        initStickerSoundPool()
+        // Инициализируем SoundPool для игровых звуков
+        initGameSoundPool()
         
         // ПОЛНАЯ ОЧИСТКА режима полета
         if (isFlyModeActive) {
@@ -3100,16 +3099,12 @@ class GameView @JvmOverloads constructor(
             try {
                 if (jumpDistance > 2) {
                     // Длинный прыжок - используем jump_long.wav
-                    jumpLongPlayer?.release()
-                    jumpLongPlayer = MediaPlayer.create(context, R.raw.jump_long)
-                    jumpLongPlayer?.start()
-                    android.util.Log.d("GameView", "Воспроизведен звук длинного прыжка (дистанция: $jumpDistance)")
+                    gameSoundPool?.play(jumpLongSoundId, 1f, 1f, 1, 0, 1f)
+                    android.util.Log.d("GameView", "Воспроизведен звук длинного прыжка через SoundPool (дистанция: $jumpDistance)")
                 } else {
                     // Обычный прыжок - используем jump.wav
-                    jumpPlayer?.release()
-                    jumpPlayer = MediaPlayer.create(context, R.raw.jump)
-                    jumpPlayer?.start()
-                    android.util.Log.d("GameView", "Воспроизведен звук обычного прыжка (дистанция: $jumpDistance)")
+                    gameSoundPool?.play(jumpSoundId, 1f, 1f, 1, 0, 1f)
+                    android.util.Log.d("GameView", "Воспроизведен звук обычного прыжка через SoundPool (дистанция: $jumpDistance)")
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GameView", "Ошибка воспроизведения звука прыжка: ${e.message}")
@@ -4307,13 +4302,9 @@ class GameView @JvmOverloads constructor(
              visualScore += minOf(10, targetScore - visualScore) // Прибавляем по 10 очков для быстроты
              android.util.Log.d("GameView", "💰 Прибавляем очки: visualScore теперь $visualScore (цель: $targetScore)")
              
-             // Воспроизводим звук score.wav БЕЗ остановки предыдущего
+             // Воспроизводим звук score.wav через SoundPool
              try {
-                 val newScorePlayer = MediaPlayer.create(context, R.raw.score)
-                 newScorePlayer?.apply {
-                     setOnCompletionListener { it.release() } // Освобождаем после завершения
-                     start()
-                 }
+                 gameSoundPool?.play(scoreSoundId, 1f, 1f, 1, 0, 1f)
              } catch (e: Exception) {
                  android.util.Log.e("GameView", "Ошибка воспроизведения звука score: ${e.message}")
              }
@@ -4345,13 +4336,13 @@ class GameView @JvmOverloads constructor(
      }
      
          /**
-     * Инициализирует SoundPool для звуков стикеров
+     * Инициализирует SoundPool для игровых звуков
      */
-    private fun initStickerSoundPool() {
+    private fun initGameSoundPool() {
         try {
-            stickerSoundPool?.release()
-            stickerSoundPool = SoundPool.Builder()
-                .setMaxStreams(4) // Максимум 4 одновременных звука
+            gameSoundPool?.release()
+            gameSoundPool = SoundPool.Builder()
+                .setMaxStreams(8) // Максимум 8 одновременных звуков
                 .setAudioAttributes(android.media.AudioAttributes.Builder()
                     .setUsage(android.media.AudioAttributes.USAGE_GAME)
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -4359,10 +4350,15 @@ class GameView @JvmOverloads constructor(
                 .build()
             
             // Загружаем звуки
-            stickerSoundId = stickerSoundPool?.load(context, R.raw.sticker, 1) ?: 0
-            bioStickerSoundId = stickerSoundPool?.load(context, R.raw.bio, 1) ?: 0
+            stickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0
+            bioStickerSoundId = gameSoundPool?.load(context, R.raw.bio, 1) ?: 0
+            jumpSoundId = gameSoundPool?.load(context, R.raw.jump, 1) ?: 0
+            jumpLongSoundId = gameSoundPool?.load(context, R.raw.jump_long, 1) ?: 0
+            scoreSoundId = gameSoundPool?.load(context, R.raw.score, 1) ?: 0
+            enemySoundId = gameSoundPool?.load(context, R.raw.enemy, 1) ?: 0
+            deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
             
-            android.util.Log.d("GameView", "SoundPool для стикеров инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка инициализации SoundPool: ${e.message}")
         }
@@ -4375,11 +4371,11 @@ class GameView @JvmOverloads constructor(
         try {
             when (stickerType) {
                 Sticker.StickerType.BIO -> {
-                    stickerSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
+                    gameSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
                     android.util.Log.d("GameView", "Звук BIO стикера воспроизведен через SoundPool")
                 }
                 else -> {
-                    stickerSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
+                    gameSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
                     android.util.Log.d("GameView", "Звук стикера воспроизведен через SoundPool")
                 }
             }
@@ -5207,9 +5203,9 @@ class GameView @JvmOverloads constructor(
                 flyMusicPlayer = null
             }
             
-            stickerSoundPool?.apply {
+            gameSoundPool?.apply {
                 release()
-                stickerSoundPool = null
+                gameSoundPool = null
             }
             
             weedSoundPlayer?.apply {
@@ -5260,9 +5256,7 @@ class GameView @JvmOverloads constructor(
     // Для обратного вызова при спавне врага
     fun onEnemySpawn() {
         try {
-            enemySpawnPlayer?.release()
-            enemySpawnPlayer = MediaPlayer.create(context, R.raw.enemy)
-            enemySpawnPlayer?.start()
+            gameSoundPool?.play(enemySoundId, 1f, 1f, 1, 0, 1f)
         } catch (e: Exception) {}
     }
 
