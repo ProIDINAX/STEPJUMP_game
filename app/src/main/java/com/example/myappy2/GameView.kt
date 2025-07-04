@@ -2,6 +2,7 @@ package com.example.myappy2
 
 import android.content.Context
 import android.graphics.*
+import android.graphics.BlurMaskFilter
 import android.os.Handler
 import android.util.AttributeSet
 import android.util.Log
@@ -102,7 +103,7 @@ class GameView @JvmOverloads constructor(
     private val levelTransitionDelay = 2000L // Задержка перед следующим уровнем
 
     private var canJumpOverGaps = false // Флаг для режима прыжков через пустоты
-    private var useSwipeControls = false // Флаг для сенсорного управления
+    private var useSwipeControls = false // Флаг для свайп управления
     private var hasJumpSticker = false // Флаг для одноразового стикера прыжка
     private var jumpStickerMessageStartTime = 0L // Время активации стикера для мигания
     private val jumpStickerMessageBlinkInterval = 500L // Интервал мигания в мс
@@ -113,6 +114,7 @@ class GameView @JvmOverloads constructor(
     private var bossMusicPlayer: MediaPlayer? = null // Плеер для музыки босса
     private var bossHitPlayer: MediaPlayer? = null // Плеер для звука попадания по боссу
     private var bossDeadPlayer: MediaPlayer? = null // Плеер для звука смерти босса
+    private var bossShootPlayer: MediaPlayer? = null // Плеер для звука стрельбы босса
     private var hasFlyGenerated = false // Флаг, что стикер FLY уже сгенерирован на этом уровне
     private var flyStartTime = 0L // Время начала полета
     private val flyScrollSpeedMultiplier = 6f // Ускорение скроллинга во время полета
@@ -157,6 +159,8 @@ class GameView @JvmOverloads constructor(
     private var tapCount = 0 // Счетчик тапов
     private var firstTapTime = 0L // Время первого тапа
     private val tripleTapTimeout = 500L // Максимальное время для тройного тапа
+    
+
 
     // Добавляем переменные для паузы
     private var isPaused = false
@@ -293,16 +297,27 @@ class GameView @JvmOverloads constructor(
         var velocityY: Float,
         var alpha: Float = 1f,
         var scale: Float = 1f,
-        var color: Int = Color.YELLOW
+        var color: Int = Color.YELLOW,
+        var lifeTime: Float = 0f, // Время жизни частицы
+        var maxLifeTime: Float = (2f + Math.random() * 3f).toFloat() // 2-5 секунд жизни
     ) {
         fun update(deltaTime: Float) {
             x += velocityX * deltaTime
             y += velocityY * deltaTime
-            alpha -= 0.3f * deltaTime // Уменьшаем прозрачность медленнее
-            scale -= 0.2f * deltaTime // Уменьшаем размер медленнее
+            lifeTime += deltaTime
+            
+            // Плавное исчезновение в конце жизни
+            val lifeProgress = lifeTime / maxLifeTime
+            if (lifeProgress > 0.7f) {
+                val fadeProgress = (lifeProgress - 0.7f) / 0.3f // 0.7-1.0 -> 0.0-1.0
+                alpha = (1f - fadeProgress).coerceIn(0f, 1f)
+            }
+            
+            // Медленное уменьшение размера
+            scale -= 0.1f * deltaTime
         }
         
-        fun isActive(): Boolean = alpha > 0f && scale > 0f
+        fun isActive(): Boolean = alpha > 0f && scale > 0f && lifeTime < maxLifeTime
     }
 
     // Простой класс для снарядов босса
@@ -1026,6 +1041,8 @@ class GameView @JvmOverloads constructor(
         useSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, false)
         useStaticBackgrounds = prefs.getBoolean(SettingsActivity.KEY_BACKGROUND_TYPE, true) // По умолчанию используем PNG фоны
         
+        android.util.Log.d("GameView", "🔧 НАСТРОЙКИ ЗАГРУЖЕНЫ: useSwipeControls=$useSwipeControls")
+        
         // Загружаем скорость параллакса (от 0 до 100%, по умолчанию 30%)
         val parallaxPercent = prefs.getInt(SettingsActivity.KEY_PARALLAX_SPEED, 30)
         backgroundScrollSpeed = parallaxPercent / 100f
@@ -1389,7 +1406,8 @@ class GameView @JvmOverloads constructor(
             // canvas.drawText("speed: %.3f".format(scrollSpeed), 16f, height - 24f, debugPaint)
 
             // Отрисовка универсального индикатора режима длинных прыжков
-            if (canJumpOverGaps || hasJumpSticker) {
+            // Скрываем на босс-уровнях и во время режима FLY
+            if ((canJumpOverGaps || hasJumpSticker) && !isBossLevel && !isFlyModeActive) {
                 // Моргающий эффект: надпись появляется и исчезает раз в 500 мс
                 val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
                 if (blink) {
@@ -2167,8 +2185,8 @@ class GameView @JvmOverloads constructor(
             if (showDebugHitboxes) {
                 val bossHitboxWidth = 300f
                 val bossHitboxHeight = 200f
-                val bossHitboxOffsetX = (Boss.SIZE - bossHitboxWidth) / 2f // Центрируем хитбокс
-                val bossHitboxOffsetY = (Boss.SIZE - bossHitboxHeight) / 2f - 120f // Поднимаем хитбокс на 120 пикселей
+                val bossHitboxOffsetX = (Boss.SIZE - bossHitboxWidth) / 2 // Центрируем хитбокс
+                val bossHitboxOffsetY = (Boss.SIZE - bossHitboxHeight) / 2 - 120f // Поднимаем хитбокс на 120 пикселей
                 val bossHitboxRect = RectF(
                     boss.x + bossHitboxOffsetX,
                     boss.y + bossHitboxOffsetY,
@@ -2199,13 +2217,31 @@ class GameView @JvmOverloads constructor(
             // Отрисовываем частицы взрыва босса
             if (isBossDeathActive) {
                 bossDeathParticles.forEach { particle ->
+                    // Основная частица
                     val particlePaint = Paint().apply {
                         color = particle.color
                         alpha = (particle.alpha * 255).toInt()
                         style = Paint.Style.FILL
                     }
-                    val radius = 8f * particle.scale
+                    val radius = 12f * particle.scale
                     canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
+                    
+                    // Светящийся ореол
+                    val glowPaint = Paint().apply {
+                        color = particle.color
+                        alpha = (particle.alpha * 100).toInt() // Полупрозрачный ореол
+                        style = Paint.Style.FILL
+                        maskFilter = BlurMaskFilter(radius * 0.8f, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    canvas.drawCircle(particle.x, particle.y, radius * 1.5f, glowPaint)
+                    
+                    // Дополнительная яркая точка в центре
+                    val centerPaint = Paint().apply {
+                        color = Color.WHITE
+                        alpha = (particle.alpha * 200).toInt()
+                        style = Paint.Style.FILL
+                    }
+                    canvas.drawCircle(particle.x, particle.y, radius * 0.3f, centerPaint)
                 }
                 
                 // Отрисовываем текст "ПОБЕДА!" в фазах VICTORY и FINISHED
@@ -2518,16 +2554,16 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу после респауна")
         } else {
             // На обычных уровнях воспроизводим интро-звук
-        try {
-            mediaPlayer?.release()
-            mediaPlayer = MediaPlayer.create(context, R.raw.start)
+            try {
+                mediaPlayer?.release()
+                mediaPlayer = MediaPlayer.create(context, R.raw.start)
                 mediaPlayer?.apply {
                     setOnCompletionListener { 
                         it.release()
                     }
                     start()
                 }
-        } catch (e: Exception) {}
+            } catch (e: Exception) {}
         }
         
         // 🎬 Запускаем интро-последовательность
@@ -2595,7 +2631,7 @@ class GameView @JvmOverloads constructor(
             invalidate()
             
             // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока (только если не используются свайпы)!
-            controlsListener?.onControlsEnableChanged(!useSwipeControls)
+               controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration) // 2 секунды как в оригинале
     }
 
@@ -2853,17 +2889,17 @@ class GameView @JvmOverloads constructor(
             startSoundPlayed = true
         } else {
             // На обычных уровнях воспроизводим интро-звук
-        try {
-            mediaPlayer?.release()
-            mediaPlayer = MediaPlayer.create(context, R.raw.start)
+            try {
+                mediaPlayer?.release()
+                mediaPlayer = MediaPlayer.create(context, R.raw.start)
                 mediaPlayer?.apply {
                     setOnCompletionListener { 
                         it.release()
                     }
                     start()
                 }
-            startSoundPlayed = true
-        } catch (e: Exception) {}
+                startSoundPlayed = true
+            } catch (e: Exception) {}
         }
         // Через паузу запускаем игру
         handler.postDelayed({
@@ -2895,7 +2931,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока (только если не используются свайпы)!
-            controlsListener?.onControlsEnableChanged(!useSwipeControls)
+              controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration)
     }
 
@@ -3602,8 +3638,10 @@ class GameView @JvmOverloads constructor(
                         1 // Остальные стикеры наносят 1 урон
                     }
                     currentBoss.takeDamage(damage)
-                    // Воспроизводим звук попадания по боссу
-                    playBossHitSound()
+                    // Воспроизводим звук попадания по боссу только при уроне >= 10
+                    if (damage >= 10) {
+                        playBossHitSound()
+                    }
                     android.util.Log.d("GameView", "💥 Стикер нанес урон боссу! Урон: $damage, Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
                 }
             }
@@ -3774,11 +3812,11 @@ class GameView @JvmOverloads constructor(
          // Пересчитываем позицию игрока согласно новой строке/колонке
          updatePlayerPosition()
          
-         // Восстанавливаем управление (учитываем настройку свайпов)
+         // Восстанавливаем управление (учитываем настройку сенсорных режимов)
          if (!useSwipeControls) {
              controlsListener?.onControlsEnableChanged(true)
          } else {
-             controlsListener?.onControlsEnableChanged(false) // В свайп-режиме кнопки отключены
+             controlsListener?.onControlsEnableChanged(false) // В сенсорных режимах кнопки отключены
          }
          
          // Сбрасываем состояние движения
@@ -3910,6 +3948,31 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "💀 Звук смерти босса воспроизведен")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка воспроизведения звука смерти босса: ${e.message}")
+        }
+    }
+    
+    /**
+     * Воспроизводит звук стрельбы босса
+     */
+    private fun playBossShootSound() {
+        try {
+            // Останавливаем предыдущий звук стрельбы
+            bossShootPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+            }
+            
+            bossShootPlayer = MediaPlayer.create(context, R.raw.shoot_boss)
+            bossShootPlayer?.apply {
+                setOnCompletionListener { 
+                    it.release()
+                    bossShootPlayer = null
+                }
+                start()
+            }
+            android.util.Log.d("GameView", "🔫 Звук стрельбы босса воспроизведен")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения звука стрельбы босса: ${e.message}")
         }
     }
      
@@ -4387,8 +4450,7 @@ class GameView @JvmOverloads constructor(
                  if (isBossLevel) {
                      boss?.let { currentBoss ->
                          currentBoss.takeDamage(1) // 1 урон за платформу
-                         // Воспроизводим звук попадания по боссу
-                         playBossHitSound()
+                         // НЕ воспроизводим звук для урона 1 очко
                          android.util.Log.d("GameView", "💥 Урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
                      }
                  }
@@ -4506,6 +4568,8 @@ class GameView @JvmOverloads constructor(
         return true
     }
 
+
+    
     /**
      * Обрабатывает свайпы пользователя
      * Логика: свайп = точно как кнопка направления, дабл-тап = прыжок
@@ -4946,22 +5010,46 @@ class GameView @JvmOverloads constructor(
             val centerX = currentBoss.x + Boss.SIZE / 2f
             val centerY = currentBoss.y + Boss.SIZE / 2f
             
-            // Создаем множество розовых частиц для более интенсивного взрыва
-            for (i in 0 until 50) { // Увеличили количество частиц с 30 до 50
-                val angle = (i * 7.2f) * (Math.PI / 180f) // 7.2 градуса между частицами (360/50)
-                val speed = (150..400).random().toFloat() // Увеличили скорость
+            // Создаем МАССИВНЫЙ взрыв с розовыми и красными частицами
+            for (i in 0 until 120) { // Увеличили количество частиц до 120!
+                val angle = (i * 3f) * (Math.PI / 180f) // 3 градуса между частицами (360/120)
+                val speed = (300..800).random().toFloat() // Увеличили скорость до 800!
                 val particle = BossDeathParticle(
                     x = centerX,
                     y = centerY,
                     velocityX = (kotlin.math.sin(angle) * speed).toFloat(),
                     velocityY = (kotlin.math.cos(angle) * speed).toFloat(),
                     alpha = 1f,
-                    scale = (0.8f + Math.random() * 1.5f).toFloat(), // Увеличили размер
-                    color = when (i % 4) {
+                    scale = (1.2f + Math.random() * 2.5f).toFloat(), // Увеличили размер до 3.7
+                    color = when (i % 6) {
                         0 -> Color.rgb(255, 20, 147) // Deep Pink
                         1 -> Color.rgb(255, 105, 180) // Hot Pink
                         2 -> Color.rgb(255, 0, 255) // Magenta
+                        3 -> Color.rgb(255, 0, 0) // Red
+                        4 -> Color.rgb(220, 20, 60) // Crimson
                         else -> Color.rgb(255, 192, 203) // Light Pink
+                    }
+                )
+                bossDeathParticles.add(particle)
+            }
+            
+            // Дополнительные частицы с случайными направлениями для хаотичности
+            for (i in 0 until 80) {
+                val randomAngle = (Math.random() * 2 * Math.PI).toFloat()
+                val speed = (400..1000).random().toFloat() // Еще более быстрые частицы
+                val particle = BossDeathParticle(
+                    x = centerX,
+                    y = centerY,
+                    velocityX = (kotlin.math.sin(randomAngle) * speed).toFloat(),
+                    velocityY = (kotlin.math.cos(randomAngle) * speed).toFloat(),
+                    alpha = 1f,
+                    scale = (0.5f + Math.random() * 1.8f).toFloat(),
+                    color = when ((i + 50) % 5) {
+                        0 -> Color.rgb(255, 0, 0) // Red
+                        1 -> Color.rgb(255, 20, 147) // Deep Pink
+                        2 -> Color.rgb(220, 20, 60) // Crimson
+                        3 -> Color.rgb(255, 105, 180) // Hot Pink
+                        else -> Color.rgb(255, 0, 255) // Magenta
                     }
                 )
                 bossDeathParticles.add(particle)
@@ -4973,6 +5061,7 @@ class GameView @JvmOverloads constructor(
      * Выполняет атаку босса
      */
     private fun performBossAttack(boss: Boss) {
+        playBossShootSound()
         android.util.Log.d("GameView", "🎯 Атака босса: позиция босса (${boss.x}, ${boss.y}), позиция игрока (${player.x}, ${player.y})")
         when (boss.phase) {
             Boss.BossPhase.PHASE_1 -> {
@@ -5110,6 +5199,12 @@ class GameView @JvmOverloads constructor(
                 if (isPlaying) stop()
                 release()
                 bossDeadPlayer = null
+            }
+            
+            bossShootPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                bossShootPlayer = null
             }
             
             // НЕ ОСВОБОЖДАЕМ ресурсы фонов в stopAllSounds - только звуки!

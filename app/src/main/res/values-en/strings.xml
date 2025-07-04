@@ -11,8 +11,9 @@
     <string name="settings_title">Settings</string>
     <string name="jump_mode">Free Jump Mode</string>
     <string name="jump_mode_desc">Allows jumping over gaps</string>
-    <string name="swipe_controls">Touch Controls</string>
-    <string name="swipe_controls_desc">Swipe controls instead of buttons</string>
+    <string name="swipe_controls">Swipe Controls</string>
+    <string name="swipe_controls_desc">Swipe-turn-swipe for movement</string>
+
     <string name="static_backgrounds">Static Backgrounds</string>
     <string name="static_backgrounds_desc">Use PNG images instead of generated backgrounds</string>
     <string name="parallax_speed">Parallax Speed</string>
