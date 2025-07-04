@@ -111,6 +111,8 @@ class GameView @JvmOverloads constructor(
     private var isFlyModeActive = false // Флаг режима левитации
     private var flyMusicPlayer: MediaPlayer? = null // Плеер для музыки полета
     private var bossMusicPlayer: MediaPlayer? = null // Плеер для музыки босса
+    private var bossHitPlayer: MediaPlayer? = null // Плеер для звука попадания по боссу
+    private var bossDeadPlayer: MediaPlayer? = null // Плеер для звука смерти босса
     private var hasFlyGenerated = false // Флаг, что стикер FLY уже сгенерирован на этом уровне
     private var flyStartTime = 0L // Время начала полета
     private val flyScrollSpeedMultiplier = 6f // Ускорение скроллинга во время полета
@@ -3600,6 +3602,8 @@ class GameView @JvmOverloads constructor(
                         1 // Остальные стикеры наносят 1 урон
                     }
                     currentBoss.takeDamage(damage)
+                    // Воспроизводим звук попадания по боссу
+                    playBossHitSound()
                     android.util.Log.d("GameView", "💥 Стикер нанес урон боссу! Урон: $damage, Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
                 }
             }
@@ -3856,6 +3860,56 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "Музыка босса остановлена")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка остановки музыки босса: ${e.message}")
+        }
+    }
+    
+    /**
+     * Воспроизводит звук попадания по боссу
+     */
+    private fun playBossHitSound() {
+        try {
+            // Останавливаем предыдущий звук попадания
+            bossHitPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+            }
+            
+            bossHitPlayer = MediaPlayer.create(context, R.raw.hit_boss)
+            bossHitPlayer?.apply {
+                setOnCompletionListener { 
+                    it.release()
+                    bossHitPlayer = null
+                }
+                start()
+            }
+            android.util.Log.d("GameView", "💥 Звук попадания по боссу воспроизведен")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения звука попадания по боссу: ${e.message}")
+        }
+    }
+    
+    /**
+     * Воспроизводит звук смерти босса
+     */
+    private fun playBossDeadSound() {
+        try {
+            // Останавливаем предыдущий звук смерти
+            bossDeadPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+            }
+            
+            bossDeadPlayer = MediaPlayer.create(context, R.raw.dead_boss)
+            bossDeadPlayer?.apply {
+                setOnCompletionListener { 
+                    it.release()
+                    bossDeadPlayer = null
+                }
+                start()
+            }
+            android.util.Log.d("GameView", "💀 Звук смерти босса воспроизведен")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения звука смерти босса: ${e.message}")
         }
     }
      
@@ -4333,6 +4387,8 @@ class GameView @JvmOverloads constructor(
                  if (isBossLevel) {
                      boss?.let { currentBoss ->
                          currentBoss.takeDamage(1) // 1 урон за платформу
+                         // Воспроизводим звук попадания по боссу
+                         playBossHitSound()
                          android.util.Log.d("GameView", "💥 Урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
                      }
                  }
@@ -4815,13 +4871,8 @@ class GameView @JvmOverloads constructor(
             currentBoss.isActive = false
         }
         
-        // Воспроизводим звук победы (если есть)
-        try {
-            // Можно добавить специальный звук победы над боссом
-            android.util.Log.d("GameView", "🎵 Звук победы над боссом воспроизведен")
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения звука победы: ${e.message}")
-        }
+        // Воспроизводим звук смерти босса
+        playBossDeadSound()
         
         android.util.Log.d("GameView", "💀 Анимация смерти босса запущена")
     }
@@ -5047,6 +5098,18 @@ class GameView @JvmOverloads constructor(
                 if (isPlaying) stop()
                 release()
                 bossMusicPlayer = null
+            }
+            
+            bossHitPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                bossHitPlayer = null
+            }
+            
+            bossDeadPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                bossDeadPlayer = null
             }
             
             // НЕ ОСВОБОЖДАЕМ ресурсы фонов в stopAllSounds - только звуки!
