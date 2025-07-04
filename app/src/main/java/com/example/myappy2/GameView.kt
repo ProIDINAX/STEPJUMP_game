@@ -5154,15 +5154,17 @@ class GameView @JvmOverloads constructor(
         currentBackgroundBitmap?.let { bg ->
             val bgHeight = bg.height.toFloat()
             
-            // ИСПРАВЛЕНИЕ: Обрабатываем прокрутку с учетом новых размеров фона
-            // Теперь фон больше экрана, поэтому сбрасываем только когда полностью ушел за экран
-            if (backgroundOffsetY <= -height) {
+            // ИСПРАВЛЕНИЕ: Правильная логика сброса для противоположного направления скроллинга
+            // Когда фон уходит вниз (backgroundOffsetY становится отрицательным), 
+            // нужно сбросить его вверх, чтобы он появился сверху
+            if (backgroundOffsetY <= -bgHeight) {
                 backgroundOffsetY += bgHeight
-                android.util.Log.d("GameView", "🔄 Фон прокрутился назад, сброс offset: $oldOffset -> $backgroundOffsetY")
+                android.util.Log.d("GameView", "🔄 Фон прокрутился вниз, сброс offset: $oldOffset -> $backgroundOffsetY")
             }
-            if (backgroundOffsetY >= bgHeight - height) {
+            // Дополнительная проверка для случаев, когда offset становится слишком большим
+            if (backgroundOffsetY > 0) {
                 backgroundOffsetY -= bgHeight
-                android.util.Log.d("GameView", "🔄 Фон прокрутился вперед, сброс offset: $oldOffset -> $backgroundOffsetY")
+                android.util.Log.d("GameView", "🔄 Фон прокрутился вверх, сброс offset: $oldOffset -> $backgroundOffsetY")
             }
         }
     }
@@ -5178,8 +5180,9 @@ class GameView @JvmOverloads constructor(
             val bgHeight = bg.height.toFloat()
             val bgWidth = bg.width.toFloat()
             
-            // ИСПРАВЛЕНИЕ: Нормализуем offset для правильного зацикливания с новыми размерами
-            val normalizedOffsetY = backgroundOffsetY % bgHeight
+            // ИСПРАВЛЕНИЕ: Правильная нормализация offset для отрицательных значений
+            // Используем формулу, которая работает как для положительных, так и для отрицательных значений
+            val normalizedOffsetY = ((backgroundOffsetY % bgHeight) + bgHeight) % bgHeight
             
             // Вычисляем видимую область фона
             val visibleHeight = height.toFloat()
