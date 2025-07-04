@@ -279,6 +279,7 @@ class GameView @JvmOverloads constructor(
         STOPPING,    // Босс останавливается
         GLOWING,     // Босс светится
         EXPLODING,   // Босс взрывается
+        VICTORY,     // Показываем текст VICTORY
         FINISHED     // Анимация завершена
     }
     
@@ -2073,8 +2074,8 @@ class GameView @JvmOverloads constructor(
             
             android.util.Log.d("GameView", "🎨 Отрисовка босса: позиция (${boss.x}, ${boss.y}), фаза ${boss.phase}, кадр ${boss.animationFrame}, движется вниз: ${boss.isMovingDown}")
             
-            // Отрисовываем босса только в определенных фазах анимации смерти
-            if (!isBossDeathActive || bossDeathPhase == BossDeathPhase.GLOWING) {
+            // Отрисовываем босса во всех фазах кроме EXPLODING и FINISHED
+            if (!isBossDeathActive || bossDeathPhase == BossDeathPhase.GLOWING || bossDeathPhase == BossDeathPhase.STOPPING) {
                 // Отрисовываем анимированного босса
                 if (::bossBitmaps.isInitialized) {
                     val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
@@ -2205,8 +2206,8 @@ class GameView @JvmOverloads constructor(
                     canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
                 }
                 
-                // Отрисовываем текст "ПОБЕДА!" только в фазе FINISHED
-                if (bossDeathPhase == BossDeathPhase.FINISHED && bossVictoryTextAlpha > 0f) {
+                // Отрисовываем текст "ПОБЕДА!" в фазах VICTORY и FINISHED
+                if ((bossDeathPhase == BossDeathPhase.VICTORY || bossDeathPhase == BossDeathPhase.FINISHED) && bossVictoryTextAlpha > 0f) {
                     val victoryPaint = Paint().apply {
                         color = Color.YELLOW
                         alpha = (bossVictoryTextAlpha * 255).toInt()
@@ -4851,8 +4852,8 @@ class GameView @JvmOverloads constructor(
                 }
             }
             BossDeathPhase.EXPLODING -> {
-                // Фаза 3: Босс взрывается (0.4-0.8)
-                bossDeathShake = (1f - (progress - 0.4f) / 0.4f).coerceIn(0f, 1f) * 10f
+                // Фаза 3: Босс взрывается (0.4-0.7)
+                bossDeathShake = (1f - (progress - 0.4f) / 0.3f).coerceIn(0f, 1f) * 10f
                 
                 // Обновляем частицы
                 bossDeathParticles.forEach { particle ->
@@ -4860,14 +4861,21 @@ class GameView @JvmOverloads constructor(
                 }
                 bossDeathParticles.removeAll { !it.isActive() }
                 
-                if (progress >= 0.8f) {
+                if (progress >= 0.7f) {
+                    bossDeathPhase = BossDeathPhase.VICTORY
+                    android.util.Log.d("GameView", "💀 Фаза VICTORY началась")
+                }
+            }
+            BossDeathPhase.VICTORY -> {
+                // Фаза 4: Показываем текст "VICTORY" (0.7-0.9)
+                bossVictoryTextAlpha = ((progress - 0.7f) / 0.2f).coerceIn(0f, 1f)
+                if (progress >= 0.9f) {
                     bossDeathPhase = BossDeathPhase.FINISHED
                     android.util.Log.d("GameView", "💀 Фаза FINISHED началась")
                 }
             }
             BossDeathPhase.FINISHED -> {
-                // Фаза 4: Завершение (0.8-1.0) - показываем текст "VICTORY"
-                bossVictoryTextAlpha = ((progress - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                // Фаза 5: Пауза для наслаждения победой (0.9-1.0)
                 if (progress >= 1.0f) {
                     // Анимация завершена
                     isBossDeathActive = false
