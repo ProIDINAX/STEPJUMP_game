@@ -295,8 +295,8 @@ class GameView @JvmOverloads constructor(
         fun update(deltaTime: Float) {
             x += velocityX * deltaTime
             y += velocityY * deltaTime
-            alpha -= 0.5f * deltaTime // Уменьшаем прозрачность
-            scale -= 0.3f * deltaTime // Уменьшаем размер
+            alpha -= 0.3f * deltaTime // Уменьшаем прозрачность медленнее
+            scale -= 0.2f * deltaTime // Уменьшаем размер медленнее
         }
         
         fun isActive(): Boolean = alpha > 0f && scale > 0f
@@ -2073,8 +2073,8 @@ class GameView @JvmOverloads constructor(
             
             android.util.Log.d("GameView", "🎨 Отрисовка босса: позиция (${boss.x}, ${boss.y}), фаза ${boss.phase}, кадр ${boss.animationFrame}, движется вниз: ${boss.isMovingDown}")
             
-            // Отрисовываем босса только если не в анимации смерти
-            if (!isBossDeathActive) {
+            // Отрисовываем босса только в определенных фазах анимации смерти
+            if (!isBossDeathActive || bossDeathPhase == BossDeathPhase.GLOWING) {
                 // Отрисовываем анимированного босса
                 if (::bossBitmaps.isInitialized) {
                     val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
@@ -2088,29 +2088,16 @@ class GameView @JvmOverloads constructor(
                     // Fallback на основной спрайт
                     canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
                 }
-            } else {
-                // Во время анимации смерти показываем только в фазе GLOWING
-                if (bossDeathPhase == BossDeathPhase.GLOWING) {
-                    // Отрисовываем босса с эффектом свечения
-                    if (::bossBitmaps.isInitialized) {
-                        val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
-                        if (frameToShow < bossBitmaps.size) {
-                            canvas.drawBitmap(bossBitmaps[frameToShow], boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
-                        } else {
-                            canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
-                        }
-                    } else {
-                        canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
-                    }
-                    
-                    // Добавляем эффект свечения
+                
+                // Добавляем эффект свечения только в фазе GLOWING
+                if (isBossDeathActive && bossDeathPhase == BossDeathPhase.GLOWING) {
                     val glowPaint = Paint().apply {
                         color = Color.YELLOW
-                        alpha = (bossVictoryTextAlpha * 100).toInt()
+                        alpha = (bossVictoryTextAlpha * 150).toInt()
                         style = Paint.Style.FILL
-                        maskFilter = BlurMaskFilter(20f, BlurMaskFilter.Blur.NORMAL)
+                        maskFilter = BlurMaskFilter(30f, BlurMaskFilter.Blur.NORMAL)
                     }
-                    canvas.drawCircle(boss.x + Boss.SIZE / 2f, boss.y + Boss.SIZE / 2f, Boss.SIZE * 0.8f, glowPaint)
+                    canvas.drawCircle(boss.x + Boss.SIZE / 2f, boss.y + Boss.SIZE / 2f, Boss.SIZE * 0.9f, glowPaint)
                 }
             }
             
@@ -2218,12 +2205,12 @@ class GameView @JvmOverloads constructor(
                     canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
                 }
                 
-                // Отрисовываем текст "ПОБЕДА!" во время фазы GLOWING
-                if (bossDeathPhase == BossDeathPhase.GLOWING && bossVictoryTextAlpha > 0f) {
+                // Отрисовываем текст "ПОБЕДА!" только в фазе FINISHED
+                if (bossDeathPhase == BossDeathPhase.FINISHED && bossVictoryTextAlpha > 0f) {
                     val victoryPaint = Paint().apply {
                         color = Color.YELLOW
                         alpha = (bossVictoryTextAlpha * 255).toInt()
-                        textSize = localizationManager.getTextSize(90f) // Уменьшили с 120f до 90f
+                        textSize = localizationManager.getTextSize(90f)
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
                         isAntiAlias = true
@@ -4857,7 +4844,6 @@ class GameView @JvmOverloads constructor(
             }
             BossDeathPhase.GLOWING -> {
                 // Фаза 2: Босс светится (0.2-0.4)
-                bossVictoryTextAlpha = ((progress - 0.2f) / 0.2f).coerceIn(0f, 1f)
                 if (progress >= 0.4f) {
                     bossDeathPhase = BossDeathPhase.EXPLODING
                     createBossExplosion()
@@ -4880,13 +4866,14 @@ class GameView @JvmOverloads constructor(
                 }
             }
             BossDeathPhase.FINISHED -> {
-                // Фаза 4: Завершение (0.8-1.0)
+                // Фаза 4: Завершение (0.8-1.0) - показываем текст "VICTORY"
+                bossVictoryTextAlpha = ((progress - 0.8f) / 0.2f).coerceIn(0f, 1f)
                 if (progress >= 1.0f) {
                     // Анимация завершена
                     isBossDeathActive = false
                     score += bossDeathBonus
                     android.util.Log.d("GameView", "💀 Анимация смерти босса завершена, бонус: +$bossDeathBonus")
-                completeLevel()
+                    completeLevel()
                 }
             }
         }
@@ -4900,21 +4887,22 @@ class GameView @JvmOverloads constructor(
             val centerX = currentBoss.x + Boss.SIZE / 2f
             val centerY = currentBoss.y + Boss.SIZE / 2f
             
-            // Создаем множество частиц
-            for (i in 0 until 30) {
-                val angle = (i * 12f) * (Math.PI / 180f) // 12 градусов между частицами
-                val speed = (100..300).random().toFloat()
+            // Создаем множество розовых частиц для более интенсивного взрыва
+            for (i in 0 until 50) { // Увеличили количество частиц с 30 до 50
+                val angle = (i * 7.2f) * (Math.PI / 180f) // 7.2 градуса между частицами (360/50)
+                val speed = (150..400).random().toFloat() // Увеличили скорость
                 val particle = BossDeathParticle(
                     x = centerX,
                     y = centerY,
                     velocityX = (kotlin.math.sin(angle) * speed).toFloat(),
                     velocityY = (kotlin.math.cos(angle) * speed).toFloat(),
                     alpha = 1f,
-                    scale = (0.5f + Math.random() * 1.0f).toFloat(),
-                    color = when (i % 3) {
-                        0 -> Color.YELLOW
-                        1 -> Color.rgb(255, 165, 0) // Orange
-                        else -> Color.RED
+                    scale = (0.8f + Math.random() * 1.5f).toFloat(), // Увеличили размер
+                    color = when (i % 4) {
+                        0 -> Color.rgb(255, 20, 147) // Deep Pink
+                        1 -> Color.rgb(255, 105, 180) // Hot Pink
+                        2 -> Color.rgb(255, 0, 255) // Magenta
+                        else -> Color.rgb(255, 192, 203) // Light Pink
                     }
                 )
                 bossDeathParticles.add(particle)
