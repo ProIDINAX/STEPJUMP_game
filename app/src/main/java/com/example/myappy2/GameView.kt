@@ -13,6 +13,7 @@ import kotlin.math.*
 import kotlin.math.PI
 import kotlin.math.cos
 import android.media.MediaPlayer
+import android.media.SoundPool
 import androidx.core.content.res.ResourcesCompat
 
 import com.example.myappy2.Cell
@@ -397,7 +398,9 @@ class GameView @JvmOverloads constructor(
     private var isDeadSoundPlayed = false
 
     private var enemySpawnPlayer: MediaPlayer? = null
-    private var stickerPlayer: MediaPlayer? = null // Плеер для звука подбора стикера
+    private var stickerSoundPool: SoundPool? = null // Пул звуков для стикеров
+    private var stickerSoundId: Int = 0 // ID обычного звука стикера
+    private var bioStickerSoundId: Int = 0 // ID звука BIO стикера
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -2807,6 +2810,9 @@ class GameView @JvmOverloads constructor(
         // ПОЛНАЯ ОЧИСТКА всех состояний перед стартом
         stopAllSounds() // Останавливаем ВСЕ звуки
         
+        // Инициализируем SoundPool для стикеров
+        initStickerSoundPool()
+        
         // ПОЛНАЯ ОЧИСТКА режима полета
         if (isFlyModeActive) {
             isFlyModeActive = false
@@ -3553,21 +3559,21 @@ class GameView @JvmOverloads constructor(
       */
      private fun checkStickerCollisions() {
          val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
-         currentCell?.sticker?.let { sticker ->
-             if (!sticker.isCollected) {
-                 // Воспроизводим звук подбора стикера
-                 playStickerSound()
-                 
-                 // Применяем эффект стикера
-                 val effect = sticker.applyEffect()
-                 applyStickerEffect(effect)
-                 
-                 // Помечаем стикер как собранный
-                 board[playerRow][playerCol] = currentCell.copy(
-                     sticker = sticker.copy(isCollected = true)
-                 )
-             }
-         }
+                 currentCell?.sticker?.let { sticker ->
+            if (!sticker.isCollected) {
+                // Воспроизводим звук подбора стикера
+                playStickerSound(sticker.type)
+                
+                // Применяем эффект стикера
+                val effect = sticker.applyEffect()
+                applyStickerEffect(effect)
+                
+                // Помечаем стикер как собранный
+                board[playerRow][playerCol] = currentCell.copy(
+                    sticker = sticker.copy(isCollected = true)
+                )
+            }
+        }
      }
 
      /**
@@ -4338,19 +4344,49 @@ class GameView @JvmOverloads constructor(
          android.util.Log.d("GameView", "Начинаем плавное перемещение персонажа: ${playerStartY} -> ${playerTargetY} за 3 секунды")
      }
      
-     /**
-      * Воспроизводит звук подбора стикера
-      */
-     private fun playStickerSound() {
-         try {
-             stickerPlayer?.release()
-             stickerPlayer = MediaPlayer.create(context, R.raw.sticker)
-             stickerPlayer?.start()
-             android.util.Log.d("GameView", "Звук стикера воспроизведен")
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка воспроизведения звука стикера: ${e.message}")
-         }
-     }
+         /**
+     * Инициализирует SoundPool для звуков стикеров
+     */
+    private fun initStickerSoundPool() {
+        try {
+            stickerSoundPool?.release()
+            stickerSoundPool = SoundPool.Builder()
+                .setMaxStreams(4) // Максимум 4 одновременных звука
+                .setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build())
+                .build()
+            
+            // Загружаем звуки
+            stickerSoundId = stickerSoundPool?.load(context, R.raw.sticker, 1) ?: 0
+            bioStickerSoundId = stickerSoundPool?.load(context, R.raw.bio, 1) ?: 0
+            
+            android.util.Log.d("GameView", "SoundPool для стикеров инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка инициализации SoundPool: ${e.message}")
+        }
+    }
+
+    /**
+     * Воспроизводит звук подбора стикера
+     */
+    private fun playStickerSound(stickerType: Sticker.StickerType? = null) {
+        try {
+            when (stickerType) {
+                Sticker.StickerType.BIO -> {
+                    stickerSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
+                    android.util.Log.d("GameView", "Звук BIO стикера воспроизведен через SoundPool")
+                }
+                else -> {
+                    stickerSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
+                    android.util.Log.d("GameView", "Звук стикера воспроизведен через SoundPool")
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения звука стикера: ${e.message}")
+        }
+    }
 
      /**
       * Обновляет активные эффекты стикеров
@@ -5171,10 +5207,15 @@ class GameView @JvmOverloads constructor(
                 flyMusicPlayer = null
             }
             
-            stickerPlayer?.apply {
+            stickerSoundPool?.apply {
+                release()
+                stickerSoundPool = null
+            }
+            
+            weedSoundPlayer?.apply {
                 if (isPlaying) stop()
                 release()
-                stickerPlayer = null
+                weedSoundPlayer = null
             }
             
             scorePlayer?.apply {
