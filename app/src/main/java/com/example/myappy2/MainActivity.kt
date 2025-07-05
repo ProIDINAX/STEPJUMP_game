@@ -491,7 +491,7 @@ class MainActivity : AppCompatActivity() {
         val gridOffsetX = (screenWidth - gridWidth) / 2
         
         ampParams.leftMargin = gridOffsetX + (tileSizePx * 2.5f).toInt() // Между колонками 2 и 3
-        ampParams.topMargin = (tileSizePx * ampRow) + ((screenHeight - (tileSizePx * 13)) / 2)
+        ampParams.topMargin = (tileSizePx * ampRow) + ((screenHeight - (tileSizePx * 13)) / 2) + 20 // Опускаем на 20 пикселей
         ampTextView.layoutParams = ampParams
         
         // Добавляем поверх сетки
