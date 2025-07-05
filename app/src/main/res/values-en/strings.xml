@@ -5,6 +5,7 @@
     <string name="start_game">START GAME</string>
     <string name="records">RECORDS</string>
     <string name="settings">SETTINGS</string>
+    <string name="how_to_play">HOW TO PLAY</string>
     <string name="exit">EXIT</string>
     
     <!-- Settings -->
@@ -40,4 +41,14 @@
     <!-- Debug settings -->
     <string name="debug_start_level">Debug Start Level</string>
     <string name="debug_start_level_desc">Choose level to start game from (testing only)</string>
+    
+    <!-- Game Rules -->
+    <string name="how_to_play_title">HOW TO PLAY</string>
+    <string name="rules_intro">Welcome to STEP&amp;JUMP!</string>
+    <string name="rules_goal">GAME OBJECTIVE:\nReach the top of the level by coloring platforms and scoring points. Each colored platform gives you 1 point.</string>
+    <string name="rules_controls">CONTROLS:\n• Direction buttons: move on platforms\n• JUMP button: jump to adjacent platforms\n• Swipe controls: swipe in direction + turn + swipe for movement</string>
+    <string name="rules_platforms">PLATFORMS:\n• Green platforms: normal\n• Red platforms: dangerous\n• Purple platforms: already colored (points earned)</string>
+    <string name="rules_stickers">STICKERS:\n• 🍎 FRUIT: +10 points\n• ⚡ SPEED: movement acceleration\n• 🐌 SLOW: movement deceleration\n• 🚁 FLY: flight mode (automatic upward movement)\n• 🌿 WEED: long jumps\n• 💀 DEATH: lose life\n• ❤️ LIFE: restore life\n• 🧬 BIO: special bonus</string>
+    <string name="rules_boss">BOSSES:\nEvery 6th level is a boss level. Defeat the boss by coloring platforms and dealing damage. You get 500 bonus points for defeating a boss!</string>
+    <string name="rules_tips">TIPS:\n• Plan your route in advance\n• Use stickers strategically\n• Avoid falling into gaps\n• Be careful with attacks on boss levels\n• Control speed for accuracy</string>
 </resources> 

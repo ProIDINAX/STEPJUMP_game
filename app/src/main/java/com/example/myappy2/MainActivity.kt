@@ -171,6 +171,7 @@ class MainActivity : AppCompatActivity() {
         binding.startButton.typeface = menuTypeface
         binding.recordsButton.typeface = menuTypeface
         binding.buttonSettings.typeface = menuTypeface
+        binding.buttonHowToPlay.typeface = menuTypeface
         binding.exitButton.typeface = menuTypeface
         
         // Обновляем тексты кнопок в соответствии с текущим языком
@@ -267,6 +268,12 @@ class MainActivity : AppCompatActivity() {
             val settingsIntent = Intent(this, SettingsActivity::class.java)
             startActivityForResult(settingsIntent, SETTINGS_REQUEST_CODE)
         }
+
+        val buttonHowToPlay = findViewById<Button>(R.id.buttonHowToPlay)
+        addButtonPressEffect(buttonHowToPlay) {
+            val howToPlayIntent = Intent(this, HowToPlayActivity::class.java)
+            startActivity(howToPlayIntent)
+        }
         
         // 🎵 Запускаем фоновую музыку меню
         startMenuMusic()
@@ -296,6 +303,7 @@ class MainActivity : AppCompatActivity() {
         binding.startButton.text = localizationManager.getString("start_game")
         binding.recordsButton.text = localizationManager.getString("records") 
         binding.buttonSettings.text = localizationManager.getString("settings")
+        binding.buttonHowToPlay.text = localizationManager.getString("how_to_play")
         binding.exitButton.text = localizationManager.getString("exit")
     }
 
