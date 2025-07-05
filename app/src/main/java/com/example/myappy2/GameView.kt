@@ -5057,7 +5057,13 @@ class GameView @JvmOverloads constructor(
                     boss = null
                     bossProjectiles.clear()
                     android.util.Log.d("GameView", "💀 Анимация смерти босса завершена, бонус: +$bossDeathBonus, босс удален")
-                    // НЕ вызываем completeLevel() здесь - он будет вызван в updateAutoComplete()
+                    // Запускаем завершение уровня с небольшой задержкой
+                    postDelayed({
+                        if (!isLevelComplete) {
+                            android.util.Log.d("GameView", "🏁 Запускаем completeLevel() после смерти босса")
+                            completeLevel()
+                        }
+                    }, 1000) // Задержка 1 секунда для наслаждения победой
                 }
             }
         }
