@@ -300,22 +300,31 @@ class GameView @JvmOverloads constructor(
         var scale: Float = 1f,
         var color: Int = Color.YELLOW,
         var lifeTime: Float = 0f, // Время жизни частицы
-        var maxLifeTime: Float = (2f + Math.random() * 3f).toFloat() // 2-5 секунд жизни
+        var maxLifeTime: Float = (4f + Math.random() * 6f).toFloat(), // 4-10 секунд жизни
+        var gravity: Float = 50f // Гравитация для реалистичности
     ) {
         fun update(deltaTime: Float) {
+            // Применяем гравитацию
+            velocityY += gravity * deltaTime
+            
+            // Обновляем позицию
             x += velocityX * deltaTime
             y += velocityY * deltaTime
             lifeTime += deltaTime
             
             // Плавное исчезновение в конце жизни
             val lifeProgress = lifeTime / maxLifeTime
-            if (lifeProgress > 0.7f) {
-                val fadeProgress = (lifeProgress - 0.7f) / 0.3f // 0.7-1.0 -> 0.0-1.0
+            if (lifeProgress > 0.8f) {
+                val fadeProgress = (lifeProgress - 0.8f) / 0.2f // 0.8-1.0 -> 0.0-1.0
                 alpha = (1f - fadeProgress).coerceIn(0f, 1f)
             }
             
             // Медленное уменьшение размера
-            scale -= 0.1f * deltaTime
+            scale -= 0.05f * deltaTime
+            
+            // Добавляем небольшое замедление для реалистичности
+            velocityX *= 0.995f
+            velocityY *= 0.995f
         }
         
         fun isActive(): Boolean = alpha > 0f && scale > 0f && lifeTime < maxLifeTime
@@ -1591,6 +1600,14 @@ class GameView @JvmOverloads constructor(
                 canvas.drawRect(0f, 0f, width.toFloat(), curtainHeight, curtainPaint)
                 // Нижняя шторка
                 canvas.drawRect(0f, height - curtainHeight, width.toFloat(), height.toFloat(), curtainPaint)
+                
+                // ГОРИЗОНТАЛЬНАЯ ШТОРКА (слева и справа) - добавляем следом за вертикальной
+                val curtainWidth = (width / 2f) * curtainProgress
+                android.util.Log.d("GameView", "🎭 РИСУЕМ ГОРИЗОНТАЛЬНУЮ ШТОРКУ: curtainProgress=$curtainProgress, curtainWidth=$curtainWidth")
+                // Левая шторка
+                canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
+                // Правая шторка
+                canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
             }
         }
 
@@ -2556,16 +2573,16 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу после респауна")
         } else {
             // На обычных уровнях воспроизводим интро-звук
-            try {
-                mediaPlayer?.release()
-                mediaPlayer = MediaPlayer.create(context, R.raw.start)
+        try {
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start)
                 mediaPlayer?.apply {
                     setOnCompletionListener { 
                         it.release()
                     }
                     start()
                 }
-            } catch (e: Exception) {}
+        } catch (e: Exception) {}
         }
         
         // 🎬 Запускаем интро-последовательность
@@ -2633,7 +2650,7 @@ class GameView @JvmOverloads constructor(
             invalidate()
             
             // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока (только если не используются свайпы)!
-               controlsListener?.onControlsEnableChanged(!useSwipeControls)
+            controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration) // 2 секунды как в оригинале
     }
 
@@ -2894,17 +2911,17 @@ class GameView @JvmOverloads constructor(
             startSoundPlayed = true
         } else {
             // На обычных уровнях воспроизводим интро-звук
-            try {
-                mediaPlayer?.release()
-                mediaPlayer = MediaPlayer.create(context, R.raw.start)
+        try {
+            mediaPlayer?.release()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start)
                 mediaPlayer?.apply {
                     setOnCompletionListener { 
                         it.release()
                     }
                     start()
                 }
-                startSoundPlayed = true
-            } catch (e: Exception) {}
+            startSoundPlayed = true
+        } catch (e: Exception) {}
         }
         // Через паузу запускаем игру
         handler.postDelayed({
@@ -2936,7 +2953,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // 🎮 ПОКАЗЫВАЕМ КНОПКИ УПРАВЛЕНИЯ после создания игрока (только если не используются свайпы)!
-              controlsListener?.onControlsEnableChanged(!useSwipeControls)
+            controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration)
     }
 
@@ -3554,21 +3571,21 @@ class GameView @JvmOverloads constructor(
       */
      private fun checkStickerCollisions() {
          val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
-                 currentCell?.sticker?.let { sticker ->
-            if (!sticker.isCollected) {
-                // Воспроизводим звук подбора стикера
+         currentCell?.sticker?.let { sticker ->
+             if (!sticker.isCollected) {
+                 // Воспроизводим звук подбора стикера
                 playStickerSound(sticker.type)
-                
-                // Применяем эффект стикера
-                val effect = sticker.applyEffect()
-                applyStickerEffect(effect)
-                
-                // Помечаем стикер как собранный
-                board[playerRow][playerCol] = currentCell.copy(
-                    sticker = sticker.copy(isCollected = true)
-                )
-            }
-        }
+                 
+                 // Применяем эффект стикера
+                 val effect = sticker.applyEffect()
+                 applyStickerEffect(effect)
+                 
+                 // Помечаем стикер как собранный
+                 board[playerRow][playerCol] = currentCell.copy(
+                     sticker = sticker.copy(isCollected = true)
+                 )
+             }
+         }
      }
 
      /**
@@ -3974,8 +3991,8 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "🔫 Звук стрельбы босса воспроизведен")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка воспроизведения звука стрельбы босса: ${e.message}")
-        }
-    }
+         }
+     }
      
      /**
       * Активирует режим WEED (новый overlay-подход)
@@ -4362,11 +4379,11 @@ class GameView @JvmOverloads constructor(
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка инициализации SoundPool: ${e.message}")
         }
-    }
-
-    /**
-     * Воспроизводит звук подбора стикера
-     */
+     }
+     
+     /**
+      * Воспроизводит звук подбора стикера
+      */
     private fun playStickerSound(stickerType: Sticker.StickerType? = null) {
         try {
             when (stickerType) {
@@ -4379,10 +4396,10 @@ class GameView @JvmOverloads constructor(
                     android.util.Log.d("GameView", "Звук стикера воспроизведен через SoundPool")
                 }
             }
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения звука стикера: ${e.message}")
-        }
-    }
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка воспроизведения звука стикера: ${e.message}")
+         }
+     }
 
      /**
       * Обновляет активные эффекты стикеров
@@ -4601,7 +4618,7 @@ class GameView @JvmOverloads constructor(
     }
 
 
-    
+
     /**
      * Обрабатывает свайпы пользователя
      * Логика: свайп = точно как кнопка направления, дабл-тап = прыжок
@@ -4643,6 +4660,13 @@ class GameView @JvmOverloads constructor(
                 bossVictoryTextAlpha = 0f
                 bossDeathShake = 0f
                 android.util.Log.d("GameView", "💀 Анимация смерти босса остановлена при завершении уровня")
+            }
+            
+            // Освобождаем звук смерти босса при завершении уровня
+            bossDeadPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                bossDeadPlayer = null
             }
             
             // ПОЛНАЯ ОЧИСТКА режима левитации
@@ -4941,7 +4965,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // Проверяем победу над боссом
-            if (boss.phase == Boss.BossPhase.DEFEATED && !isBossDeathActive) {
+            if (boss.phase == Boss.BossPhase.DEFEATED && !isBossDeathActive && !isLevelComplete) {
                 android.util.Log.d("GameView", "🎉 БОСС ПОБЕЖДЕН! Запускаем анимацию смерти")
                 startBossDeathAnimation()
             }
@@ -4967,8 +4991,10 @@ class GameView @JvmOverloads constructor(
             currentBoss.isActive = false
         }
         
-        // Воспроизводим звук смерти босса
-        playBossDeadSound()
+        // Воспроизводим звук смерти босса ТОЛЬКО ОДИН РАЗ
+        if (bossDeadPlayer == null || !bossDeadPlayer!!.isPlaying) {
+            playBossDeadSound()
+        }
         
         android.util.Log.d("GameView", "💀 Анимация смерти босса запущена")
     }
@@ -5027,8 +5053,11 @@ class GameView @JvmOverloads constructor(
                     // Анимация завершена
                     isBossDeathActive = false
                     score += bossDeathBonus
-                    android.util.Log.d("GameView", "💀 Анимация смерти босса завершена, бонус: +$bossDeathBonus")
-                    completeLevel()
+                    // Полностью удаляем босса после завершения анимации
+                    boss = null
+                    bossProjectiles.clear()
+                    android.util.Log.d("GameView", "💀 Анимация смерти босса завершена, бонус: +$bossDeathBonus, босс удален")
+                    // НЕ вызываем completeLevel() здесь - он будет вызван в updateAutoComplete()
                 }
             }
         }
@@ -5043,16 +5072,16 @@ class GameView @JvmOverloads constructor(
             val centerY = currentBoss.y + Boss.SIZE / 2f
             
             // Создаем МАССИВНЫЙ взрыв с розовыми и красными частицами
-            for (i in 0 until 120) { // Увеличили количество частиц до 120!
-                val angle = (i * 3f) * (Math.PI / 180f) // 3 градуса между частицами (360/120)
-                val speed = (300..800).random().toFloat() // Увеличили скорость до 800!
+            for (i in 0 until 200) { // Увеличили количество частиц до 200!
+                val angle = (i * 1.8f) * (Math.PI / 180f) // 1.8 градуса между частицами (360/200)
+                val speed = (600..1500).random().toFloat() // Увеличили скорость до 1500!
                 val particle = BossDeathParticle(
                     x = centerX,
                     y = centerY,
                     velocityX = (kotlin.math.sin(angle) * speed).toFloat(),
                     velocityY = (kotlin.math.cos(angle) * speed).toFloat(),
                     alpha = 1f,
-                    scale = (1.2f + Math.random() * 2.5f).toFloat(), // Увеличили размер до 3.7
+                    scale = (1.5f + Math.random() * 3f).toFloat(), // Увеличили размер до 4.5
                     color = when (i % 6) {
                         0 -> Color.rgb(255, 20, 147) // Deep Pink
                         1 -> Color.rgb(255, 105, 180) // Hot Pink
@@ -5060,29 +5089,31 @@ class GameView @JvmOverloads constructor(
                         3 -> Color.rgb(255, 0, 0) // Red
                         4 -> Color.rgb(220, 20, 60) // Crimson
                         else -> Color.rgb(255, 192, 203) // Light Pink
-                    }
+                    },
+                    gravity = (30f + Math.random() * 50f).toFloat() // Случайная гравитация для разнообразия
                 )
                 bossDeathParticles.add(particle)
             }
             
             // Дополнительные частицы с случайными направлениями для хаотичности
-            for (i in 0 until 80) {
+            for (i in 0 until 150) {
                 val randomAngle = (Math.random() * 2 * Math.PI).toFloat()
-                val speed = (400..1000).random().toFloat() // Еще более быстрые частицы
+                val speed = (800..2000).random().toFloat() // Еще более быстрые частицы
                 val particle = BossDeathParticle(
                     x = centerX,
                     y = centerY,
                     velocityX = (kotlin.math.sin(randomAngle) * speed).toFloat(),
                     velocityY = (kotlin.math.cos(randomAngle) * speed).toFloat(),
                     alpha = 1f,
-                    scale = (0.5f + Math.random() * 1.8f).toFloat(),
+                    scale = (0.8f + Math.random() * 2.2f).toFloat(),
                     color = when ((i + 50) % 5) {
                         0 -> Color.rgb(255, 0, 0) // Red
                         1 -> Color.rgb(255, 20, 147) // Deep Pink
                         2 -> Color.rgb(220, 20, 60) // Crimson
                         3 -> Color.rgb(255, 105, 180) // Hot Pink
                         else -> Color.rgb(255, 0, 255) // Magenta
-                    }
+                    },
+                    gravity = (20f + Math.random() * 80f).toFloat() // Разная гравитация
                 )
                 bossDeathParticles.add(particle)
             }
@@ -5232,11 +5263,12 @@ class GameView @JvmOverloads constructor(
                 bossHitPlayer = null
             }
             
-            bossDeadPlayer?.apply {
-                if (isPlaying) stop()
-                release()
-                bossDeadPlayer = null
-            }
+            // НЕ освобождаем bossDeadPlayer в stopAllSounds - он может быть нужен для анимации смерти босса
+            // bossDeadPlayer?.apply {
+            //     if (isPlaying) stop()
+            //     release()
+            //     bossDeadPlayer = null
+            // }
             
             bossShootPlayer?.apply {
                 if (isPlaying) stop()
