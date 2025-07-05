@@ -190,7 +190,10 @@ class MainActivity : AppCompatActivity() {
                             startMenuMusic()
                         }
                 } else {
-                    finish()
+                    // В главном меню игнорируем нажатие кнопки "Назад"
+                    // Приложение закрывается только по нажатию кнопки "ВЫХОД"
+                    // Можно добавить Toast для информирования пользователя
+                    Toast.makeText(this@MainActivity, "Нажмите кнопку ВЫХОД для закрытия приложения", Toast.LENGTH_SHORT).show()
                 }
             }
         })

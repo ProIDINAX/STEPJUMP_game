@@ -4939,6 +4939,23 @@ class GameView @JvmOverloads constructor(
      */
     fun handleBackButton(onExitToMenu: () -> Unit) {
         when {
+            isStartIntroActive -> {
+                // Если идет интро, сразу выходим в меню и останавливаем интро-звук
+                android.util.Log.d("GameView", "🔙 Выход из интро по кнопке Назад")
+                isStartIntroActive = false
+                
+                // Останавливаем звук start.wav если он воспроизводится
+                mediaPlayer?.apply {
+                    if (isPlaying) stop()
+                    release()
+                    mediaPlayer = null
+                }
+                
+                // Останавливаем все звуки и выходим в меню
+                stopAllSounds()
+                stopBossMusic()
+                onExitToMenu()
+            }
             isPaused -> {
                 // Если игра уже на паузе, второе нажатие "Назад" = выход в меню
                 exitToMenu()
