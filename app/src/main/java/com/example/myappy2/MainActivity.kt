@@ -303,7 +303,7 @@ class MainActivity : AppCompatActivity() {
         binding.startButton.text = localizationManager.getString("start_game")
         binding.recordsButton.text = localizationManager.getString("records") 
         binding.buttonSettings.text = localizationManager.getString("settings")
-        binding.buttonHowToPlay.text = localizationManager.getString("how_to_play")
+        binding.buttonHowToPlay.text = getString(R.string.how_to_play)
         binding.exitButton.text = localizationManager.getString("exit")
     }
 

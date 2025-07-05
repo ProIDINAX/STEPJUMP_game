@@ -48,24 +48,24 @@ class HowToPlayActivity : AppCompatActivity() {
     }
     
     private fun updateTexts() {
-        binding.titleText.text = localizationManager.getString("how_to_play_title")
-        binding.backButton.text = localizationManager.getString("back")
+        binding.titleText.text = getString(R.string.how_to_play_title)
+        binding.backButton.text = getString(R.string.back)
         
         // Формируем текст с правилами игры
         val rulesText = buildString {
-            appendLine(localizationManager.getString("rules_intro"))
+            appendLine(getString(R.string.rules_intro))
             appendLine()
-            appendLine(localizationManager.getString("rules_goal"))
+            appendLine(getString(R.string.rules_goal))
             appendLine()
-            appendLine(localizationManager.getString("rules_controls"))
+            appendLine(getString(R.string.rules_controls))
             appendLine()
-            appendLine(localizationManager.getString("rules_platforms"))
+            appendLine(getString(R.string.rules_platforms))
             appendLine()
-            appendLine(localizationManager.getString("rules_stickers"))
+            appendLine(getString(R.string.rules_stickers))
             appendLine()
-            appendLine(localizationManager.getString("rules_boss"))
+            appendLine(getString(R.string.rules_boss))
             appendLine()
-            appendLine(localizationManager.getString("rules_tips"))
+            appendLine(getString(R.string.rules_tips))
         }
         
         binding.rulesText.text = rulesText
