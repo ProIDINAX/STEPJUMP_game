@@ -4422,9 +4422,9 @@ class GameView @JvmOverloads constructor(
         }
      }
      
-         /**
-     * Воспроизводит звук подбора стикера
-     */
+     /**
+      * Воспроизводит звук подбора стикера
+      */
     private fun playStickerSound(stickerType: Sticker.StickerType? = null) {
         try {
             // Проверяем и переинициализируем звуки при необходимости
@@ -4891,6 +4891,14 @@ class GameView @JvmOverloads constructor(
     fun pauseGame() {
         if (isGameActive && !isGameOver && !isPaused) {
             isPaused = true
+            
+            // Останавливаем звук start.wav если он воспроизводится
+            mediaPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                mediaPlayer = null
+            }
+            
             stopAllSounds() // Останавливаем звуки при паузе
             invalidate()
         }
@@ -4910,6 +4918,15 @@ class GameView @JvmOverloads constructor(
     fun exitToMenu() {
         isGameActive = false
         isPaused = false
+        isStartIntroActive = false // Останавливаем интро при выходе в меню
+        
+        // Останавливаем звук start.wav если он воспроизводится
+        mediaPlayer?.apply {
+            if (isPlaying) stop()
+            release()
+            mediaPlayer = null
+        }
+        
         stopAllSounds()
         // Дополнительно останавливаем босс-музыку
         stopBossMusic()
@@ -5112,7 +5129,7 @@ class GameView @JvmOverloads constructor(
                     postDelayed({
                         if (!isLevelComplete) {
                             android.util.Log.d("GameView", "🏁 Запускаем completeLevel() после смерти босса")
-                            completeLevel()
+                completeLevel()
                         }
                     }, 1000) // Задержка 1 секунда для наслаждения победой
                 }
