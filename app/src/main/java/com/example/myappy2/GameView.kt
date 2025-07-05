@@ -191,9 +191,9 @@ class GameView @JvmOverloads constructor(
      * Босс-уровни не имеют номера и вставляются между обычными уровнями
      */
     private fun isBossLevel(level: Int): Boolean {
-        // Босс-уровни появляются после каждого четного обычного уровня
-        // Уровни: 1, 2, БОСС, 3, 4, БОСС, 5, 6, БОСС, 7, 8, БОСС, 9...
-        return level % 2 == 0 && level > 0
+        // Босс-уровни появляются только после 6-го уровня
+        // Уровни: 1, 2, 3, 4, 5, 6, БОСС, 7, 8, 9, 10, 11, 12, БОСС, 13...
+        return level % 6 == 0 && level > 0
     }
     
     /**
@@ -3114,6 +3114,12 @@ class GameView @JvmOverloads constructor(
             
             // --- Звук прыжка (обычный или длинный в зависимости от дистанции) ---
             try {
+                // Проверяем и переинициализируем звуки при необходимости
+                if (gameSoundPool == null || jumpSoundId <= 0 || jumpLongSoundId <= 0) {
+                    android.util.Log.d("GameView", "🔊 Переинициализация звуков перед воспроизведением прыжка")
+                    initGameSoundPool()
+                }
+                
                 if (jumpDistance > 2) {
                     // Длинный прыжок - используем jump_long.wav
                     gameSoundPool?.play(jumpLongSoundId, 1f, 1f, 1, 0, 1f)
@@ -3125,6 +3131,8 @@ class GameView @JvmOverloads constructor(
                 }
             } catch (e: Exception) {
                 android.util.Log.e("GameView", "Ошибка воспроизведения звука прыжка: ${e.message}")
+                // При ошибке пытаемся переинициализировать звуки
+                initGameSoundPool()
             }
         }
         postDelayed({ isProcessingTap = false }, tapTimeout)
@@ -4321,9 +4329,17 @@ class GameView @JvmOverloads constructor(
              
              // Воспроизводим звук score.wav через SoundPool
              try {
+                 // Проверяем и переинициализируем звуки при необходимости
+                 if (gameSoundPool == null || scoreSoundId <= 0) {
+                     android.util.Log.d("GameView", "🔊 Переинициализация звуков перед воспроизведением очков")
+                     initGameSoundPool()
+                 }
+                 
                  gameSoundPool?.play(scoreSoundId, 1f, 1f, 1, 0, 1f)
              } catch (e: Exception) {
                  android.util.Log.e("GameView", "Ошибка воспроизведения звука score: ${e.message}")
+                 // При ошибке пытаемся переинициализировать звуки
+                 initGameSoundPool()
              }
          }
      }
@@ -4353,6 +4369,31 @@ class GameView @JvmOverloads constructor(
      }
      
          /**
+     * Проверяет и переинициализирует звуки при необходимости
+     */
+    private fun checkAndReinitializeSounds() {
+        try {
+            // Проверяем, загружены ли звуки в SoundPool
+            val soundsLoaded = listOf(
+                stickerSoundId, bioStickerSoundId, jumpSoundId, jumpLongSoundId,
+                scoreSoundId, enemySoundId, deadSoundId
+            ).all { it > 0 }
+            
+            // Если звуки не загружены или SoundPool не инициализирован, переинициализируем
+            if (!soundsLoaded || gameSoundPool == null) {
+                android.util.Log.d("GameView", "🔊 Переинициализация звуков после паузы")
+                initGameSoundPool()
+            } else {
+                android.util.Log.d("GameView", "🔊 Звуки в порядке, переинициализация не требуется")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка проверки звуков: ${e.message}")
+            // Принудительно переинициализируем при ошибке
+            initGameSoundPool()
+        }
+    }
+    
+    /**
      * Инициализирует SoundPool для игровых звуков
      */
     private fun initGameSoundPool() {
@@ -4381,11 +4422,17 @@ class GameView @JvmOverloads constructor(
         }
      }
      
-     /**
-      * Воспроизводит звук подбора стикера
-      */
+         /**
+     * Воспроизводит звук подбора стикера
+     */
     private fun playStickerSound(stickerType: Sticker.StickerType? = null) {
         try {
+            // Проверяем и переинициализируем звуки при необходимости
+            if (gameSoundPool == null || bioStickerSoundId <= 0 || stickerSoundId <= 0) {
+                android.util.Log.d("GameView", "🔊 Переинициализация звуков перед воспроизведением стикера")
+                initGameSoundPool()
+            }
+            
             when (stickerType) {
                 Sticker.StickerType.BIO -> {
                     gameSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
@@ -4398,6 +4445,8 @@ class GameView @JvmOverloads constructor(
             }
          } catch (e: Exception) {
              android.util.Log.e("GameView", "Ошибка воспроизведения звука стикера: ${e.message}")
+             // При ошибке пытаемся переинициализировать звуки
+             initGameSoundPool()
          }
      }
 
@@ -4850,6 +4899,8 @@ class GameView @JvmOverloads constructor(
     fun resumeGame() {
         if (isPaused) {
             isPaused = false
+            // Проверяем и переинициализируем звуки при возобновлении игры
+            checkAndReinitializeSounds()
             // Перезапускаем игровой цикл
             startGameLoop()
             invalidate()
