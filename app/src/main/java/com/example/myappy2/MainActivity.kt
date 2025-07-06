@@ -205,23 +205,29 @@ class MainActivity : AppCompatActivity() {
                 // Сохраняем рекорд в Firebase
                 CoroutineScope(Dispatchers.Main).launch {
                     try {
-                        val isHighScore = firebaseManager.isHighScore(score)
-                        if (isHighScore) {
-                            // Если это рекорд, показываем диалог для ввода имени
+                        val isTop10Score = firebaseManager.isTop10Score(score)
+                        if (isTop10Score) {
+                            // Если это топ-10 результат, показываем диалог для ввода имени
                             showPlayerNameDialog(score) { playerName ->
                                 CoroutineScope(Dispatchers.Main).launch {
                                     try {
+                                        // Сохраняем имя игрока для будущего использования
+                                        firebaseManager.saveLastPlayerName(this@MainActivity, playerName)
                                         firebaseManager.saveHighScore(score, playerName)
+                                        val isHighScore = firebaseManager.isHighScore(score)
+                                        if (isHighScore) {
                                         Toast.makeText(this@MainActivity, 
                                             "${localizationManager.getString("new_record")} $score", Toast.LENGTH_LONG).show()
+                                        }
                                     } catch (e: Exception) {
                                         e.printStackTrace()
                                     }
                                 }
                             }
                         } else {
-                            // Если не рекорд, просто сохраняем без имени
-                            firebaseManager.saveHighScore(score, "Player")
+                            // Если не топ-10, сохраняем с последним введенным именем
+                            val lastPlayerName = firebaseManager.getLastPlayerName(this@MainActivity)
+                            firebaseManager.saveHighScore(score, lastPlayerName)
                         }
                         
                     } catch (e: Exception) {
@@ -242,11 +248,7 @@ class MainActivity : AppCompatActivity() {
                 startMenuMusic()
                 
                 // Показываем Toast с результатом (опционально)
-                if (isVictory) {
-                    Toast.makeText(this@MainActivity, "${localizationManager.getString("victory")} $score", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this@MainActivity, "${localizationManager.getString("game_ended")} $score", Toast.LENGTH_LONG).show()
-                }
+                // Убрали тосты о победе и завершении игры
             }
         })
 
@@ -584,9 +586,10 @@ class MainActivity : AppCompatActivity() {
      * Показывает диалог для ввода имени игрока
      */
     private fun showPlayerNameDialog(score: Int, onNameEntered: (String) -> Unit) {
+        val lastPlayerName = firebaseManager.getLastPlayerName(this)
         val editText = EditText(this).apply {
             hint = localizationManager.getString("enter_name")
-            setText("Player")
+            setText(lastPlayerName)
         }
         
         val layout = LinearLayout(this).apply {

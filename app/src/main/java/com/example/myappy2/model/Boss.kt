@@ -3,6 +3,8 @@ package com.example.myappy2.model
 import android.graphics.RectF
 import kotlin.math.sin
 import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.max
 
 data class Boss(
     val id: Int,
@@ -20,7 +22,9 @@ data class Boss(
     var targetY: Float = 0f,
     var movementPattern: MovementPattern = MovementPattern.HOVER,
     var lastY: Float = 0f, // Предыдущая позиция Y для определения направления
-    var isMovingDown: Boolean = false // Флаг движения вниз
+    var isMovingDown: Boolean = false, // Флаг движения вниз
+    var planningTransition: Float = 0f, // Плавный переход к планированию (0-1)
+    var planningTransitionSpeed: Float = 3f // Скорость перехода
 ) {
     
     enum class BossPhase {
@@ -44,10 +48,10 @@ data class Boss(
         const val ANIMATION_FRAMES = 9 // 9 кадров анимации
         const val PHASE_1_HEALTH = 100
         const val PHASE_2_HEALTH = 60
-        const val PHASE_3_HEALTH = 20
+        const val PHASE_3_HEALTH = 30 // Увеличиваем с 20 до 30 для большего времени в PHASE_3
         const val ATTACK_INTERVAL_PHASE_1 = 2000L // 2 секунды
         const val ATTACK_INTERVAL_PHASE_2 = 1500L // 1.5 секунды
-        const val ATTACK_INTERVAL_PHASE_3 = 1000L // 1 секунда
+        const val ATTACK_INTERVAL_PHASE_3 = 15000L // 15 секунд
         const val MOVEMENT_SPEED = 50f
     }
     
@@ -57,14 +61,28 @@ data class Boss(
         // Не обновляем босса во время анимации появления
         if (phase == BossPhase.INTRO) return
         
-        // Определяем направление движения
-        isMovingDown = y > lastY
+        // Определяем направление движения с порогом
+        val yDelta = y - lastY
+        val isActuallyMovingDown = yDelta > 2f // Минимальный порог в 2 пикселя
         lastY = y
         
-        // Обновляем анимацию только если не движемся вниз
-        if (currentTime - lastAnimationTime > ANIMATION_SPEED && !isMovingDown) {
+        // Плавный переход к планированию
+        if (isActuallyMovingDown) {
+            planningTransition = min(1f, planningTransition + planningTransitionSpeed * deltaTime)
+        } else {
+            planningTransition = max(0f, planningTransition - planningTransitionSpeed * deltaTime)
+        }
+        
+        isMovingDown = planningTransition > 0.5f // Переключаем флаг только при значительном переходе
+        
+        // Обновляем анимацию с учетом плавного перехода
+        if (currentTime - lastAnimationTime > ANIMATION_SPEED) {
+            // Если планируем, замедляем анимацию
+            val animationMultiplier = if (isMovingDown) 0.3f else 1f
+            if (currentTime - lastAnimationTime > (ANIMATION_SPEED / animationMultiplier).toLong()) {
             animationFrame = (animationFrame + 1) % ANIMATION_FRAMES
             lastAnimationTime = currentTime
+            }
         }
         
         // Обновляем фазу в зависимости от здоровья
@@ -78,8 +96,11 @@ data class Boss(
         y = y.coerceIn(50f, screenHeight * 0.4f)
         
         // Обновляем таймеры
+
         phaseTimer += (deltaTime * 1000).toLong()
         attackTimer += (deltaTime * 1000).toLong()
+        
+
     }
     
     private fun updatePhase() {
@@ -91,6 +112,7 @@ data class Boss(
                 attackTimer = 0L
                 // В последней фазе - агрессивное преследование
                 movementPattern = MovementPattern.CHASE
+
             }
             health <= PHASE_2_HEALTH && phase != BossPhase.PHASE_2 -> {
                 phase = BossPhase.PHASE_2
@@ -98,6 +120,7 @@ data class Boss(
                 attackTimer = 0L
                 // Во второй фазе - зигзагообразное движение
                 movementPattern = MovementPattern.ZIGZAG
+
             }
             health <= PHASE_1_HEALTH && phase == BossPhase.INTRO -> {
                 phase = BossPhase.PHASE_1
@@ -105,6 +128,7 @@ data class Boss(
                 attackTimer = 0L
                 // В первой фазе - круговое движение
                 movementPattern = MovementPattern.CIRCLE
+
             }
         }
     }
@@ -160,20 +184,29 @@ data class Boss(
     }
     
     fun canAttack(): Boolean {
-        return when (phase) {
+        val canAttack = when (phase) {
             BossPhase.PHASE_1 -> attackTimer >= ATTACK_INTERVAL_PHASE_1
             BossPhase.PHASE_2 -> attackTimer >= ATTACK_INTERVAL_PHASE_2
             BossPhase.PHASE_3 -> attackTimer >= ATTACK_INTERVAL_PHASE_3
             else -> false
         }
+        
+
+        
+        return canAttack
     }
     
+
+    
     fun resetAttackTimer() {
+
         attackTimer = 0L
     }
     
     fun takeDamage(damage: Int) {
+        val oldHealth = health
         health = (health - damage).coerceAtLeast(0)
+
     }
     
     fun getBounds(): RectF {

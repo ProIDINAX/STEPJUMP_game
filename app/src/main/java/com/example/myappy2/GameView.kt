@@ -274,9 +274,10 @@ class GameView @JvmOverloads constructor(
     // Анимация смерти босса
     private var isBossDeathActive = false
     private var bossDeathStartTime = 0L
-    private val bossDeathDuration = 3000L // 3 секунды на смерть
+    private val bossDeathDuration = 15000L // 15 секунд на смерть (увеличили для большего времени показа VICTORY)
     private var bossDeathPhase = BossDeathPhase.STOPPING // Фаза смерти босса
     private var bossDeathParticles = mutableListOf<BossDeathParticle>() // Частицы взрыва
+    private var jetParticles = mutableListOf<JetParticle>() // Частицы реактивной струи
     private var bossVictoryTextAlpha = 0f // Прозрачность текста "ПОБЕДА!"
     private var bossDeathShake = 0f // Тряска экрана
     private var bossDeathBonus = 0 // Бонусные очки за босса
@@ -398,6 +399,7 @@ class GameView @JvmOverloads constructor(
     private var startIntroTime = 0L
     private val startIntroDuration = 2000L // 2 секунды
     private var startSoundPlayed = false
+
     private var mediaPlayer: MediaPlayer? = null
 
     private var jumpPlayer: MediaPlayer? = null
@@ -1176,6 +1178,9 @@ class GameView @JvmOverloads constructor(
         swipeDetector = SwipeDetector { direction, length ->
             handleSwipe(direction, length)
         }
+        
+        // Инициализируем звуки
+        initGameSoundPool()
     }
     
     /**
@@ -1414,6 +1419,8 @@ class GameView @JvmOverloads constructor(
             // SCORE по правому краю
             statusPaint.textAlign = Paint.Align.RIGHT
             canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
+            
+
 
             // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
             // val debugPaint = Paint().apply {
@@ -1860,6 +1867,9 @@ class GameView @JvmOverloads constructor(
             updateBossDeathAnimation(deltaTime, currentTime)
         }
         
+        // Обновляем частицы реактивной струи
+        updateJetParticles(deltaTime)
+        
         // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
         if (player.isRotating || player.isMoving || player.isDead) {
             invalidate()
@@ -2073,8 +2083,12 @@ class GameView @JvmOverloads constructor(
 
         val matrix = Matrix()
         matrix.postTranslate(-playerBitmap.width / 2f, -playerBitmap.height / 2f)
-            canvas.save()
-            canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
+        // Добавляем масштабирование для анимации прыжка и FLY
+        val totalScale = player.jumpScale * player.flyScale
+        matrix.postScale(totalScale, totalScale)
+        
+        canvas.save()
+        canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
         if (player.isDead) {
             canvas.rotate(player.deathRotation)
         } else {
@@ -2087,14 +2101,32 @@ class GameView @JvmOverloads constructor(
             else -> playerBitmap
         }
         canvas.drawBitmap(currentSprite, matrix, null)
-            canvas.restore()
+        canvas.restore()
 
-        // DEBUG: рисуем хитбокс игрока
+        // Отрисовываем частицы реактивной струи
+        jetParticles.forEach { particle ->
+            val particlePaint = Paint().apply {
+                color = Color.argb((particle.alpha * 255).toInt(), 255, 200, 0) // Оранжево-желтый цвет
+                style = Paint.Style.FILL
+            }
+            val radius = 8f * particle.scale
+            canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
+            
+            // Светящийся ореол
+            val glowPaint = Paint().apply {
+                color = Color.argb((particle.alpha * 100).toInt(), 255, 150, 0)
+                style = Paint.Style.FILL
+                maskFilter = BlurMaskFilter(radius * 1.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawCircle(particle.x, particle.y, radius * 2f, glowPaint)
+        }
+        
+        // DEBUG: рисуем хитбокс игрока (с учетом масштаба прыжка)
         if (showDebugHitboxes) {
-            val PLAYER_HITBOX_WIDTH = 90f
-            val PLAYER_HITBOX_HEIGHT = 90f
-            val playerHitboxOffsetX = (player.size - PLAYER_HITBOX_WIDTH) / 2
-            val playerHitboxOffsetY = (player.size - PLAYER_HITBOX_HEIGHT) / 2
+            val PLAYER_HITBOX_WIDTH = 90f * player.jumpScale
+            val PLAYER_HITBOX_HEIGHT = 90f * player.jumpScale
+            val playerHitboxOffsetX = (player.size * player.jumpScale - PLAYER_HITBOX_WIDTH) / 2
+            val playerHitboxOffsetY = (player.size * player.jumpScale - PLAYER_HITBOX_HEIGHT) / 2
             val hitboxRect = RectF(
                 player.x + playerHitboxOffsetX,
                 player.y + playerHitboxOffsetY,
@@ -2105,7 +2137,7 @@ class GameView @JvmOverloads constructor(
                 color = Color.argb(120, 0, 120, 255)
                 style = Paint.Style.STROKE
                 strokeWidth = 4f
-        }
+            }
             canvas.drawRect(hitboxRect, debugPaint)
         }
     }
@@ -2123,11 +2155,23 @@ class GameView @JvmOverloads constructor(
             
             // Отрисовываем босса во всех фазах кроме EXPLODING и FINISHED
             if (!isBossDeathActive || bossDeathPhase == BossDeathPhase.GLOWING || bossDeathPhase == BossDeathPhase.STOPPING) {
-                // Отрисовываем анимированного босса
+                // Отрисовываем анимированного босса с плавным переходом к планированию
                 if (::bossBitmaps.isInitialized) {
                     val frameToShow = if (boss.isMovingDown) 0 else boss.animationFrame
                     if (frameToShow < bossBitmaps.size) {
-                        canvas.drawBitmap(bossBitmaps[frameToShow], boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                        // Плавный переход между обычной анимацией и планированием
+                        if (boss.planningTransition > 0f && boss.planningTransition < 1f) {
+                            // Интерполируем между обычным кадром и кадром планирования
+                            val normalFrame = boss.animationFrame
+                            val planningFrame = 0
+                            val interpolatedFrame = (normalFrame * (1f - boss.planningTransition) + planningFrame * boss.planningTransition).toInt()
+                            
+                            val finalFrame = interpolatedFrame.coerceIn(0, bossBitmaps.size - 1)
+                            canvas.drawBitmap(bossBitmaps[finalFrame], boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                        } else {
+                            // Обычная отрисовка
+                            canvas.drawBitmap(bossBitmaps[frameToShow], boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
+                        }
                     } else {
                         // Fallback на основной спрайт
                         canvas.drawBitmap(bossBitmap, boss.x + shakeOffsetX, boss.y + shakeOffsetY, null)
@@ -2631,6 +2675,10 @@ class GameView @JvmOverloads constructor(
         deathCurtainProgress = 0f
         isBlackScreenActive = false
         
+        // Сбрасываем состояние управления при респауне
+        isFirstTap = true
+        lastTappedDirection = null
+        
         invalidate()
         
         // ⏰ Через паузу (как в startGameIntro) запускаем игру
@@ -2661,6 +2709,7 @@ class GameView @JvmOverloads constructor(
         lastLifeBonusScore = 0 // Сбрасываем счётчик бонусных жизней
         // minReachedRow удалена
         isFirstTap = true
+        lastTappedDirection = null
         isProcessingTap = false
         respawnProtectionFrames = 0 // Сбрасываем защиту
         enemyManager.clear()
@@ -2719,6 +2768,8 @@ class GameView @JvmOverloads constructor(
         android.util.Log.d("GameView", "🎯 Отладочный стартовый уровень (reset): $currentLevel")
         
         isLevelComplete = false
+        isFirstTap = true
+        lastTappedDirection = null
         respawnProtectionFrames = 0 // Сбрасываем защиту
         player = Player(0f, 0f)
         // 👻 СКРЫВАЕМ игрока до правильного позиционирования!
@@ -2882,6 +2933,10 @@ class GameView @JvmOverloads constructor(
         // minReachedRow удалена
         isGameOver = false
         isGameActive = false // Активируем только после интро
+        
+        // Сбрасываем состояние управления для нового старта игры
+        isFirstTap = true
+        lastTappedDirection = null
         // 👻 СКРЫВАЕМ игрока до создания и позиционирования!
         isPlayerVisible = false
         playerRow = rows - 1
@@ -3015,6 +3070,60 @@ class GameView @JvmOverloads constructor(
         postDelayed({ isProcessingTap = false }, tapTimeout)
     }
 
+    /**
+     * Создает частицы реактивной струи
+     */
+    private fun createJetParticles() {
+        if (!isFlyModeActive) return
+        
+        // Позиция реактивной струи (под персонажем, чуть дальше)
+        val jetX = player.x + player.size / 2f
+        val jetY = player.y + player.size + 20f
+        
+        // Создаем несколько частиц с разными параметрами
+        for (i in 0..2) {
+            val particle = JetParticle(
+                x = jetX + (Math.random() * 20f - 10f).toFloat(), // Случайное смещение по X
+                y = jetY,
+                velocityX = (Math.random() * 100f - 50f).toFloat(), // Случайная скорость по X
+                velocityY = 200f + (Math.random() * 100f).toFloat(), // Скорость вниз
+                alpha = 1f,
+                scale = 0.5f + (Math.random() * 1f).toFloat(),
+                life = 300f + (Math.random() * 200f).toFloat(), // Жизнь 300-500мс
+                maxLife = 500f
+            )
+            jetParticles.add(particle)
+        }
+    }
+    
+    /**
+     * Обновляет частицы реактивной струи
+     */
+    private fun updateJetParticles(deltaTime: Float) {
+        if (isFlyModeActive) {
+            // Создаем новые частицы
+            createJetParticles()
+        }
+        
+        // Обновляем существующие частицы
+        jetParticles.forEach { particle ->
+            particle.update(deltaTime)
+        }
+        
+        // Удаляем неактивные частицы
+        jetParticles.removeAll { !it.isActive() }
+    }
+    
+    /**
+     * Запускает анимацию прыжка
+     */
+    private fun startJumpAnimation() {
+        player = player.copy(
+            jumpAnimationActive = true,
+            jumpAnimationStartTime = System.currentTimeMillis()
+        )
+    }
+
     fun handleJumpButton() {
         if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         val currentTime = System.currentTimeMillis()
@@ -3097,6 +3206,9 @@ class GameView @JvmOverloads constructor(
             player.walkFrame = 0
             updatePlayerPosition()
             
+            // Запускаем анимацию прыжка
+            startJumpAnimation()
+            
             // Стикер прыжка отключается только при "длинном" прыжке (более 2 клеток)
             if (hasJumpSticker && jumpDistance > 2) {
                 hasJumpSticker = false
@@ -3138,6 +3250,29 @@ class GameView @JvmOverloads constructor(
         postDelayed({ isProcessingTap = false }, tapTimeout)
     }
 
+    /**
+     * Частица реактивной струи
+     */
+    data class JetParticle(
+        var x: Float,
+        var y: Float,
+        var velocityX: Float,
+        var velocityY: Float,
+        var alpha: Float,
+        var scale: Float,
+        var life: Float,
+        var maxLife: Float
+    ) {
+        fun update(deltaTime: Float) {
+            x += velocityX * deltaTime
+            y += velocityY * deltaTime
+            life -= deltaTime * 1000f // Уменьшаем жизнь в миллисекундах
+            alpha = (life / maxLife).coerceIn(0f, 1f)
+        }
+        
+        fun isActive(): Boolean = life > 0f
+    }
+
     data class Player(
         var x: Float,
         var y: Float,
@@ -3162,13 +3297,28 @@ class GameView @JvmOverloads constructor(
         var isWalking: Boolean = false,
         var walkFrame: Int = 0,
         var walkStartTime: Long = 0L, // Время начала анимации
-        val walkDuration: Long = 500L // Длительность всей анимации (пол секунды)
+        val walkDuration: Long = 500L, // Длительность всей анимации (пол секунды)
+        // Добавляем параметры для анимации прыжка
+        var jumpScale: Float = 1.0f,
+        var jumpAnimationActive: Boolean = false,
+        var jumpAnimationStartTime: Long = 0L,
+        // Добавляем параметры для анимации FLY
+        var flyScale: Float = 1.0f,
+        var flyAnimationActive: Boolean = false,
+        var flyAnimationStartTime: Long = 0L
     ) {
         enum class Direction {
             UP, DOWN, LEFT, RIGHT
         }
 
         val size = 48f // Размер игрока
+        
+        companion object {
+            const val JUMP_ANIMATION_DURATION = 300L // 300мс на анимацию прыжка
+            const val JUMP_SCALE_MAX = 1.3f // Максимальное увеличение при прыжке
+            const val FLY_ANIMATION_DURATION = 500L // 500мс на цикл анимации FLY
+            const val FLY_SCALE_MAX = 1.2f // Максимальное увеличение в режиме FLY
+        }
 
         fun update(currentTime: Long) {
             // Обновление поворота
@@ -3211,6 +3361,30 @@ class GameView @JvmOverloads constructor(
                 }
             }
 
+            // Обновление анимации прыжка
+            if (jumpAnimationActive) {
+                val elapsed = currentTime - jumpAnimationStartTime
+                val progress = (elapsed.toFloat() / JUMP_ANIMATION_DURATION).coerceIn(0f, 1f)
+                
+                // Плавное увеличение и уменьшение масштаба
+                jumpScale = 1.0f + (JUMP_SCALE_MAX - 1.0f) * kotlin.math.sin(progress * Math.PI).toFloat()
+                
+                if (progress >= 1f) {
+                    // Анимация завершена
+                    jumpAnimationActive = false
+                    jumpScale = 1.0f
+                }
+            }
+            
+            // Обновление анимации FLY (циклическая анимация)
+            if (flyAnimationActive) {
+                val elapsed = currentTime - flyAnimationStartTime
+                val progress = (elapsed.toFloat() / FLY_ANIMATION_DURATION).coerceIn(0f, 1f)
+                
+                // Циклическое увеличение и уменьшение масштаба
+                flyScale = 1.0f + (FLY_SCALE_MAX - 1.0f) * kotlin.math.sin(progress * Math.PI * 2).toFloat()
+            }
+            
             // Обновление анимации смерти
             if (isDead) {
                 deathRotation += 5f
@@ -3755,6 +3929,12 @@ class GameView @JvmOverloads constructor(
          player.isMoving = false // Останавливаем любое движение
          player.isWalking = false
          
+         // Запускаем анимацию FLY
+         player = player.copy(
+             flyAnimationActive = true,
+             flyAnimationStartTime = System.currentTimeMillis()
+         )
+         
          android.util.Log.d("GameView", "Активирован стикер FLY - зависание на позиции ($flyFixedX, $flyFixedY)!")
          startFlyMusic()
      }
@@ -3845,9 +4025,16 @@ class GameView @JvmOverloads constructor(
              controlsListener?.onControlsEnableChanged(false) // В сенсорных режимах кнопки отключены
          }
          
-         // Сбрасываем состояние движения
-         player.isMoving = false
-         player.isWalking = false
+         // Сбрасываем состояние движения и останавливаем анимацию FLY
+         player = player.copy(
+             isMoving = false,
+             isWalking = false,
+             flyAnimationActive = false,
+             flyScale = 1.0f
+         )
+         
+         // Очищаем частицы реактивной струи
+         jetParticles.clear()
          
          android.util.Log.d("GameView", "✅ FLY ОСТАНОВЛЕН! Игрок приземлился на позицию ($playerCol, $playerRow) координаты (${player.x}, ${player.y})")
      }
@@ -4424,7 +4611,28 @@ class GameView @JvmOverloads constructor(
             deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
             bossBoomSoundId = gameSoundPool?.load(context, R.raw.boom_boss, 1) ?: 0
             
+            // Проверяем успешность загрузки каждого звука
+            val soundStatus = mapOf(
+                "sticker" to stickerSoundId,
+                "bio" to bioStickerSoundId,
+                "jump" to jumpSoundId,
+                "jumpLong" to jumpLongSoundId,
+                "score" to scoreSoundId,
+                "enemy" to enemySoundId,
+                "dead" to deadSoundId,
+                "bossBoom" to bossBoomSoundId
+            )
+            
             android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId")
+            
+            // Логируем статус каждого звука
+            soundStatus.forEach { (name, id) ->
+                if (id > 0) {
+                    android.util.Log.d("GameView", "✅ Звук $name загружен успешно (ID: $id)")
+                } else {
+                    android.util.Log.e("GameView", "❌ ОШИБКА загрузки звука $name (ID: $id)")
+                }
+            }
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка инициализации SoundPool: ${e.message}")
         }
@@ -4443,12 +4651,20 @@ class GameView @JvmOverloads constructor(
             
             when (stickerType) {
                 Sticker.StickerType.BIO -> {
-                    gameSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
-                    android.util.Log.d("GameView", "Звук BIO стикера воспроизведен через SoundPool")
+                    if (bioStickerSoundId > 0) {
+                        gameSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
+                        android.util.Log.d("GameView", "Звук BIO стикера воспроизведен через SoundPool (ID: $bioStickerSoundId)")
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: bioStickerSoundId = $bioStickerSoundId, звук не воспроизведен")
+                    }
                 }
                 else -> {
-                    gameSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
-                    android.util.Log.d("GameView", "Звук стикера воспроизведен через SoundPool")
+                    if (stickerSoundId > 0) {
+                        gameSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
+                        android.util.Log.d("GameView", "Звук стикера воспроизведен через SoundPool (ID: $stickerSoundId)")
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: stickerSoundId = $stickerSoundId, звук не воспроизведен")
+                    }
                 }
             }
          } catch (e: Exception) {
@@ -4824,6 +5040,10 @@ class GameView @JvmOverloads constructor(
         playerCol = cols / 2
         // minReachedRow удалена - больше не нужна
         
+        // Сбрасываем состояние управления для нового уровня
+        isFirstTap = true
+        lastTappedDirection = null
+        
         // Сбрасываем скорость скроллинга
         scrollSpeed = 1f
         targetScrollSpeed = 1f
@@ -5015,8 +5235,18 @@ class GameView @JvmOverloads constructor(
             // Обновляем босса
             boss.update(deltaTime, width.toFloat(), height.toFloat(), player.x, player.y, currentTime)
             
-            // Проверяем, может ли босс атаковать
-            if (boss.canAttack()) {
+            // Инициализируем таймер атаки при переходе в фазу 3
+            if (boss.health <= 30 && boss.phase == Boss.BossPhase.PHASE_3 && lastBossAttackTime == 0L) {
+                lastBossAttackTime = currentTime
+            }
+            
+            // ПРОСТАЯ ЛОГИКА: Если здоровье ≤ 30, стреляем веером каждые 2 секунды
+            if (boss.health <= 30 && lastBossAttackTime + 2000 < currentTime && !isBossDeathActive) {
+                performBossAttack(boss)
+                lastBossAttackTime = currentTime
+            }
+            // Если здоровье > 30, используем обычную логику атак
+            else if (boss.health > 30 && boss.canAttack() && !isBossDeathActive) {
                 performBossAttack(boss)
                 boss.resetAttackTimer()
             }
@@ -5103,22 +5333,22 @@ class GameView @JvmOverloads constructor(
         
         when (bossDeathPhase) {
             BossDeathPhase.STOPPING -> {
-                // Фаза 1: Босс останавливается (0-0.2)
-                if (progress >= 0.2f) {
+                // Фаза 1: Босс останавливается (0-0.1)
+                if (progress >= 0.1f) {
                     bossDeathPhase = BossDeathPhase.GLOWING
                     android.util.Log.d("GameView", "💀 Фаза GLOWING началась")
                 }
             }
             BossDeathPhase.GLOWING -> {
-                // Фаза 2: Босс светится (0.2-0.4)
-                if (progress >= 0.4f) {
+                // Фаза 2: Босс светится (0.1-0.2)
+                if (progress >= 0.2f) {
                     bossDeathPhase = BossDeathPhase.EXPLODING
                     createBossExplosion()
                     android.util.Log.d("GameView", "💀 Фаза EXPLODING началась")
                 }
             }
             BossDeathPhase.EXPLODING -> {
-                // Фаза 3: Босс взрывается (0.4-0.7)
+                // Фаза 3: Босс взрывается (0.2-0.5)
                 if (!isBossBoomSoundPlayed) {
                     try {
                         gameSoundPool?.play(bossBoomSoundId, 1f, 1f, 1, 0, 1f)
@@ -5128,7 +5358,7 @@ class GameView @JvmOverloads constructor(
                         android.util.Log.e("GameView", "Ошибка воспроизведения звука взрыва босса: ", e)
                     }
                 }
-                bossDeathShake = (1f - (progress - 0.4f) / 0.3f).coerceIn(0f, 1f) * 10f
+                bossDeathShake = (1f - (progress - 0.2f) / 0.3f).coerceIn(0f, 1f) * 10f
                 
                 // Обновляем частицы
                 bossDeathParticles.forEach { particle ->
@@ -5136,21 +5366,21 @@ class GameView @JvmOverloads constructor(
                 }
                 bossDeathParticles.removeAll { !it.isActive() }
                 
-                if (progress >= 0.7f) {
+                if (progress >= 0.5f) {
                     bossDeathPhase = BossDeathPhase.VICTORY
                     android.util.Log.d("GameView", "💀 Фаза VICTORY началась")
                 }
             }
             BossDeathPhase.VICTORY -> {
-                // Фаза 4: Показываем текст "VICTORY" (0.7-0.9)
-                bossVictoryTextAlpha = ((progress - 0.7f) / 0.2f).coerceIn(0f, 1f)
-                if (progress >= 0.9f) {
+                // Фаза 4: Показываем текст "VICTORY" (0.5-0.6) - 1.5 секунды показа
+                bossVictoryTextAlpha = ((progress - 0.5f) / 0.1f).coerceIn(0f, 1f)
+                if (progress >= 0.6f) {
                     bossDeathPhase = BossDeathPhase.FINISHED
                     android.util.Log.d("GameView", "💀 Фаза FINISHED началась")
                 }
             }
             BossDeathPhase.FINISHED -> {
-                // Фаза 5: Пауза для наслаждения победой (0.9-1.0)
+                // Фаза 5: Пауза для наслаждения победой (0.6-1.0)
                 if (progress >= 1.0f) {
                     // Анимация завершена
                     isBossDeathActive = false
@@ -5233,7 +5463,28 @@ class GameView @JvmOverloads constructor(
      */
     private fun performBossAttack(boss: Boss) {
         playBossShootSound()
-        android.util.Log.d("GameView", "🎯 Атака босса: позиция босса (${boss.x}, ${boss.y}), позиция игрока (${player.x}, ${player.y})")
+        
+        // Если здоровье ≤ 30, ВСЕГДА используем веерный выстрел
+        if (boss.health <= 30) {
+            // Веерный выстрел из центра спрайта босса
+            val bossCenterX = boss.x + Boss.SIZE / 2f
+            val bossCenterY = boss.y + Boss.SIZE / 2f
+
+            for (i in 0..4) {
+                val angle = (i - 2) * 0.3f // -0.6 до 0.6 радиан
+                val projectile = BossProjectile(
+                    id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt() + i,
+                    x = bossCenterX - BossProjectile.SIZE / 2f,
+                    y = bossCenterY - BossProjectile.SIZE / 2f,
+                    velocityX = sin(angle) * 200f,
+                    velocityY = cos(angle) * 200f + 100f
+                )
+                android.util.Log.d("GameView", "🎯 ВЕЕРНЫЙ СНАРЯД $i: угол ${angle}рад, скорость (${projectile.velocityX}, ${projectile.velocityY})")
+                bossProjectiles.add(projectile)
+            }
+            return
+        }
+        
         when (boss.phase) {
             Boss.BossPhase.PHASE_1 -> {
                 // Одиночный выстрел в игрока из центра спрайта босса
@@ -5274,20 +5525,8 @@ class GameView @JvmOverloads constructor(
                 bossProjectiles.add(projectile2)
             }
             Boss.BossPhase.PHASE_3 -> {
-                // Веерный выстрел из центра спрайта босса
-                val bossCenterX = boss.x + Boss.SIZE / 2f
-                val bossCenterY = boss.y + Boss.SIZE / 2f
-                for (i in 0..4) {
-                    val angle = (i - 2) * 0.3f // -0.6 до 0.6 радиан
-                    val projectile = BossProjectile(
-                        id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt() + i,
-                        x = bossCenterX - BossProjectile.SIZE / 2f,
-                        y = bossCenterY - BossProjectile.SIZE / 2f,
-                        velocityX = sin(angle) * 200f,
-                        velocityY = cos(angle) * 200f + 100f
-                    )
-                    bossProjectiles.add(projectile)
-                }
+                // Эта логика больше не используется - веерные выстрелы обрабатываются выше
+                // Оставляем пустым для совместимости
             }
             else -> {} // INTRO и DEFEATED не атакуют
         }

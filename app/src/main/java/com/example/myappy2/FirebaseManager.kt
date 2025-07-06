@@ -14,6 +14,8 @@ data class HighScore(
 class FirebaseManager {
     private val db = FirebaseFirestore.getInstance()
     private val collectionName = "high_scores"
+    private val PREFS_NAME = "PlayerPrefs"
+    private val KEY_LAST_PLAYER_NAME = "last_player_name"
     
     /**
      * Сохраняет новый рекорд
@@ -78,5 +80,50 @@ class FirebaseManager {
             e.printStackTrace()
             false
         }
+    }
+    
+    /**
+     * Проверяет, попадает ли счет в топ-10
+     */
+    suspend fun isTop10Score(score: Int): Boolean {
+        return try {
+            val top10Scores = db.collection(collectionName)
+                .orderBy("score", Query.Direction.DESCENDING)
+                .limit(10)
+                .get()
+                .await()
+            
+            if (top10Scores.isEmpty) {
+                true // Если нет рекордов, то любой счет попадает в топ-10
+            } else {
+                // Если в топ-10 меньше 10 записей, то любой счет попадает
+                if (top10Scores.size() < 10) {
+                    true
+                } else {
+                    // Проверяем, больше ли счет чем 10-й результат
+                    val tenthScore = top10Scores.documents.last().toObject(HighScore::class.java)?.score ?: 0
+                    score >= tenthScore
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+    
+    /**
+     * Сохраняет последнее имя игрока в SharedPreferences
+     */
+    fun saveLastPlayerName(context: android.content.Context, playerName: String) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_LAST_PLAYER_NAME, playerName).apply()
+    }
+    
+    /**
+     * Получает последнее имя игрока из SharedPreferences
+     */
+    fun getLastPlayerName(context: android.content.Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        return prefs.getString(KEY_LAST_PLAYER_NAME, "Player") ?: "Player"
     }
 } 
