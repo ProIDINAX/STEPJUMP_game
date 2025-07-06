@@ -3,7 +3,6 @@ package com.example.myappy2
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -58,6 +57,11 @@ class HighScoreActivity : AppCompatActivity() {
         }
     }
     
+    override fun onResume() {
+        super.onResume()
+        updateTexts()
+    }
+    
     private fun updateTexts() {
         titleText.text = localizationManager.getString("records")
         backButton.text = localizationManager.getString("back")
@@ -79,19 +83,11 @@ class HighScoreActivity : AppCompatActivity() {
                 loadingIndicator.visibility = android.view.View.GONE
                 recyclerView.visibility = android.view.View.VISIBLE
                 
-                if (scores.isEmpty()) {
-                    Toast.makeText(this@HighScoreActivity, 
-                        "Пока нет рекордов", Toast.LENGTH_SHORT).show()
-                }
-                
                 adapter.updateScores(scores)
             } catch (e: Exception) {
                 // Скрываем индикатор при ошибке
                 loadingIndicator.visibility = android.view.View.GONE
                 recyclerView.visibility = android.view.View.VISIBLE
-                
-                Toast.makeText(this@HighScoreActivity, 
-                    "Ошибка загрузки рекордов: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }

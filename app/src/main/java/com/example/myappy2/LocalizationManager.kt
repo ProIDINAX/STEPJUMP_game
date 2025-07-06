@@ -82,6 +82,7 @@ class LocalizationManager(private val context: Context) {
         "start_game" to mapOf(LANG_RUSSIAN to "НАЧАТЬ ИГРУ", LANG_ENGLISH to "START GAME"),
         "records" to mapOf(LANG_RUSSIAN to "РЕКОРДЫ", LANG_ENGLISH to "RECORDS"),
         "settings" to mapOf(LANG_RUSSIAN to "НАСТРОЙКИ", LANG_ENGLISH to "SETTINGS"),
+        "how_to_play" to mapOf(LANG_RUSSIAN to "КАК ИГРАТЬ", LANG_ENGLISH to "HOW TO PLAY"),
         "exit" to mapOf(LANG_RUSSIAN to "ВЫХОД", LANG_ENGLISH to "EXIT"),
         
         // Строка состояния игры

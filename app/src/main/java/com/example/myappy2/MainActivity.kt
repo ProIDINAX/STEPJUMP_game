@@ -277,6 +277,9 @@ class MainActivity : AppCompatActivity() {
         
         // 🎵 Запускаем фоновую музыку меню
         startMenuMusic()
+
+        // В onCreate инициализация:
+        binding.buttonHowToPlay.text = localizationManager.getString("how_to_play")
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -303,7 +306,7 @@ class MainActivity : AppCompatActivity() {
         binding.startButton.text = localizationManager.getString("start_game")
         binding.recordsButton.text = localizationManager.getString("records") 
         binding.buttonSettings.text = localizationManager.getString("settings")
-        binding.buttonHowToPlay.text = getString(R.string.how_to_play)
+        binding.buttonHowToPlay.text = localizationManager.getString("how_to_play")
         binding.exitButton.text = localizationManager.getString("exit")
     }
 
@@ -555,6 +558,17 @@ class MainActivity : AppCompatActivity() {
         if (binding.root.findViewById<View>(R.id.menuLayout).visibility == View.VISIBLE) {
             startMenuMusic()
         }
+        
+        // Обновляем тексты кнопок при возвращении в приложение (например, после смены языка)
+        updateButtonTexts()
+    }
+    
+    private fun updateButtonTexts() {
+        binding.startButton.text = localizationManager.getString("start_game")
+        binding.recordsButton.text = localizationManager.getString("records")
+        binding.buttonSettings.text = localizationManager.getString("settings")
+        binding.buttonHowToPlay.text = localizationManager.getString("how_to_play")
+        binding.exitButton.text = localizationManager.getString("exit")
     }
     
     override fun onDestroy() {

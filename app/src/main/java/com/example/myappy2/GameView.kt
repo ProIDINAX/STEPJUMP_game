@@ -144,7 +144,7 @@ class GameView @JvmOverloads constructor(
     private var scoreAnimationActive = false // Флаг активной анимации очков
     private var scoreAnimationStartTime = 0L // Время начала анимации очков
     private var initialScore = 0 // Начальный счёт для анимации
-    private var targetScore = 0 // Целевой счёт для анимации  
+    private var targetScore = 0 // Целевой счёт для анимации
     private var currentAnimatedScore = 0 // Текущий анимированный счёт
     private var visualScore = 0 // Визуальный счетчик для отображения
 
@@ -415,6 +415,8 @@ class GameView @JvmOverloads constructor(
     private var scoreSoundId: Int = 0 // ID звука очков
     private var enemySoundId: Int = 0 // ID звука врага
     private var deadSoundId: Int = 0 // ID звука смерти
+    private var bossBoomSoundId: Int = 0 // ID звука взрыва босса
+    private var isBossBoomSoundPlayed = false // Флаг для однократного воспроизведения звука взрыва босса
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -820,68 +822,6 @@ class GameView @JvmOverloads constructor(
     /**
      * Создает второй космический фон (альтернативный дизайн)
      */
-    /**
-     * Проверяет и начисляет жизни за каждую тысячу очков
-     */
-    private fun checkScoreLifeBonus() {
-        val currentThousands = score / 1000
-        val lastThousands = lastLifeBonusScore / 1000
-        
-        if (currentThousands > lastThousands) {
-            val bonusLives = currentThousands - lastThousands
-            lives += bonusLives.toInt()
-            lastLifeBonusScore = currentThousands * 1000
-            
-            android.util.Log.d("GameView", "🎉 БОНУС ЖИЗНИ! Набрано ${currentThousands * 1000} очков. Добавлено жизней: $bonusLives. Всего жизней: $lives")
-            
-            // Тройной звук score.wav
-            playTripleScoreSound()
-        }
-    }
-    
-    /**
-     * Воспроизводит тройной звук score.wav для бонуса жизни
-     */
-    private fun playTripleScoreSound() {
-        try {
-            // Первый звук
-            val scorePlayer1 = MediaPlayer.create(context, R.raw.score)
-            scorePlayer1?.apply {
-                setOnCompletionListener { it.release() }
-                start()
-            }
-            
-            // Второй звук с задержкой 200мс
-            handler.postDelayed({
-                try {
-                    val scorePlayer2 = MediaPlayer.create(context, R.raw.score)
-                    scorePlayer2?.apply {
-                        setOnCompletionListener { it.release() }
-                        start()
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("GameView", "Ошибка воспроизведения второго звука score.wav: ${e.message}")
-                }
-            }, 200)
-            
-            // Третий звук с задержкой 400мс
-            handler.postDelayed({
-                try {
-                    val scorePlayer3 = MediaPlayer.create(context, R.raw.score)
-                    scorePlayer3?.apply {
-                        setOnCompletionListener { it.release() }
-                        start()
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("GameView", "Ошибка воспроизведения третьего звука score.wav: ${e.message}")
-                }
-            }, 400)
-            
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения тройного звука score.wav: ${e.message}")
-        }
-    }
-
     private fun createSpace2Background(w: Int, h: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
@@ -1046,6 +986,68 @@ class GameView @JvmOverloads constructor(
         }
         
         return bitmap
+    }
+
+    /**
+     * Проверяет и начисляет жизни за каждую тысячу очков
+     */
+    private fun checkScoreLifeBonus() {
+        val currentThousands = score / 1000
+        val lastThousands = lastLifeBonusScore / 1000
+        
+        if (currentThousands > lastThousands) {
+            val bonusLives = currentThousands - lastThousands
+            lives += bonusLives.toInt()
+            lastLifeBonusScore = currentThousands * 1000
+            
+            android.util.Log.d("GameView", "🎉 БОНУС ЖИЗНИ! Набрано ${currentThousands * 1000} очков. Добавлено жизней: $bonusLives. Всего жизней: $lives")
+            
+            // Тройной звук score.wav
+            playTripleScoreSound()
+        }
+    }
+
+    /**
+     * Воспроизводит тройной звук score.wav для бонуса жизни
+     */
+    private fun playTripleScoreSound() {
+        try {
+            // Первый звук
+            val scorePlayer1 = MediaPlayer.create(context, R.raw.score)
+            scorePlayer1?.apply {
+                setOnCompletionListener { it.release() }
+                start()
+            }
+            
+            // Второй звук с задержкой 200мс
+            handler.postDelayed({
+                try {
+                    val scorePlayer2 = MediaPlayer.create(context, R.raw.score)
+                    scorePlayer2?.apply {
+                        setOnCompletionListener { it.release() }
+                        start()
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка воспроизведения второго звука score.wav: ${e.message}")
+                }
+            }, 200)
+            
+            // Третий звук с задержкой 400мс
+            handler.postDelayed({
+                try {
+                    val scorePlayer3 = MediaPlayer.create(context, R.raw.score)
+                    scorePlayer3?.apply {
+                        setOnCompletionListener { it.release() }
+                        start()
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка воспроизведения третьего звука score.wav: ${e.message}")
+                }
+            }, 400)
+            
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения тройного звука score.wav: ${e.message}")
+        }
     }
 
     init {
@@ -1444,8 +1446,8 @@ class GameView @JvmOverloads constructor(
                     
                     // Затем рисуем основной текст поверх тени
                     val jumpModePaint = Paint().apply {
-                        // Цвет зависит от источника: желтый для настроек, зеленый для стикера
-                        color = if (hasJumpSticker) Color.GREEN else Color.YELLOW
+                        // Белый цвет для надписи супер-прыжка
+                        color = Color.WHITE
                         textSize = 48f
                         textAlign = Paint.Align.CENTER
                         isFakeBoldText = true
@@ -2575,13 +2577,12 @@ class GameView @JvmOverloads constructor(
             // На обычных уровнях воспроизводим интро-звук
         try {
             mediaPlayer?.release()
-            mediaPlayer = MediaPlayer.create(context, R.raw.start)
-                mediaPlayer?.apply {
-                    setOnCompletionListener { 
-                        it.release()
-                    }
-                    start()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start).apply {
+                setOnCompletionListener { 
+                    it.release()
                 }
+                start()
+            }
         } catch (e: Exception) {}
         }
         
@@ -2913,13 +2914,12 @@ class GameView @JvmOverloads constructor(
             // На обычных уровнях воспроизводим интро-звук
         try {
             mediaPlayer?.release()
-            mediaPlayer = MediaPlayer.create(context, R.raw.start)
-                mediaPlayer?.apply {
-                    setOnCompletionListener { 
-                        it.release()
-                    }
-                    start()
+            mediaPlayer = MediaPlayer.create(context, R.raw.start).apply {
+                setOnCompletionListener { 
+                    it.release()
                 }
+                start()
+            }
             startSoundPlayed = true
         } catch (e: Exception) {}
         }
@@ -3972,6 +3972,13 @@ class GameView @JvmOverloads constructor(
                 start()
             }
             android.util.Log.d("GameView", "💀 Звук смерти босса воспроизведен")
+            // Воспроизводим звук взрыва босса через SoundPool
+            try {
+                gameSoundPool?.play(bossBoomSoundId, 1f, 1f, 1, 0, 1f)
+                android.util.Log.d("GameView", "💥 Звук взрыва босса воспроизведен через SoundPool")
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка воспроизведения звука взрыва босса: ", e)
+            }
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка воспроизведения звука смерти босса: ${e.message}")
         }
@@ -4290,17 +4297,17 @@ class GameView @JvmOverloads constructor(
              return
          }
          
-                 // ФАЗА 5: Все анимации завершены, запускаем переход к следующему уровню
-        if (isScoreAnimationStarted && !scoreAnimationActive) {
-            android.util.Log.d("GameView", "📍 ФАЗА 5: Анимации завершены, запускаем completeLevel() и ОТКЛЮЧАЕМ updateAutoComplete")
-            isPlayerTransferCompleted = false
-            isScoreAnimationStarted = false
-            isAutoCompleteActive = false // ОТКЛЮЧАЕМ updateAutoComplete - шторка будет управляться отдельно
-            isAutoCompleteFinished = true // НА ВСЯКИЙ СЛУЧАЙ
-            completeLevel()
-            invalidate() // Принудительная перерисовка после завершения анимаций
-            return
-        }
+         // ФАЗА 5: Все анимации завершены, запускаем переход к следующему уровню
+         if (isScoreAnimationStarted && !scoreAnimationActive) {
+             android.util.Log.d("GameView", "📍 ФАЗА 5: Анимации завершены, запускаем completeLevel() и ОТКЛЮЧАЕМ updateAutoComplete")
+             isPlayerTransferCompleted = false
+             isScoreAnimationStarted = false
+             isAutoCompleteActive = false // ОТКЛЮЧАЕМ updateAutoComplete - шторка будет управляться отдельно
+             isAutoCompleteFinished = true // НА ВСЯКИЙ СЛУЧАЙ
+             completeLevel()
+             invalidate() // Принудительная перерисовка после завершения анимаций
+             return
+         }
      }
      
      /**
@@ -4415,8 +4422,9 @@ class GameView @JvmOverloads constructor(
             scoreSoundId = gameSoundPool?.load(context, R.raw.score, 1) ?: 0
             enemySoundId = gameSoundPool?.load(context, R.raw.enemy, 1) ?: 0
             deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
+            bossBoomSoundId = gameSoundPool?.load(context, R.raw.boom_boss, 1) ?: 0
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка инициализации SoundPool: ${e.message}")
         }
@@ -4872,11 +4880,10 @@ class GameView @JvmOverloads constructor(
             // На обычных уровнях воспроизводим интро-звук
         try {
             mediaPlayer?.release()
-            mediaPlayer = MediaPlayer.create(context, R.raw.start)
-            mediaPlayer?.apply {
-                    setOnCompletionListener { 
-                        it.release()
-                    }
+            mediaPlayer = MediaPlayer.create(context, R.raw.start).apply {
+                setOnCompletionListener { 
+                    it.release()
+                }
                 start()
             }
             android.util.Log.d("GameView", "Музыка start.wav воспроизведена для нового уровня $currentLevel")
@@ -5064,6 +5071,7 @@ class GameView @JvmOverloads constructor(
      */
     private fun startBossDeathAnimation() {
         isBossDeathActive = true
+        isBossBoomSoundPlayed = false // сбрасываем флаг для звука взрыва босса
         bossDeathStartTime = System.currentTimeMillis()
         bossDeathPhase = BossDeathPhase.STOPPING
         bossDeathParticles.clear()
@@ -5111,6 +5119,15 @@ class GameView @JvmOverloads constructor(
             }
             BossDeathPhase.EXPLODING -> {
                 // Фаза 3: Босс взрывается (0.4-0.7)
+                if (!isBossBoomSoundPlayed) {
+                    try {
+                        gameSoundPool?.play(bossBoomSoundId, 1f, 1f, 1, 0, 1f)
+                        isBossBoomSoundPlayed = true
+                        android.util.Log.d("GameView", "💥 Звук взрыва босса воспроизведен через SoundPool")
+                    } catch (e: Exception) {
+                        android.util.Log.e("GameView", "Ошибка воспроизведения звука взрыва босса: ", e)
+                    }
+                }
                 bossDeathShake = (1f - (progress - 0.4f) / 0.3f).coerceIn(0f, 1f) * 10f
                 
                 // Обновляем частицы
