@@ -114,6 +114,7 @@ class GameView @JvmOverloads constructor(
     private var isFlyModeActive = false // Флаг режима левитации
     private var flyMusicPlayer: MediaPlayer? = null // Плеер для музыки полета
     private var bossMusicPlayer: MediaPlayer? = null // Плеер для музыки босса
+    private var bossMusicPosition: Int = 0 // Позиция воспроизведения музыки босса
     private var bossHitPlayer: MediaPlayer? = null // Плеер для звука попадания по боссу
     private var bossDeadPlayer: MediaPlayer? = null // Плеер для звука смерти босса
     private var bossShootPlayer: MediaPlayer? = null // Плеер для звука стрельбы босса
@@ -413,6 +414,12 @@ class GameView @JvmOverloads constructor(
     private var gameSoundPool: SoundPool? = null // Пул звуков для игры
     private var stickerSoundId: Int = 0 // ID обычного звука стикера
     private var bioStickerSoundId: Int = 0 // ID звука BIO стикера
+    private var bonusStickerSoundId: Int = 0 // ID звука BONUS стикера
+    private var fruitStickerSoundId: Int = 0 // ID звука FRUIT стикера
+    private var weedStickerSoundId: Int = 0 // ID звука WEED стикера
+    private var flyStickerSoundId: Int = 0 // ID звука FLY стикера
+    private var speedStickerSoundId: Int = 0 // ID звука SPEED стикера
+    private var lifeStickerSoundId: Int = 0 // ID звука LIFE стикера
     private var jumpSoundId: Int = 0 // ID звука прыжка
     private var jumpLongSoundId: Int = 0 // ID звука длинного прыжка
     private var scoreSoundId: Int = 0 // ID звука очков
@@ -1786,6 +1793,16 @@ class GameView @JvmOverloads constructor(
         // Во время анимации смерти freeze всего, кроме вращения игрока
         if (isDeathAnimationActive) {
             player.update(System.currentTimeMillis())
+            // Проверяем, не закончилась ли анимация смерти
+            val elapsed = System.currentTimeMillis() - deathAnimationStartTime
+            if (elapsed >= deathAnimationDuration) {
+                isDeathAnimationActive = false
+                isPlayerVisible = false
+                isDeathCurtainActive = true
+                deathCurtainStartTime = System.currentTimeMillis()
+                deathCurtainProgress = 0f
+                android.util.Log.d("GameView", "Анимация смерти завершена, запускаем шторку")
+            }
             return
         }
         // Во время анимации шторки смерти freeze всего
@@ -1812,7 +1829,28 @@ class GameView @JvmOverloads constructor(
             return
         }
 
-        if (!isGameActive || isPaused) return
+        if (!isGameActive || isPaused) {
+            // Если игра не активна или на паузе, только обновляем анимации, которые должны продолжаться
+            if (isDeathCurtainActive) {
+                val elapsed = System.currentTimeMillis() - deathCurtainStartTime
+                deathCurtainProgress = min(1f, elapsed.toFloat() / deathCurtainDuration)
+                if (deathCurtainProgress >= 1f) {
+                    isDeathCurtainActive = false
+                    isBlackScreenActive = true
+                    blackScreenStartTime = System.currentTimeMillis()
+                    android.util.Log.d("GameView", "Шторка смерти завершена, запускаем черный экран")
+                }
+            }
+            if (isBlackScreenActive) {
+                val elapsed = System.currentTimeMillis() - blackScreenStartTime
+                if (elapsed >= blackScreenDuration) {
+                    isBlackScreenActive = false
+                    respawnPlayer()
+                    android.util.Log.d("GameView", "Черный экран завершен, запускаем респаун")
+                }
+            }
+            return
+        }
         
         // Обновляем фоновые эффекты
         updateBackgroundTransition()
@@ -1850,8 +1888,10 @@ class GameView @JvmOverloads constructor(
             // Проверка столкновения с врагами (только в обычном режиме)
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
                 android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
-                gameOver()
-                return
+                if (!isLevelComplete) {
+                    gameOver()
+                    return
+                }
             }
         }
         
@@ -1944,8 +1984,10 @@ class GameView @JvmOverloads constructor(
                 if (playerRow < 0) {
                     // Если по какой-то причине ушли ниже 0 - Game Over
                     android.util.Log.d("GameView", "playerRow < 0, вызываем gameOver()")
-                    gameOver()
-                    return
+                    if (!isLevelComplete) {
+                        gameOver()
+                        return
+                    }
                 }
                 // Обновляем позицию только при переходе через границу клетки
                 if (!player.isMoving) {
@@ -2031,7 +2073,7 @@ class GameView @JvmOverloads constructor(
         }
 
         // Проверка выхода за пределы экрана (БЛОКИРОВАНО во время автозавершения, FLY, анимации переноса и шторки)
-        if (!isFlyModeActive && !isPlayerTransferActive && !isAutoCompleteActive && !isCurtainActive && (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
+        if (!isFlyModeActive && !isPlayerTransferActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete && (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
             player.y < 0 || player.y + player.size > height)) {
             android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}")
             gameOver()
@@ -2039,7 +2081,7 @@ class GameView @JvmOverloads constructor(
         }
 
         // Проверка столкновения с платформами (БЛОКИРОВАНО во время автозавершения, FLY и шторки завершения)
-        if (!isFlyModeActive && !isAutoCompleteActive && !isCurtainActive) {
+        if (!isFlyModeActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete) {
             val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
             if (currentCell == null || !currentCell.isPlatform) {
                 // Проверяем защиту от мгновенной смерти после респауна
@@ -2468,8 +2510,8 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun gameOver() {
-        android.util.Log.d("GameView", "🔥 GAME OVER вызван! FLY=$isFlyModeActive, playerRow=$playerRow, playerCol=$playerCol, autoComplete=$isAutoCompleteActive")
-        if (!player.isDead) {
+        android.util.Log.d("GameView", "🔥 GAME OVER вызван! FLY=$isFlyModeActive, playerRow=$playerRow, playerCol=$playerCol, autoComplete=$isAutoCompleteActive, lives=$lives, isLevelComplete=$isLevelComplete")
+        if (!player.isDead && !isDeathAnimationActive && !isLevelComplete) {
             // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при смерти!
             controlsListener?.onControlsEnableChanged(false)
             
@@ -2498,8 +2540,9 @@ class GameView @JvmOverloads constructor(
                 stopBossMusic()
             }
             
-            // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь сразу при смерти!
+            // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь только один раз!
             lives--
+            android.util.Log.d("GameView", "💔 Жизнь списана, осталось: $lives")
             
             player.isDead = true
             player.deathRotation = 0f
@@ -2514,15 +2557,10 @@ class GameView @JvmOverloads constructor(
                     isDeadSoundPlayed = true
                 } catch (e: Exception) {}
             }
-            // НЕ запускаем шторку сразу!
-            handler.postDelayed({
-                isDeathAnimationActive = false
-                // 💀 СКРЫВАЕМ игрока после анимации смерти!
-                isPlayerVisible = false
-                isDeathCurtainActive = true
-                deathCurtainStartTime = System.currentTimeMillis()
-                deathCurtainProgress = 0f
-            }, deathAnimationDuration)
+            // Анимация смерти будет завершена в методе update() по времени
+            android.util.Log.d("GameView", "Анимация смерти запущена, длительность: ${deathAnimationDuration}мс")
+        } else {
+            android.util.Log.d("GameView", "Игрок уже мертв, анимация смерти активна или уровень завершен, gameOver() пропущен")
         }
     }
 
@@ -2537,6 +2575,18 @@ class GameView @JvmOverloads constructor(
             gameOverStartTime = System.currentTimeMillis()
             isGameActive = false
             isGameOver = true
+            
+            // Останавливаем музыку уровня при game over
+            if (isBossLevel) {
+                stopBossMusic()
+                android.util.Log.d("GameView", "🎵 Музыка босса остановлена при game over")
+            } else {
+                // Останавливаем обычную музыку уровня
+                mediaPlayer?.stop()
+                mediaPlayer?.release()
+                mediaPlayer = null
+                android.util.Log.d("GameView", "🎵 Музыка уровня остановлена при game over")
+            }
             
             // Полностью очищаем эффект WEED при game over
             if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
@@ -2560,7 +2610,9 @@ class GameView @JvmOverloads constructor(
                     }
                     gameOverPlayer?.start()
                     gameOverSoundPlayed = true
+                    android.util.Log.d("GameView", "Музыка GAME OVER запущена")
                 } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка воспроизведения музыки GAME OVER: ${e.message}")
                     // Если звук не удалось воспроизвести, переходим в меню через 3 секунды
                     handler.postDelayed({
                         gameOverListener?.onGameOver(score, false)
@@ -2616,6 +2668,7 @@ class GameView @JvmOverloads constructor(
         // 🎵 Воспроизводим музыку старта (пропускаем интро на босс-уровнях)
         if (isBossLevel) {
             // На босс-уровнях сразу запускаем босс-музыку
+            bossMusicPosition = 0 // Сбрасываем позицию при респауне
             startBossMusic()
             android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу после респауна")
         } else {
@@ -2644,6 +2697,8 @@ class GameView @JvmOverloads constructor(
         if (isBossLevel) {
             android.util.Log.d("GameView", "🎮 Сбрасываем позицию босса при респауне для уровня $currentLevel")
             resetBossPosition()
+            // Сбрасываем позицию музыки при респауне
+            bossMusicPosition = 0
         }
         
         player.isDead = false
@@ -2853,6 +2908,15 @@ class GameView @JvmOverloads constructor(
                     update()
                     invalidate()
                     handler.postDelayed(this, 16) // ~60 FPS
+                } else if (isPaused) {
+                    // Если игра на паузе, но цикл все еще активен, просто перерисовываем экран
+                    invalidate()
+                    handler.postDelayed(this, 16) // ~60 FPS
+                } else if (isDeathAnimationActive || isDeathCurtainActive || isBlackScreenActive) {
+                    // Если идет анимация смерти, обновляем только анимацию
+                    update()
+                    invalidate()
+                    handler.postDelayed(this, 16) // ~60 FPS
                 }
             }
         })
@@ -2934,6 +2998,10 @@ class GameView @JvmOverloads constructor(
         lastLifeBonusScore = 0 // Сбрасываем счётчик бонусных жизней
         // minReachedRow удалена
         isGameOver = false
+        isGameOverScreenActive = false // Сбрасываем экран GAME OVER
+        gameOverSoundPlayed = false // Сбрасываем флаг музыки GAME OVER
+        gameOverPlayer?.release() // Останавливаем музыку GAME OVER
+        gameOverPlayer = null
         isGameActive = false // Активируем только после интро
         
         // Сбрасываем состояние управления для нового старта игры
@@ -2964,6 +3032,7 @@ class GameView @JvmOverloads constructor(
         // Воспроизводим звук старта (пропускаем интро на босс-уровнях)
         if (isBossLevel) {
             // На босс-уровнях сразу запускаем босс-музыку
+            bossMusicPosition = 0 // Сбрасываем позицию при старте игры
             startBossMusic()
             android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу при старте игры")
             startSoundPlayed = true
@@ -4049,7 +4118,7 @@ class GameView @JvmOverloads constructor(
              // Останавливаем предыдущую музыку полета
              stopFlyMusic()
              
-             flyMusicPlayer = MediaPlayer.create(context, R.raw.fly)
+             flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
              flyMusicPlayer?.apply {
                  isLooping = true // Зацикливаем музыку до конца уровня
                  start()
@@ -4082,16 +4151,29 @@ class GameView @JvmOverloads constructor(
      * Запускает музыку босса
      */
     private fun startBossMusic() {
+        startBossMusicWithPosition(0) // Запускаем с начала
+    }
+    
+    private fun startBossMusicWithPosition(position: Int) {
         try {
+            // Проверяем, не играет ли уже музыка босса
+            if (bossMusicPlayer?.isPlaying == true) {
+                android.util.Log.d("GameView", "Музыка босса уже играет, пропускаем запуск")
+                return
+            }
+            
             // Останавливаем предыдущую музыку босса
             stopBossMusic()
             
-            // Пока используем существующий файл, но можно заменить на boss_music.mp3
+            // Создаем новый плеер для музыки босса
             bossMusicPlayer = MediaPlayer.create(context, R.raw.boss_music)
             bossMusicPlayer?.apply {
                 isLooping = true // Зацикливаем музыку до конца уровня
+                seekTo(position) // Устанавливаем позицию воспроизведения
                 start()
-                android.util.Log.d("GameView", "Музыка босса запущена")
+                android.util.Log.d("GameView", "Музыка босса запущена с позиции ${position}мс")
+            } ?: run {
+                android.util.Log.e("GameView", "Не удалось создать MediaPlayer для музыки босса")
             }
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка запуска музыки босса: ${e.message}")
@@ -4110,9 +4192,13 @@ class GameView @JvmOverloads constructor(
                 release()
             }
             bossMusicPlayer = null
+            bossMusicPosition = 0 // Сбрасываем позицию при остановке
             android.util.Log.d("GameView", "Музыка босса остановлена")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка остановки музыки босса: ${e.message}")
+            // Принудительно обнуляем плеер при ошибке
+            bossMusicPlayer = null
+            bossMusicPosition = 0
         }
     }
     
@@ -4361,7 +4447,7 @@ class GameView @JvmOverloads constructor(
      private fun playWeedSound() {
          try {
              weedSoundPlayer?.release()
-             weedSoundPlayer = MediaPlayer.create(context, R.raw.weed)
+             weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
              weedSoundPlayer?.apply {
                  isLooping = false // Играем ОДИН раз без зацикливания
                  start()
@@ -4377,7 +4463,7 @@ class GameView @JvmOverloads constructor(
       */
      private fun getWeedMusicDuration(): Long {
          return try {
-             val tempPlayer = MediaPlayer.create(context, R.raw.weed)
+                             val tempPlayer = MediaPlayer.create(context, R.raw.weed_music)
              val duration = tempPlayer?.duration?.toLong() ?: 16000L // По умолчанию 16 секунд
              tempPlayer?.release()
              android.util.Log.d("GameView", "🎵 Длительность музыки WEED: ${duration}мс (${duration/1000}с)")
@@ -4606,6 +4692,12 @@ class GameView @JvmOverloads constructor(
             // Загружаем звуки
             stickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0
             bioStickerSoundId = gameSoundPool?.load(context, R.raw.bio, 1) ?: 0
+            bonusStickerSoundId = gameSoundPool?.load(context, R.raw.bonus, 1) ?: 0
+            fruitStickerSoundId = gameSoundPool?.load(context, R.raw.fruit, 1) ?: 0
+            weedStickerSoundId = gameSoundPool?.load(context, R.raw.weed, 1) ?: 0
+            flyStickerSoundId = gameSoundPool?.load(context, R.raw.fly, 1) ?: 0
+            speedStickerSoundId = gameSoundPool?.load(context, R.raw.speed, 1) ?: 0
+            lifeStickerSoundId = gameSoundPool?.load(context, R.raw.life, 1) ?: 0
             jumpSoundId = gameSoundPool?.load(context, R.raw.jump, 1) ?: 0
             jumpLongSoundId = gameSoundPool?.load(context, R.raw.jump_long, 1) ?: 0
             scoreSoundId = gameSoundPool?.load(context, R.raw.score, 1) ?: 0
@@ -4617,6 +4709,12 @@ class GameView @JvmOverloads constructor(
             val soundStatus = mapOf(
                 "sticker" to stickerSoundId,
                 "bio" to bioStickerSoundId,
+                "bonus" to bonusStickerSoundId,
+                "fruit" to fruitStickerSoundId,
+                "weed" to weedStickerSoundId,
+                "fly" to flyStickerSoundId,
+                "speed" to speedStickerSoundId,
+                "life" to lifeStickerSoundId,
                 "jump" to jumpSoundId,
                 "jumpLong" to jumpLongSoundId,
                 "score" to scoreSoundId,
@@ -4625,7 +4723,7 @@ class GameView @JvmOverloads constructor(
                 "bossBoom" to bossBoomSoundId
             )
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId")
             
             // Логируем статус каждого звука
             soundStatus.forEach { (name, id) ->
@@ -4640,33 +4738,107 @@ class GameView @JvmOverloads constructor(
         }
      }
      
-     /**
-      * Воспроизводит звук подбора стикера
-      */
+         /**
+     * Воспроизводит звук подбора стикера
+     */
     private fun playStickerSound(stickerType: Sticker.StickerType? = null) {
         try {
             // Проверяем и переинициализируем звуки при необходимости
-            if (gameSoundPool == null || bioStickerSoundId <= 0 || stickerSoundId <= 0) {
+            if (gameSoundPool == null || bioStickerSoundId <= 0 || bonusStickerSoundId <= 0 || fruitStickerSoundId <= 0 || weedStickerSoundId <= 0 || flyStickerSoundId <= 0 || speedStickerSoundId <= 0 || lifeStickerSoundId <= 0 || stickerSoundId <= 0) {
                 android.util.Log.d("GameView", "🔊 Переинициализация звуков перед воспроизведением стикера")
                 initGameSoundPool()
             }
             
+            // Сначала всегда воспроизводим стандартный звук стикера
+            if (stickerSoundId > 0) {
+                gameSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
+                android.util.Log.d("GameView", "Стандартный звук стикера воспроизведен через SoundPool (ID: $stickerSoundId)")
+            } else {
+                android.util.Log.e("GameView", "ОШИБКА: stickerSoundId = $stickerSoundId, стандартный звук не воспроизведен")
+            }
+            
+            // Затем воспроизводим специфичный звук для определенных стикеров
             when (stickerType) {
                 Sticker.StickerType.BIO -> {
                     if (bioStickerSoundId > 0) {
-                        gameSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
-                        android.util.Log.d("GameView", "Звук BIO стикера воспроизведен через SoundPool (ID: $bioStickerSoundId)")
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(bioStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук BIO стикера воспроизведен через SoundPool (ID: $bioStickerSoundId)")
+                        }, 200) // Задержка 200мс
                     } else {
-                        android.util.Log.e("GameView", "ОШИБКА: bioStickerSoundId = $bioStickerSoundId, звук не воспроизведен")
+                        android.util.Log.e("GameView", "ОШИБКА: bioStickerSoundId = $bioStickerSoundId, звук BIO не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.BONUS -> {
+                    if (bonusStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(bonusStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук BONUS стикера воспроизведен через SoundPool (ID: $bonusStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: bonusStickerSoundId = $bonusStickerSoundId, звук BONUS не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.FRUIT -> {
+                    if (fruitStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(fruitStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук FRUIT стикера воспроизведен через SoundPool (ID: $fruitStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: fruitStickerSoundId = $fruitStickerSoundId, звук FRUIT не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.WEED -> {
+                    if (weedStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(weedStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук WEED стикера воспроизведен через SoundPool (ID: $weedStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: weedStickerSoundId = $weedStickerSoundId, звук WEED не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.FLY -> {
+                    if (flyStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(flyStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук FLY стикера воспроизведен через SoundPool (ID: $flyStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: flyStickerSoundId = $flyStickerSoundId, звук FLY не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.SPEED_UP -> {
+                    if (speedStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(speedStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук SPEED стикера воспроизведен через SoundPool (ID: $speedStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: speedStickerSoundId = $speedStickerSoundId, звук SPEED не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.EXTRA_LIFE -> {
+                    if (lifeStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(lifeStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук LIFE стикера воспроизведен через SoundPool (ID: $lifeStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: lifeStickerSoundId = $lifeStickerSoundId, звук LIFE не воспроизведен")
                     }
                 }
                 else -> {
-                    if (stickerSoundId > 0) {
-                        gameSoundPool?.play(stickerSoundId, 1f, 1f, 1, 0, 1f)
-                        android.util.Log.d("GameView", "Звук стикера воспроизведен через SoundPool (ID: $stickerSoundId)")
-                    } else {
-                        android.util.Log.e("GameView", "ОШИБКА: stickerSoundId = $stickerSoundId, звук не воспроизведен")
-                    }
+                    // Для остальных стикеров воспроизводится только стандартный звук
+                    android.util.Log.d("GameView", "Для стикера типа $stickerType воспроизводится только стандартный звук")
                 }
             }
          } catch (e: Exception) {
@@ -5100,6 +5272,7 @@ class GameView @JvmOverloads constructor(
         // Воспроизводим музыку старта нового уровня (пропускаем интро на босс-уровнях)
         if (isBossLevel) {
             // На босс-уровнях сразу запускаем босс-музыку
+            bossMusicPosition = 0 // Сбрасываем позицию для нового уровня
             startBossMusic()
             android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу для нового уровня $currentLevel")
         } else {
@@ -5124,8 +5297,10 @@ class GameView @JvmOverloads constructor(
     }
 
     fun pauseGame() {
-        if (isGameActive && !isGameOver && !isPaused) {
+        // Разрешаем паузу в любом состоянии игры, кроме уже поставленной на паузу
+        if (!isPaused) {
             isPaused = true
+            android.util.Log.d("GameView", "Игра поставлена на паузу: isGameActive=$isGameActive, isGameOver=$isGameOver, isStartIntroActive=$isStartIntroActive, isDeathAnimationActive=$isDeathAnimationActive")
             
             // Останавливаем звук start.wav если он воспроизводится
             try {
@@ -5136,6 +5311,21 @@ class GameView @JvmOverloads constructor(
                 }
             } catch (_: Exception) {}
             
+            // Ставим на паузу музыку босса, если она играет
+            if (isBossLevel && boss != null && bossMusicPlayer != null) {
+                try {
+                    bossMusicPlayer?.apply {
+                        if (isPlaying) {
+                            bossMusicPosition = currentPosition // Сохраняем позицию
+                            pause()
+                            android.util.Log.d("GameView", "Музыка босса поставлена на паузу на позиции ${bossMusicPosition}мс")
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка паузы музыки босса: ${e.message}")
+                }
+            }
+            
             stopAllSounds() // Останавливаем звуки при паузе
             handler.removeCallbacksAndMessages(null) // Останавливаем все задачи
             invalidate()
@@ -5145,31 +5335,115 @@ class GameView @JvmOverloads constructor(
     fun resumeGame() {
         if (isPaused) {
             isPaused = false
+            android.util.Log.d("GameView", "Игра возобновлена: isGameActive=$isGameActive, isGameOver=$isGameOver, isStartIntroActive=$isStartIntroActive, isDeathAnimationActive=$isDeathAnimationActive")
+            
             // Проверяем и переинициализируем звуки при возобновлении игры
             checkAndReinitializeSounds()
-            // Перезапускаем игровой цикл
-            startGameLoop()
+            
+            // Если это босс-уровень — продолжаем музыку босса с того же места
+            if (isBossLevel && boss != null) {
+                if (bossMusicPlayer != null) {
+                    try {
+                        // Проверяем, что плеер готов к воспроизведению
+                        if (!bossMusicPlayer!!.isPlaying) {
+                            // Дополнительная проверка состояния плеера
+                            try {
+                                bossMusicPlayer!!.start()
+                                android.util.Log.d("GameView", "Музыка босса возобновлена после паузы с позиции ${bossMusicPosition}мс")
+                            } catch (startException: Exception) {
+                                android.util.Log.e("GameView", "Ошибка start() музыки босса: ${startException.message}")
+                                // Если start() не работает, пересоздаем плеер с сохранением позиции
+                                startBossMusicWithPosition(bossMusicPosition)
+                            }
+                        } else {
+                            android.util.Log.d("GameView", "Музыка босса уже играет, возобновление не требуется")
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("GameView", "Ошибка возобновления музыки босса: ${e.message}")
+                        // Если не удалось возобновить, пересоздаем плеер с сохранением позиции
+                        try {
+                            startBossMusicWithPosition(bossMusicPosition)
+                        } catch (e2: Exception) {
+                            android.util.Log.e("GameView", "Ошибка пересоздания музыки босса: ${e2.message}")
+                        }
+                    }
+                } else {
+                    // Если это уровень босса, но плеер не создан, создаем его с сохранением позиции
+                    android.util.Log.d("GameView", "Создаем плеер для музыки босса при возобновлении с позиции ${bossMusicPosition}мс")
+                    startBossMusicWithPosition(bossMusicPosition)
+                }
+            }
+            
+            // Специальная обработка для паузы во время анимации смерти
+            if (isDeathAnimationActive) {
+                android.util.Log.d("GameView", "Пауза во время анимации смерти - продолжаем анимацию")
+                // Продолжаем анимацию смерти, не прерывая её
+                startGameLoop()
+                android.util.Log.d("GameView", "Анимация смерти продолжается")
+            } else if (isDeathCurtainActive || isBlackScreenActive) {
+                // Если уже идет шторка или черный экран, просто продолжаем
+                startGameLoop()
+                android.util.Log.d("GameView", "Продолжаем анимацию смерти (шторка/черный экран)")
+            } else if (isGameActive && !isGameOver) {
+                // Обычное возобновление игры
+                startGameLoop()
+                android.util.Log.d("GameView", "Игровой цикл перезапущен")
+            } else {
+                android.util.Log.d("GameView", "Игровой цикл НЕ перезапущен: isGameActive=$isGameActive, isGameOver=$isGameOver")
+            }
+            
             invalidate()
         }
     }
 
     fun exitToMenu() {
+        android.util.Log.d("GameView", "Выход в меню: очищаем все состояния")
+        
+        // Останавливаем все игровые процессы
         isGameActive = false
         isPaused = false
-        isStartIntroActive = false // Останавливаем интро при выходе в меню
+        isStartIntroActive = false
+        isGameOver = false
+        isGameOverScreenActive = false
         
-        // Останавливаем звук start.wav если он воспроизводится
+        // Останавливаем все звуки и музыку
         try {
             mediaPlayer?.apply {
                 if (isPlaying) stop()
                 release()
                 mediaPlayer = null
+                android.util.Log.d("GameView", "🎵 Обычная музыка уровня остановлена при выходе в меню")
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки обычной музыки: ${e.message}")
+        }
+        
+        // Останавливаем музыку GAME OVER
+        try {
+            gameOverPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                gameOverPlayer = null
+            }
+            gameOverSoundPlayed = false
+            android.util.Log.d("GameView", "🎵 Музыка GAME OVER остановлена при выходе в меню")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки музыки GAME OVER: ${e.message}")
+        }
         
         stopAllSounds()
-        // Дополнительно останавливаем босс-музыку
         stopBossMusic()
+        android.util.Log.d("GameView", "🎵 Музыка босса остановлена при выходе в меню")
+        
+        // Очищаем все анимации и эффекты
+        isDeathAnimationActive = false
+        isDeathCurtainActive = false
+        isBlackScreenActive = false
+        isPlayerVisible = false
+        
+        // Останавливаем все задачи
+        handler.removeCallbacksAndMessages(null)
+        
         invalidate()
     }
     
@@ -5203,6 +5477,21 @@ class GameView @JvmOverloads constructor(
                     .setCancelable(false)
                     .show()
             }
+            isGameOverScreenActive -> {
+                // Если показывается экран GAME OVER, показываем диалог подтверждения выхода
+                AlertDialog.Builder(context)
+                    .setTitle(context.getString(R.string.confirm_exit_title))
+                    .setMessage(context.getString(R.string.confirm_exit_message))
+                    .setPositiveButton(context.getString(R.string.exit)) { _: android.content.DialogInterface, _: Int ->
+                        exitToMenu()
+                        onExitToMenu()
+                    }
+                    .setNegativeButton(context.getString(R.string.stay)) { dialog: android.content.DialogInterface, _: Int ->
+                        dialog.dismiss()
+                    }
+                    .setCancelable(false)
+                    .show()
+            }
             isPaused -> {
                 // Если игра уже на паузе, второе нажатие "Назад" = показываем диалог подтверждения выхода
                 AlertDialog.Builder(context)
@@ -5223,7 +5512,7 @@ class GameView @JvmOverloads constructor(
                 pauseGame()
             }
             else -> {
-                // В других случаях (например, game over) - выход в меню
+                // В других случаях - выход в меню
                 onExitToMenu()
             }
         }
@@ -5295,8 +5584,10 @@ class GameView @JvmOverloads constructor(
             bossProjectiles.forEach { projectile ->
                 if (projectile.isActive && checkCollision(player.x, player.y, player.size, projectile.x, projectile.y, BossProjectile.SIZE)) {
                     android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
-                    gameOver()
-                    return
+                    if (!isLevelComplete) {
+                        gameOver()
+                        return
+                    }
                 }
             }
             
@@ -5312,8 +5603,10 @@ class GameView @JvmOverloads constructor(
             
             if (checkCollision(player.x, player.y, player.size, bossHitboxX, bossHitboxY, bossHitboxWidth)) {
                 android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
-                gameOver()
-                return
+                if (!isLevelComplete) {
+                    gameOver()
+                    return
+                }
             }
             
             // Проверяем победу над боссом
