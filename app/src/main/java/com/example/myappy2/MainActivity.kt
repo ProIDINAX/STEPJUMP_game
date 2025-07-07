@@ -13,6 +13,7 @@ import androidx.activity.OnBackPressedCallback
 import android.app.AlertDialog
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 
 import androidx.appcompat.app.AppCompatActivity
 import com.example.myappy2.databinding.ActivityMainBinding
@@ -547,7 +548,6 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         // Останавливаем музыку меню при сворачивании приложения
         stopMenuMusic()
-        
         // Автоматически ставим игру на паузу при сворачивании (например, при нажатии кнопки питания)
         if (gameView.visibility == View.VISIBLE) {
             gameView.pauseGame()
@@ -591,18 +591,25 @@ class MainActivity : AppCompatActivity() {
             hint = localizationManager.getString("enter_name")
             setText(lastPlayerName)
         }
-        
+
+        val label = TextView(this).apply {
+            text = localizationManager.getString("player_name_label")
+            textSize = 16f
+            setPadding(0, 0, 0, 8)
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(50, 20, 50, 20)
+            addView(label)
             addView(editText)
         }
-        
+
         AlertDialog.Builder(this)
-            .setTitle("${localizationManager.getString("save_record")}: $score")
+            .setTitle("${localizationManager.getString("new_record_dialog_title", score)}")
             .setView(layout)
             .setPositiveButton(localizationManager.getString("save")) { _, _ ->
-                val playerName = editText.text.toString().takeIf { it.isNotBlank() } ?: "Player"
+                val playerName = editText.text.toString().takeIf { it.isNotBlank() } ?: localizationManager.getString("default_player_name")
                 onNameEntered(playerName)
             }
             .setNegativeButton(localizationManager.getString("cancel")) { _, _ ->

@@ -15,6 +15,7 @@ import kotlin.math.cos
 import android.media.MediaPlayer
 import android.media.SoundPool
 import androidx.core.content.res.ResourcesCompat
+import android.app.AlertDialog
 
 import com.example.myappy2.Cell
 import com.example.myappy2.model.Enemy
@@ -621,7 +622,7 @@ class GameView @JvmOverloads constructor(
                     
                     android.util.Log.d("GameView", "📐 Масштабируем: ${originalBitmap.width}x${originalBitmap.height} -> ${scaledWidth}x${scaledHeight} (scale=$scale)")
                     
-                    // Создаем масштабированную версию с сохранением пропорций
+                    // Создаем масштабированную версию изображения
                     val scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, scaledWidth, scaledHeight, true)
                     
                     // Если нужно - создаем финальный bitmap нужного размера с повторением
@@ -2847,6 +2848,7 @@ class GameView @JvmOverloads constructor(
     private fun startGameLoop() {
         handler.post(object : Runnable {
             override fun run() {
+                if (!isAttachedToWindow) return // Не выполнять, если View уничтожена
                 if (isGameActive && !isPaused) {
                     update()
                     invalidate()
@@ -4832,7 +4834,7 @@ class GameView @JvmOverloads constructor(
             }
             
             if (useSwipeControls && isGameActive) {
-                // Проверяем тройной тап для остановки FLY ПЕРЕД всем остальным
+                // Проверяем тройной тап для остановки FLY ПЕРЕД обработкой свайпов (только если не в FLY)
                 if (event.action == MotionEvent.ACTION_DOWN) {
                     val currentTime = System.currentTimeMillis()
                     
@@ -4936,11 +4938,13 @@ class GameView @JvmOverloads constructor(
             }
             
             // Освобождаем звук смерти босса при завершении уровня
-            bossDeadPlayer?.apply {
-                if (isPlaying) stop()
-                release()
-                bossDeadPlayer = null
-            }
+            try {
+                bossDeadPlayer?.apply {
+                    if (isPlaying) stop()
+                    release()
+                    bossDeadPlayer = null
+                }
+            } catch (_: Exception) {}
             
             // ПОЛНАЯ ОЧИСТКА режима левитации
             if (isFlyModeActive) {
@@ -5026,7 +5030,9 @@ class GameView @JvmOverloads constructor(
         isAutoCompleteFinished = false // РАЗБЛОКИРУЕМ для нового уровня
         scoreAnimationActive = false // Сбрасываем анимацию очков
         visualScore = score // Синхронизируем визуальный счетчик с реальным
-        scorePlayer?.release()
+        try {
+            scorePlayer?.release()
+        } catch (_: Exception) {}
         scorePlayer = null
         
         // Сбрасываем анимацию смерти босса
@@ -5098,17 +5104,19 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "🎵 Босс-музыка запущена сразу для нового уровня $currentLevel")
         } else {
             // На обычных уровнях воспроизводим интро-звук
-        try {
-            mediaPlayer?.release()
-            mediaPlayer = MediaPlayer.create(context, R.raw.start).apply {
-                setOnCompletionListener { 
-                    it.release()
+            try {
+                mediaPlayer?.release()
+                mediaPlayer = MediaPlayer.create(context, R.raw.start).apply {
+                    setOnCompletionListener { 
+                        try {
+                            it.release()
+                        } catch (_: Exception) {}
+                    }
+                    start()
                 }
-                start()
-            }
-            android.util.Log.d("GameView", "Музыка start.wav воспроизведена для нового уровня $currentLevel")
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения музыки start.wav: ${e.message}")
+                android.util.Log.d("GameView", "Музыка start.wav воспроизведена для нового уровня $currentLevel")
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка воспроизведения музыки start.wav: ${e.message}")
             }
         }
         
@@ -5120,13 +5128,16 @@ class GameView @JvmOverloads constructor(
             isPaused = true
             
             // Останавливаем звук start.wav если он воспроизводится
-            mediaPlayer?.apply {
-                if (isPlaying) stop()
-                release()
-                mediaPlayer = null
-            }
+            try {
+                mediaPlayer?.apply {
+                    if (isPlaying) stop()
+                    release()
+                    mediaPlayer = null
+                }
+            } catch (_: Exception) {}
             
             stopAllSounds() // Останавливаем звуки при паузе
+            handler.removeCallbacksAndMessages(null) // Останавливаем все задачи
             invalidate()
         }
     }
@@ -5148,11 +5159,13 @@ class GameView @JvmOverloads constructor(
         isStartIntroActive = false // Останавливаем интро при выходе в меню
         
         // Останавливаем звук start.wav если он воспроизводится
-        mediaPlayer?.apply {
-            if (isPlaying) stop()
-            release()
-            mediaPlayer = null
-        }
+        try {
+            mediaPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+                mediaPlayer = null
+            }
+        } catch (_: Exception) {}
         
         stopAllSounds()
         // Дополнительно останавливаем босс-музыку
@@ -5167,26 +5180,43 @@ class GameView @JvmOverloads constructor(
     fun handleBackButton(onExitToMenu: () -> Unit) {
         when {
             isStartIntroActive -> {
-                // Если идет интро, сразу выходим в меню и останавливаем интро-звук
-                android.util.Log.d("GameView", "🔙 Выход из интро по кнопке Назад")
-                isStartIntroActive = false
-                
-                // Останавливаем звук start.wav если он воспроизводится
-                mediaPlayer?.apply {
-                    if (isPlaying) stop()
-                    release()
-                    mediaPlayer = null
-                }
-                
-                // Останавливаем все звуки и выходим в меню
-                stopAllSounds()
-                stopBossMusic()
-                onExitToMenu()
+                // Если идет интро, показываем диалог подтверждения выхода
+                AlertDialog.Builder(context)
+                    .setTitle(context.getString(R.string.confirm_exit_title))
+                    .setMessage(context.getString(R.string.confirm_exit_message))
+                    .setPositiveButton(context.getString(R.string.exit)) { _: android.content.DialogInterface, _: Int ->
+                        isStartIntroActive = false
+                        try {
+                            mediaPlayer?.apply {
+                                if (isPlaying) stop()
+                                release()
+                                mediaPlayer = null
+                            }
+                        } catch (_: Exception) {}
+                        stopAllSounds()
+                        stopBossMusic()
+                        onExitToMenu()
+                    }
+                    .setNegativeButton(context.getString(R.string.stay)) { dialog: android.content.DialogInterface, _: Int ->
+                        dialog.dismiss()
+                    }
+                    .setCancelable(false)
+                    .show()
             }
             isPaused -> {
-                // Если игра уже на паузе, второе нажатие "Назад" = выход в меню
-                exitToMenu()
-                onExitToMenu()
+                // Если игра уже на паузе, второе нажатие "Назад" = показываем диалог подтверждения выхода
+                AlertDialog.Builder(context)
+                    .setTitle(context.getString(R.string.confirm_exit_title))
+                    .setMessage(context.getString(R.string.confirm_exit_message))
+                    .setPositiveButton(context.getString(R.string.exit)) { _: android.content.DialogInterface, _: Int ->
+                        exitToMenu()
+                        onExitToMenu()
+                    }
+                    .setNegativeButton(context.getString(R.string.stay)) { dialog: android.content.DialogInterface, _: Int ->
+                        dialog.dismiss()
+                    }
+                    .setCancelable(false)
+                    .show()
             }
             isGameActive && !isGameOver -> {
                 // Если игра активна, первое нажатие "Назад" = пауза
@@ -5393,7 +5423,7 @@ class GameView @JvmOverloads constructor(
                     postDelayed({
                         if (!isLevelComplete) {
                             android.util.Log.d("GameView", "🏁 Запускаем completeLevel() после смерти босса")
-                completeLevel()
+                            completeLevel()
                         }
                     }, 1000) // Задержка 1 секунда для наслаждения победой
                 }
