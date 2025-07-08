@@ -2581,10 +2581,16 @@ class GameView @JvmOverloads constructor(
                 stopBossMusic()
                 android.util.Log.d("GameView", "🎵 Музыка босса остановлена при game over")
             } else {
-                // Останавливаем обычную музыку уровня
-                mediaPlayer?.stop()
-                mediaPlayer?.release()
-                mediaPlayer = null
+                // Останавливаем обычную музыку уровня безопасно
+                try {
+                    mediaPlayer?.apply {
+                        if (isPlaying) stop()
+                        release()
+                        mediaPlayer = null
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка остановки mediaPlayer: ", e)
+                }
                 android.util.Log.d("GameView", "🎵 Музыка уровня остановлена при game over")
             }
             
@@ -2838,10 +2844,16 @@ class GameView @JvmOverloads constructor(
         enemyManager.clear()
         lastUpdateTime = System.currentTimeMillis()
         
-        // Очищаем активные эффекты стикеров
-        activeStickerEffects.clear()
-        hasJumpSticker = false // Сбрасываем стикер прыжка
-        jumpStickerMessageStartTime = 0L // Сбрасываем время сообщения
+        // Очищаем эффект WEED при перезапуске игры
+        if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
+            isWeedModeActive = false
+            isWeedFadingIn = false
+            isWeedFadingOut = false
+            weedOverlayAlpha = 0f
+            weedRotationAngle = 0f
+            stopWeedSound()
+            android.util.Log.d("GameView", "🌿 Режим WEED очищен при перезапуске")
+        }
         
         // ПОЛНАЯ ОЧИСТКА режима полета
         if (isFlyModeActive) {
@@ -5581,12 +5593,15 @@ class GameView @JvmOverloads constructor(
 
             
             // Проверяем столкновения снарядов с игроком
-            bossProjectiles.forEach { projectile ->
-                if (projectile.isActive && checkCollision(player.x, player.y, player.size, projectile.x, projectile.y, BossProjectile.SIZE)) {
-                    android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
-                    if (!isLevelComplete) {
-                        gameOver()
-                        return
+            // НЕ проверяем столкновения если босс мертв или в процессе смерти
+            if (boss.phase != Boss.BossPhase.DEFEATED && !isBossDeathActive) {
+                bossProjectiles.forEach { projectile ->
+                    if (projectile.isActive && checkCollision(player.x, player.y, player.size, projectile.x, projectile.y, BossProjectile.SIZE)) {
+                        android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
+                        if (!isLevelComplete) {
+                            gameOver()
+                            return
+                        }
                     }
                 }
             }
@@ -5594,18 +5609,21 @@ class GameView @JvmOverloads constructor(
 
             
             // Проверяем столкновение игрока с боссом (используем правильный хитбокс)
-            val bossHitboxWidth = 300f
-            val bossHitboxHeight = 200f
-            val bossHitboxOffsetX = (Boss.SIZE - bossHitboxWidth) / 2f
-            val bossHitboxOffsetY = (Boss.SIZE - bossHitboxHeight) / 2f - 120f // Поднимаем хитбокс на 120 пикселей
-            val bossHitboxX = boss.x + bossHitboxOffsetX
-            val bossHitboxY = boss.y + bossHitboxOffsetY
-            
-            if (checkCollision(player.x, player.y, player.size, bossHitboxX, bossHitboxY, bossHitboxWidth)) {
-                android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
-                if (!isLevelComplete) {
-                    gameOver()
-                    return
+            // НЕ проверяем столкновения если босс мертв или в процессе смерти
+            if (boss.phase != Boss.BossPhase.DEFEATED && !isBossDeathActive) {
+                val bossHitboxWidth = 300f
+                val bossHitboxHeight = 200f
+                val bossHitboxOffsetX = (Boss.SIZE - bossHitboxWidth) / 2f
+                val bossHitboxOffsetY = (Boss.SIZE - bossHitboxHeight) / 2f - 120f // Поднимаем хитбокс на 120 пикселей
+                val bossHitboxX = boss.x + bossHitboxOffsetX
+                val bossHitboxY = boss.y + bossHitboxOffsetY
+                
+                if (checkCollision(player.x, player.y, player.size, bossHitboxX, bossHitboxY, bossHitboxWidth)) {
+                    android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
+                    if (!isLevelComplete) {
+                        gameOver()
+                        return
+                    }
                 }
             }
             
@@ -5635,6 +5653,11 @@ class GameView @JvmOverloads constructor(
         // Останавливаем движение босса
         boss?.let { currentBoss ->
             currentBoss.isActive = false
+        }
+        
+        // Деактивируем все снаряды босса
+        bossProjectiles.forEach { projectile ->
+            projectile.isActive = false
         }
         
         // Воспроизводим звук смерти босса ТОЛЬКО ОДИН РАЗ
