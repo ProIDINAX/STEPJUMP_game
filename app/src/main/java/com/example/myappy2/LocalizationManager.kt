@@ -112,16 +112,22 @@ class LocalizationManager(private val context: Context) {
     // Получить перевод по ключу
     fun getString(key: String): String {
         val currentLang = getCurrentLanguage()
-        return translations[key]?.get(currentLang) ?: key
+        // Сначала ищем во внутреннем словаре
+        translations[key]?.get(currentLang)?.let { return it }
+        // Если не нашли — ищем в ресурсах Android
+        val resId = context.resources.getIdentifier(key, "string", context.packageName)
+        return if (resId != 0) context.getString(resId) else key
     }
     
     // Получить перевод с параметрами (например, "Уровень 1")
     fun getString(key: String, vararg args: Any): String {
-        val template = getString(key)
-        return if (args.isNotEmpty()) {
-            String.format(template, *args)
-        } else {
-            template
-        }
+        val currentLang = getCurrentLanguage()
+        // Сначала ищем во внутреннем словаре
+        val template = translations[key]?.get(currentLang)
+            ?: run {
+                val resId = context.resources.getIdentifier(key, "string", context.packageName)
+                if (resId != 0) context.getString(resId) else key
+            }
+        return if (args.isNotEmpty()) String.format(template, *args) else template
     }
 } 

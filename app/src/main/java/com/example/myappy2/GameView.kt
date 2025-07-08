@@ -12,6 +12,7 @@ import android.view.WindowManager
 import kotlin.math.*
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.random.Random
 import android.media.MediaPlayer
 import android.media.SoundPool
 import androidx.core.content.res.ResourcesCompat
@@ -427,6 +428,8 @@ class GameView @JvmOverloads constructor(
     private var deadSoundId: Int = 0 // ID звука смерти
     private var bossBoomSoundId: Int = 0 // ID звука взрыва босса
     private var isBossBoomSoundPlayed = false // Флаг для однократного воспроизведения звука взрыва босса
+    private var pauseInSoundId: Int = 0 // ID звука входа в паузу
+    private var pauseOutSoundId: Int = 0 // ID звука выхода из паузы
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -486,6 +489,36 @@ class GameView @JvmOverloads constructor(
     private val weedFadeOutDuration = 3000L // Длительность fade-out (3 секунды)
     private val weedRotationDuration = 13000L // Длительность вращения (12 секунд)
     private var weedSoundPlayer: MediaPlayer? = null // Плеер для звука травы
+    
+    // --- Переменные для эффекта BIO стикера ---
+    private var isBioEffectActive = false // Флаг активного эффекта BIO
+    private var bioEffectStartTime = 0L // Время начала эффекта
+    private var bioEffectDuration = 2000L // Длительность эффекта (2 секунды)
+    private var bioParticles = mutableListOf<BioParticle>() // Список частиц зеленого пара
+    private val maxBioParticles = 50 // Максимальное количество частиц
+    private var bioParticleSpawnTimer = 0L // Таймер для создания новых частиц
+    
+    // Класс для частиц зеленого пара
+    private data class BioParticle(
+        var x: Float,
+        var y: Float,
+        var vx: Float, // Скорость по X
+        var vy: Float, // Скорость по Y
+        var alpha: Float, // Прозрачность
+        var size: Float, // Размер частицы
+        var life: Float, // Время жизни
+        var maxLife: Float // Максимальное время жизни
+    ) {
+        fun update(deltaTime: Float) {
+            x += vx * deltaTime
+            y += vy * deltaTime
+            life -= deltaTime * 1000f // Уменьшаем время жизни в миллисекундах
+            alpha = (life / maxLife).coerceIn(0f, 1f) // Прозрачность зависит от оставшегося времени жизни
+            size *= 0.99f // Постепенно уменьшаем размер
+        }
+        
+        fun isDead(): Boolean = life <= 0f
+    }
     
     // Старые Dissolve переменные больше не используются
     
@@ -1367,6 +1400,9 @@ class GameView @JvmOverloads constructor(
             drawEnemies(canvas)
         }
 
+        // Отрисовка частиц зеленого пара (эффект BIO)
+        drawBioParticles(canvas)
+
         // Отрисовка босса (только на уровне босса)
         if (isBossLevel && boss != null && !isAutoCompleteActive) {
             android.util.Log.d("GameView", "🎨 Отрисовка босса: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
@@ -1878,6 +1914,11 @@ class GameView @JvmOverloads constructor(
         val currentTime = System.currentTimeMillis()
         val deltaTime = (currentTime - lastUpdateTime) / 1000f // Конвертируем в секунды
         lastUpdateTime = currentTime
+        
+        // Обновляем эффект BIO (после объявления deltaTime)
+        if (!isAutoCompleteActive) {
+            updateBioParticles(deltaTime)
+        }
         
         // Обновляем врагов и проверяем столкновения (ОТКЛЮЧЕНО в FLY и автозавершении)
         if (!isFlyModeActive && !isAutoCompleteActive) {
@@ -2435,6 +2476,36 @@ class GameView @JvmOverloads constructor(
                     canvas.drawRect(hitboxRect, debugPaint)
                 }
             }
+        }
+    }
+
+    /**
+     * Отрисовывает частицы зеленого пара (эффект BIO)
+     */
+    private fun drawBioParticles(canvas: Canvas) {
+        if (!isBioEffectActive || bioParticles.isEmpty()) return
+        
+        val bioPaint = Paint().apply {
+            color = Color.GREEN
+            style = Paint.Style.FILL
+            isAntiAlias = true
+        }
+        
+        for (particle in bioParticles) {
+            // Устанавливаем прозрачность частицы
+            val alpha = (particle.alpha * 255).toInt().coerceIn(0, 255)
+            bioPaint.alpha = alpha
+            
+            // Рисуем частицу как круг с зеленым цветом
+            canvas.drawCircle(particle.x, particle.y, particle.size, bioPaint)
+            
+            // Добавляем небольшое свечение вокруг частицы
+            val glowPaint = Paint().apply {
+                color = Color.argb((alpha * 0.3f).toInt(), 0, 255, 0)
+                style = Paint.Style.FILL
+                isAntiAlias = true
+            }
+            canvas.drawCircle(particle.x, particle.y, particle.size * 1.5f, glowPaint)
         }
     }
 
@@ -3975,11 +4046,12 @@ class GameView @JvmOverloads constructor(
              activeStickerEffects.add(ActiveStickerEffect(effect.speedMultiplier, endTime))
          }
 
-         // Отключение генерации врагов
-         if (effect.disableEnemySpawn) {
-             enemyManager.disableSpawning(effect.duration)
-             android.util.Log.d("GameView", "🛡 BIO стикер: отключена генерация врагов на ${effect.duration}мс")
-         }
+                 // Отключение генерации врагов и активация эффекта BIO
+        if (effect.disableEnemySpawn) {
+            enemyManager.disableSpawning(effect.duration)
+            activateBioEffect() // Активируем эффект зеленого пара
+            android.util.Log.d("GameView", "🛡 BIO стикер: отключена генерация врагов на ${effect.duration}мс и активирован эффект зеленого пара")
+        }
      }
 
      /**
@@ -4327,9 +4399,6 @@ class GameView @JvmOverloads constructor(
      private fun deactivateWeedMode() {
          if (!isWeedModeActive) return
          
-         // НЕ останавливаем звук сразу - пусть доиграет до конца
-         // stopWeedSound() - убираем отсюда
-         
          // Начинаем fade-out эффект
          startWeedFadeOut()
          
@@ -4486,23 +4555,129 @@ class GameView @JvmOverloads constructor(
          }
      }
      
-     /**
-      * Останавливает звук травы
-      */
-     private fun stopWeedSound() {
-         try {
-             weedSoundPlayer?.apply {
-                 if (isPlaying) {
-                     stop()
-                 }
-                 release()
-             }
-             weedSoundPlayer = null
-             android.util.Log.d("GameView", "🌿 Звук WEED остановлен")
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка остановки звука WEED: ${e.message}")
-         }
-     }
+         /**
+     * Останавливает звук травы
+     */
+    private fun stopWeedSound() {
+        try {
+            weedSoundPlayer?.apply {
+                if (isPlaying) {
+                    stop()
+                }
+                release()
+            }
+            weedSoundPlayer = null
+            android.util.Log.d("GameView", "🌿 Звук WEED остановлен")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки звука WEED: ${e.message}")
+        }
+    }
+
+    /**
+     * Активирует эффект BIO стикера - убивает всех врагов с эффектом зеленого пара
+     */
+    private fun activateBioEffect() {
+        isBioEffectActive = true
+        bioEffectStartTime = System.currentTimeMillis()
+        bioParticles.clear() // Очищаем старые частицы
+        
+        // Убиваем всех активных врагов
+        val activeEnemies = enemyManager.getActiveEnemies()
+        for (enemy in activeEnemies) {
+            // Создаем частицы пара вокруг каждого врага
+            createBioParticlesAroundEnemy(enemy)
+            // Деактивируем врага
+            enemy.isActive = false
+        }
+        
+        android.util.Log.d("GameView", "☢️ Активирован эффект BIO - убито ${activeEnemies.size} врагов с эффектом зеленого пара!")
+    }
+
+    /**
+     * Создает частицы зеленого пара вокруг врага
+     */
+    private fun createBioParticlesAroundEnemy(enemy: Enemy) {
+        val particleCount = 15 // Количество частиц на врага
+        val centerX = enemy.x + Enemy.SIZE / 2
+        val centerY = enemy.y + offsetY + Enemy.SIZE / 2
+        
+        // Максимальное расстояние разлета - компактное облако
+        val maxDistance = 30f // Ограничиваем разлет до 30 пикселей от центра
+        
+        for (i in 0 until particleCount) {
+            val angle = (i * 360f / particleCount) * (Math.PI / 180f)
+            val distance = 5f + Random.nextFloat() * maxDistance // Случайное расстояние от центра (5 до 35 пикселей)
+            
+            val particleX = centerX + (distance * kotlin.math.cos(angle)).toFloat()
+            val particleY = centerY + (distance * kotlin.math.sin(angle)).toFloat()
+            
+            // Очень медленная скорость частицы для компактного облака
+            val speed = 5f + Random.nextFloat() * 15f // Скорость 5-20 (очень медленно)
+            val vx = (kotlin.math.cos(angle) * speed).toFloat()
+            val vy = (kotlin.math.sin(angle) * speed).toFloat()
+            
+            val particle = BioParticle(
+                x = particleX,
+                y = particleY,
+                vx = vx,
+                vy = vy,
+                alpha = 1f,
+                size = 8f + Random.nextFloat() * 12f, // Размер 8-20
+                life = 1000f + Random.nextFloat() * 2000f, // Время жизни 1-3 секунды
+                maxLife = 3000f
+            )
+            
+            bioParticles.add(particle)
+        }
+    }
+
+    /**
+     * Обновляет частицы зеленого пара
+     */
+    private fun updateBioParticles(deltaTime: Float) {
+        if (!isBioEffectActive) return
+        
+        // Обновляем существующие частицы
+        bioParticles.forEach { it.update(deltaTime) }
+        
+        // Удаляем мертвые частицы
+        bioParticles.removeAll { it.isDead() }
+        
+        // Создаем новые частицы для эффекта
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - bioParticleSpawnTimer > 50L && bioParticles.size < maxBioParticles) { // Каждые 50мс
+            createRandomBioParticle()
+            bioParticleSpawnTimer = currentTime
+        }
+        
+        // Проверяем завершение эффекта
+        if (currentTime - bioEffectStartTime > bioEffectDuration) {
+            isBioEffectActive = false
+            bioParticles.clear()
+            android.util.Log.d("GameView", "☢️ Эффект BIO завершен")
+        }
+    }
+
+    /**
+     * Создает случайную частицу зеленого пара
+     */
+    private fun createRandomBioParticle() {
+        val x = Random.nextFloat() * width.toFloat()
+        val y = Random.nextFloat() * height.toFloat()
+        
+        val particle = BioParticle(
+            x = x,
+            y = y,
+            vx = -5f + Random.nextFloat() * 10f, // Очень медленная скорость по X от -5 до 5
+            vy = -10f + Random.nextFloat() * 8f, // Очень медленная скорость по Y (-10 до -2)
+            alpha = 0.7f,
+            size = 5f + Random.nextFloat() * 10f, // Размер 5-15
+            life = 800f + Random.nextFloat() * 1200f, // Время жизни 0.8-2 секунды
+            maxLife = 2000f
+        )
+        
+        bioParticles.add(particle)
+    }
 
      // Старые Dissolve функции удалены - теперь используется overlay-подход
 
@@ -4716,6 +4891,8 @@ class GameView @JvmOverloads constructor(
             enemySoundId = gameSoundPool?.load(context, R.raw.enemy, 1) ?: 0
             deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
             bossBoomSoundId = gameSoundPool?.load(context, R.raw.boom_boss, 1) ?: 0
+            pauseInSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_in, 1) ?: 0
+            pauseOutSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_out, 1) ?: 0
             
             // Проверяем успешность загрузки каждого звука
             val soundStatus = mapOf(
@@ -4732,10 +4909,12 @@ class GameView @JvmOverloads constructor(
                 "score" to scoreSoundId,
                 "enemy" to enemySoundId,
                 "dead" to deadSoundId,
-                "bossBoom" to bossBoomSoundId
+                "bossBoom" to bossBoomSoundId,
+                "pauseIn" to pauseInSoundId,
+                "pauseOut" to pauseOutSoundId
             )
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId")
             
             // Логируем статус каждого звука
             soundStatus.forEach { (name, id) ->
@@ -5314,6 +5493,14 @@ class GameView @JvmOverloads constructor(
             isPaused = true
             android.util.Log.d("GameView", "Игра поставлена на паузу: isGameActive=$isGameActive, isGameOver=$isGameOver, isStartIntroActive=$isStartIntroActive, isDeathAnimationActive=$isDeathAnimationActive")
             
+            // Воспроизводим звук входа в паузу
+            if (pauseInSoundId > 0) {
+                gameSoundPool?.play(pauseInSoundId, 1f, 1f, 1, 0, 1f)
+                android.util.Log.d("GameView", "🔊 Звук входа в паузу воспроизведен (ID: $pauseInSoundId)")
+            } else {
+                android.util.Log.e("GameView", "❌ ОШИБКА: pauseInSoundId = $pauseInSoundId, звук входа в паузу не воспроизведен")
+            }
+            
             // Останавливаем звук start.wav если он воспроизводится
             try {
                 mediaPlayer?.apply {
@@ -5348,6 +5535,14 @@ class GameView @JvmOverloads constructor(
         if (isPaused) {
             isPaused = false
             android.util.Log.d("GameView", "Игра возобновлена: isGameActive=$isGameActive, isGameOver=$isGameOver, isStartIntroActive=$isStartIntroActive, isDeathAnimationActive=$isDeathAnimationActive")
+            
+            // Воспроизводим звук выхода из паузы
+            if (pauseOutSoundId > 0) {
+                gameSoundPool?.play(pauseOutSoundId, 1f, 1f, 1, 0, 1f)
+                android.util.Log.d("GameView", "🔊 Звук выхода из паузы воспроизведен (ID: $pauseOutSoundId)")
+            } else {
+                android.util.Log.e("GameView", "❌ ОШИБКА: pauseOutSoundId = $pauseOutSoundId, звук выхода из паузы не воспроизведен")
+            }
             
             // Проверяем и переинициализируем звуки при возобновлении игры
             checkAndReinitializeSounds()

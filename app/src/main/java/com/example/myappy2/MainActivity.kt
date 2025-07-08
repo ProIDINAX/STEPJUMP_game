@@ -278,6 +278,8 @@ class MainActivity : AppCompatActivity() {
             startActivity(howToPlayIntent)
         }
         
+        // Удалён код временной кнопки testDialogButton
+
         // 🎵 Запускаем фоновую музыку меню
         startMenuMusic()
 
