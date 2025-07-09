@@ -1,0 +1,49 @@
+package com.example.myappy2
+
+import android.content.Context
+import android.os.Bundle
+import android.widget.Button
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+
+class DeveloperActivity : AppCompatActivity() {
+    companion object {
+        const val PREFS_NAME = "GameSettings"
+        const val KEY_JUMP_OVER_GAPS = "jump_over_gaps"
+        const val KEY_DEBUG_START_LEVEL = "debug_start_level"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_developer)
+
+        val switchJumpOverGaps = findViewById<Switch>(R.id.switchJumpOverGaps)
+        val seekBarStartLevel = findViewById<SeekBar>(R.id.seekBarStartLevel)
+        val textStartLevelValue = findViewById<TextView>(R.id.textStartLevelValue)
+        val buttonBack = findViewById<Button>(R.id.buttonBack)
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        switchJumpOverGaps.isChecked = prefs.getBoolean(KEY_JUMP_OVER_GAPS, false)
+        val startLevel = prefs.getInt(KEY_DEBUG_START_LEVEL, 1)
+        seekBarStartLevel.progress = startLevel - 1
+        textStartLevelValue.text = "$startLevel"
+
+        switchJumpOverGaps.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(KEY_JUMP_OVER_GAPS, isChecked).apply()
+        }
+        seekBarStartLevel.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val level = progress + 1
+                textStartLevelValue.text = "$level"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val level = (seekBar?.progress ?: 0) + 1
+                prefs.edit().putInt(KEY_DEBUG_START_LEVEL, level).apply()
+            }
+        })
+        buttonBack.setOnClickListener { finish() }
+    }
+} 
