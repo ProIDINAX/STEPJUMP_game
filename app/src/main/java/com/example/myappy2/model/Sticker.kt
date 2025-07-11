@@ -27,6 +27,7 @@ data class Sticker(
         WEED("Трава", -10, "Замедление с эффектом травы"),
         JUMP("Прыжок", 5, "Одноразовый свободный прыжок"),
         FLY("Полет", 5, "Левитация до конца уровня"),
+        ZOOM("Зум", 5, "Эффект масштабирования камеры"),
         
         // Негативные стикеры
         INSTANT_DEATH("Смерть", 0, "Мгновенная смерть"),
@@ -39,15 +40,16 @@ data class Sticker(
             fun getRandomType(): StickerType {
                 val random = (0..99).random()
                 return when (random) {
-                    in 0..18 -> BONUS            // 19% шанс (поделили с FRUIT)
-                    in 19..37 -> FRUIT           // 19% шанс (новый)
-                    in 38..57 -> SPEED_UP        // 20% шанс
-                    in 58..69 -> INSTANT_DEATH   // 12% шанс (увеличено)
-                    in 70..79 -> BIO            // 10% шанс (увеличено)
-                    in 80..86 -> EXTRA_LIFE      // 7% шанс (уменьшено)
-                    in 87..91 -> FLY             // 5% шанс (редкий!)
-                    in 92..96 -> WEED            // 5% шанс
-                    else -> JUMP                 // 3% шанс (97-99)
+                    in 0..17 -> BONUS            // 18% шанс (поделили с FRUIT)
+                    in 18..35 -> FRUIT           // 18% шанс (новый)
+                    in 36..55 -> SPEED_UP        // 20% шанс
+                    in 56..67 -> INSTANT_DEATH   // 12% шанс (увеличено)
+                    in 68..77 -> BIO            // 10% шанс (увеличено)
+                    in 78..84 -> EXTRA_LIFE      // 7% шанс (уменьшено)
+                    in 85..89 -> FLY             // 5% шанс (редкий!)
+                    in 90..94 -> WEED            // 5% шанс
+                    in 95..97 -> ZOOM            // 3% шанс (редкий!)
+                    else -> JUMP                 // 2% шанс (98-99)
                 }
             }
             
@@ -63,7 +65,8 @@ data class Sticker(
                     in 61..73 -> INSTANT_DEATH   // 13% шанс
                     in 74..83 -> JUMP            // 10% шанс
                     in 84..93 -> BIO            // 10% шанс
-                    in 94..99 -> EXTRA_LIFE      // 6% шанс
+                    in 94..96 -> ZOOM            // 3% шанс
+                    in 97..99 -> EXTRA_LIFE      // 3% шанс
                     else -> WEED                 // 0% шанс (fallback)
                 }
             }
@@ -82,6 +85,7 @@ data class Sticker(
             StickerType.WEED -> StickerEffect(scoreChange = type.scoreValue, speedMultiplier = 0.7f, duration = 5000L, enableWeedMode = true)
             StickerType.JUMP -> StickerEffect(scoreChange = type.scoreValue, enableJumpMode = true)
             StickerType.FLY -> StickerEffect(scoreChange = type.scoreValue, enableFlyMode = true)
+            StickerType.ZOOM -> StickerEffect(scoreChange = type.scoreValue, enableZoomMode = true, duration = 5000L)
             StickerType.INSTANT_DEATH -> StickerEffect(instantDeath = true)
             StickerType.BIO -> StickerEffect(scoreChange = type.scoreValue, disableEnemySpawn = true, duration = 15000L)
         }
@@ -100,5 +104,6 @@ data class StickerEffect(
     val enableJumpMode: Boolean = false,
     val enableFlyMode: Boolean = false,
     val enableWeedMode: Boolean = false,
+    val enableZoomMode: Boolean = false,
     val disableEnemySpawn: Boolean = false
 ) 
