@@ -7,6 +7,10 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import android.widget.Toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class DeveloperActivity : AppCompatActivity() {
     companion object {
@@ -14,6 +18,8 @@ class DeveloperActivity : AppCompatActivity() {
         const val KEY_JUMP_OVER_GAPS = "jump_over_gaps"
         const val KEY_DEBUG_START_LEVEL = "debug_start_level"
     }
+
+    private val firebaseManager = FirebaseManager()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,6 +29,7 @@ class DeveloperActivity : AppCompatActivity() {
         val seekBarStartLevel = findViewById<SeekBar>(R.id.seekBarStartLevel)
         val textStartLevelValue = findViewById<TextView>(R.id.textStartLevelValue)
         val buttonBack = findViewById<Button>(R.id.buttonBack)
+        val buttonDeleteAllScores = findViewById<Button>(R.id.buttonDeleteAllScores)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         switchJumpOverGaps.isChecked = prefs.getBoolean(KEY_JUMP_OVER_GAPS, false)
@@ -45,5 +52,16 @@ class DeveloperActivity : AppCompatActivity() {
             }
         })
         buttonBack.setOnClickListener { finish() }
+
+        buttonDeleteAllScores.setOnClickListener {
+            CoroutineScope(Dispatchers.Main).launch {
+                val result = firebaseManager.deleteAllHighScores()
+                if (result) {
+                    Toast.makeText(this@DeveloperActivity, "Все рекорды удалены!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@DeveloperActivity, "Ошибка при удалении!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 } 

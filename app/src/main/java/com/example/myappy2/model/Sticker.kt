@@ -28,7 +28,7 @@ data class Sticker(
         JUMP("Прыжок", 5, "Одноразовый свободный прыжок"),
         FLY("Полет", 5, "Левитация до конца уровня"),
         ZOOM("Зум", 5, "Эффект масштабирования камеры"),
-        
+
         // Негативные стикеры
         INSTANT_DEATH("Смерть", 0, "Мгновенная смерть"),
         BIO("Bio", 5, "Отключает врагов на время");
@@ -104,6 +104,5 @@ data class StickerEffect(
     val enableJumpMode: Boolean = false,
     val enableFlyMode: Boolean = false,
     val enableWeedMode: Boolean = false,
-    val enableZoomMode: Boolean = false,
     val disableEnemySpawn: Boolean = false
 ) 
