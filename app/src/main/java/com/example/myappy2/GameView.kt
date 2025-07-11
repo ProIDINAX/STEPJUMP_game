@@ -126,6 +126,17 @@ class GameView @JvmOverloads constructor(
     private var flyFixedY = 0f // Фиксированная Y позиция в режиме полета
     private var shouldActivateFly = false // Флаг для активации FLY после перемещения
     
+    // Переменные для эффекта масштабирования (ZOOM стикер)
+    private var isZoomModeActive = false // Флаг режима масштабирования
+    private var zoomStartTime = 0L // Время начала масштабирования
+    private var zoomEndTime = 0L // Время окончания эффекта
+    private val zoomDuration = 18000L // Длительность эффекта масштабирования (18 секунд - ускорено)
+    private var zoomScale = 1f // Текущий масштаб (1.0 = нормальный, 0.5 = уменьшенный)
+    private val zoomMinScale = 0.5f // Минимальный масштаб (показывает в 2 раза больше области)
+    private var zoomCenterX = 0f // Центр масштабирования по X
+    private var zoomCenterY = 0f // Центр масштабирования по Y
+    private var zoomPhase = 0 // Фаза эффекта: 0=отъезд, 1=возврат
+    
     // Переменные для анимации переноса персонажа в финише
     private var isPlayerTransferActive = false // Флаг анимации переноса
     private var playerTransferStartTime = 0L // Время начала переноса
@@ -449,6 +460,7 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerJumpIcon: Bitmap
     private lateinit var stickerFlyIcon: Bitmap
     private lateinit var stickerBioIcon: Bitmap
+    private lateinit var stickerZoomIcon: Bitmap
     private lateinit var stickerFruitIcon: Bitmap
     private lateinit var stickerFruitIcons: Array<Bitmap> // Массив иконок фруктов
     private var fruitIconIndex = 0 // Текущий индекс иконки фрукта
@@ -1239,6 +1251,7 @@ class GameView @JvmOverloads constructor(
             stickerJumpIcon = tryLoadIcon(R.drawable.sticker_jump) ?: createPlaceholderIcon(Color.YELLOW)
             stickerFlyIcon = tryLoadIcon(R.drawable.sticker_fly) ?: createPlaceholderIcon(Color.CYAN)
             stickerBioIcon = tryLoadIcon(R.drawable.sticker_bio) ?: createPlaceholderIcon(Color.LTGRAY)
+            stickerZoomIcon = tryLoadIcon(R.drawable.sticker_zoom) ?: createPlaceholderIcon(Color.MAGENTA)
             stickerFruitIcon = tryLoadIcon(R.drawable.sticker_fruit) ?: createPlaceholderIcon(Color.GREEN)
             
             // Загружаем все иконки фруктов
@@ -1268,6 +1281,7 @@ class GameView @JvmOverloads constructor(
             stickerJumpIcon = defaultIcon
             stickerFlyIcon = defaultIcon
             stickerBioIcon = defaultIcon
+            stickerZoomIcon = defaultIcon
             stickerFruitIcon = defaultIcon
             stickerFruitIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
             stickerDeathIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
@@ -1284,6 +1298,8 @@ class GameView @JvmOverloads constructor(
             null // Файл не найден
         }
     }
+    
+
     
     /**
      * Создает иконку-заглушку указанного цвета
@@ -1326,21 +1342,63 @@ class GameView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         
-        // Отрисовка приглушенного фона ПЕРВЫМ делом
+        // 1. Фон (НЕ масштабируем)
         drawBackground(canvas)
         
         if (!::board.isInitialized) return
 
+        // 2. Масштабируем только игровое поле
+        if (isZoomModeActive) {
+            // Фиксированный центр экрана - только масштабирование, без смещения
+            zoomCenterX = width / 2f
+            zoomCenterY = height / 2f
+            val currentTime = System.currentTimeMillis()
+            val totalElapsedTime = currentTime - zoomStartTime
+            val progress = (totalElapsedTime / zoomDuration.toFloat()).coerceIn(0f, 1f)
+            
+            // Определяем фазу эффекта
+            if (progress < 0.4f && zoomPhase == 0) {
+                // Фаза отъезда (первые 40% времени)
+                val zoomProgress = progress / 0.4f
+                val easeIn = 1f - (1f - zoomProgress) * (1f - zoomProgress) // Ease-in
+                
+                // Вычисляем целевой масштаб для отъезда
+                val targetScale = zoomMinScale
+                // Начинаем отъезд от текущего масштаба к целевому
+                val startScale = if (zoomScale > 1f) 1f else zoomScale
+                zoomScale = startScale - (startScale - targetScale) * easeIn
+                
+            } else if (progress >= 0.4f && progress < 1f) {
+                // Переходим в фазу возврата
+                zoomPhase = 1
+                val zoomProgress = (progress - 0.4f) / 0.6f
+                val easeOut = zoomProgress * zoomProgress // Ease-out
+                zoomScale = zoomMinScale + (1.0f - zoomMinScale) * easeOut
+            } else if (progress >= 1f) {
+                // ZOOM эффект завершен
+                isZoomModeActive = false
+                zoomScale = 1f
+                zoomPhase = 0
+                android.util.Log.d("GameView", "🔍 ZOOM эффект завершен по времени")
+            }
+            
+            canvas.save()
+            canvas.scale(zoomScale, zoomScale, zoomCenterX, zoomCenterY)
+        }
+
         // УБИРАЕМ повторное вычисление leftOffset - используем из onSizeChanged
 
-        // Отрисовка платформ
+        // Отрисовка платформ (расширенная область для эффекта ZOOM)
+        val extraRows = if (isZoomModeActive) (height / cellSize).toInt() else 0 // Дополнительные ряды для отрисовки
         for (i in 0 until cols) {
             for (j in 0 until rows) {
                 val y = j * cellSize + offsetY
-                if (y + cellSize >= 0 && y <= height) {
+                // Расширяем область отрисовки при активном ZOOM эффекте
+                if (y + cellSize >= -extraRows * cellSize && y <= height + extraRows * cellSize) {
                     if (board[j][i].isPlatform) {
                         val isPlayerHere = (i == playerCol && j == playerRow)
                         val bmp = if (isPlayerHere) platformBitmap else platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
+                        
                         canvas.drawBitmap(bmp, leftOffset + i * cellSize, y, null)
                         
                         // Отрисовка "STAGE END" в каждой клетке финальной области (расширенная до 14 рядов)
@@ -1389,6 +1447,7 @@ class GameView @JvmOverloads constructor(
                 "${localizationManager.getString("level")} $displayLevel"
             }
             canvas.drawText(introText, width / 2f, height / 2f, introPaint)
+            if (isZoomModeActive) canvas.restore()
             return
         }
 
@@ -1410,10 +1469,14 @@ class GameView @JvmOverloads constructor(
         } else {
             android.util.Log.d("GameView", "🎨 Босс НЕ отрисовывается: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
         }
+        
+        // Восстанавливаем канвас после отрисовки игрового поля
+        if (isZoomModeActive) {
+            canvas.restore()
+        }
 
-        // Отрисовка текущего уровня и статистики только если игра активна
+        // 3. Строка состояния (ПОСЛЕ масштабирования - поверх уровня)
         if (isGameActive) {
-            // Рисуем чёрный фон для строки состояния
             val statusBarHeight = 80f
             val statusBarPaint = Paint().apply {
                 color = Color.BLACK
@@ -1421,94 +1484,52 @@ class GameView @JvmOverloads constructor(
             }
             canvas.drawRect(0f, 0f, width.toFloat(), statusBarHeight, statusBarPaint)
 
-            // Жёлтый жирный текст для строки состояния
             val statusPaint = Paint().apply {
                 color = Color.YELLOW
-                textSize = localizationManager.getTextSize(48f) // Динамический размер шрифта
+                textSize = localizationManager.getTextSize(48f)
                 textAlign = Paint.Align.LEFT
                 isFakeBoldText = true
                 isAntiAlias = true
                 typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            
-            // Отладочная информация о шрифте
-            val currentTypeface = localizationManager.getTypeface()
-            android.util.Log.d("GameView", "Шрифт для статуса: ${currentTypeface != null}, язык: ${localizationManager.getCurrentLanguage()}")
-            
-            // Во время автозавершения показываем визуальный счетчик, иначе реальные очки
             val displayScore = if (scoreAnimationActive) visualScore else score
-            
-            // Разделяем на три блока с фиксированным форматированием для избежания "прыжков"
             val stageText = if (isBossLevel) {
                 "${localizationManager.getString("boss")}"
             } else {
                 "${localizationManager.getString("stage")}: $displayLevel"
             }
-            val lifeText = "${localizationManager.getString("life")}: $lives"  
+            val lifeText = "${localizationManager.getString("life")}: $lives"
             val scoreText = "${localizationManager.getString("score")}: $displayScore"
-            
-            // Вычисляем позиции для выравнивания по краям и центру
             val textY = 60f
             val leftMargin = 20f
             val rightMargin = 20f
+            // Проверяем, нужно ли показать моргающую надпись супер-прыжка
+            val showSuperJumpMessage = (canJumpOverGaps || hasJumpSticker) && !isBossLevel && !isFlyModeActive
+            val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
             
-            // STAGE по левому краю
-            statusPaint.textAlign = Paint.Align.LEFT
-            canvas.drawText(stageText, leftMargin, textY, statusPaint)
-            
-            // LIFE по центру
-            statusPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText(lifeText, width / 2f, textY, statusPaint)
-            
-            // SCORE по правому краю
-            statusPaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
-            
-
-
-            // --- ОТЛАДОЧНЫЙ ВЫВОД СКОРОСТИ ---
-            // val debugPaint = Paint().apply {
-            //     color = Color.CYAN
-            //     textSize = 36f
-            //     textAlign = Paint.Align.LEFT
-            //     isAntiAlias = true
-            // }
-            // canvas.drawText("speed: %.3f".format(scrollSpeed), 16f, height - 24f, debugPaint)
-
-            // Отрисовка универсального индикатора режима длинных прыжков
-            // Скрываем на босс-уровнях и во время режима FLY
-            if ((canJumpOverGaps || hasJumpSticker) && !isBossLevel && !isFlyModeActive) {
-                // Моргающий эффект: надпись появляется и исчезает раз в 500 мс
-                val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
-                if (blink) {
-                    val textX = width / 2f
-                    val textY = 150f
-                    
-                    // Сначала рисуем тень (черным цветом, смещение +2 пикселя вправо и вниз)
-                    val shadowPaint = Paint().apply {
-                        color = Color.BLACK
-                        textSize = 48f
-                        textAlign = Paint.Align.CENTER
-                        isFakeBoldText = true
-                        isAntiAlias = true
-                        typeface = localizationManager.getTypeface() ?: customTypefaceEn
-                    }
-                    canvas.drawText(localizationManager.getString("super_jump"), textX + 2f, textY + 2f, shadowPaint)
-                    
-                    // Затем рисуем основной текст поверх тени
-                    val jumpModePaint = Paint().apply {
-                        // Белый цвет для надписи супер-прыжка
-                        color = Color.WHITE
-                        textSize = 48f
-                        textAlign = Paint.Align.CENTER
-                        isFakeBoldText = true
-                        isAntiAlias = true
-                        typeface = localizationManager.getTypeface() ?: customTypefaceEn
-                    }
-                    canvas.drawText(localizationManager.getString("super_jump"), textX, textY, jumpModePaint)
+            if (showSuperJumpMessage && blink) {
+                // Моргающая надпись супер-прыжка в строке состояния
+                val superJumpPaint = Paint().apply {
+                    color = Color.WHITE
+                    textSize = localizationManager.getTextSize(48f)
+                    textAlign = Paint.Align.CENTER
+                    isFakeBoldText = true
+                    isAntiAlias = true
+                    typeface = localizationManager.getTypeface() ?: customTypefaceEn
                 }
+                canvas.drawText(localizationManager.getString("super_jump"), width / 2f, textY, superJumpPaint)
+            } else {
+                // Обычная информация в строке состояния
+                statusPaint.textAlign = Paint.Align.LEFT
+                canvas.drawText(stageText, leftMargin, textY, statusPaint)
+                statusPaint.textAlign = Paint.Align.CENTER
+                canvas.drawText(lifeText, width / 2f, textY, statusPaint)
+                statusPaint.textAlign = Paint.Align.RIGHT
+                canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
             }
         }
+
+        // 4. UI и оверлеи (НЕ масштабируем)
         
         // Отрисовка сообщения об активном режиме левитации
         if (isFlyModeActive) {
@@ -1904,6 +1925,9 @@ class GameView @JvmOverloads constructor(
         if (!isAutoCompleteActive) {
             updateStickerEffects()
             updateWeedMode() // Обновляем эффект WEED
+            updateZoomMode() // Обновляем эффект масштабирования
+        
+
             // Старая updateDissolveTransition больше не используется
             checkStickerCollisions()
         }
@@ -2022,6 +2046,12 @@ class GameView @JvmOverloads constructor(
                 //     return
                 // }
                 
+                // Вычисляем расширенные границы для проверки смерти
+                val effectiveRows = if (isZoomModeActive) {
+                    val zoomMultiplier = 1f / zoomScale
+                    (rows * zoomMultiplier).toInt().coerceAtMost(rows * 2)
+                } else rows
+                
                 if (playerRow < 0) {
                     // Если по какой-то причине ушли ниже 0 - Game Over
                     android.util.Log.d("GameView", "playerRow < 0, вызываем gameOver()")
@@ -2114,9 +2144,24 @@ class GameView @JvmOverloads constructor(
         }
 
         // Проверка выхода за пределы экрана (БЛОКИРОВАНО во время автозавершения, FLY, анимации переноса и шторки)
-        if (!isFlyModeActive && !isPlayerTransferActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete && (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
-            player.y < 0 || player.y + player.size > height)) {
-            android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}")
+        // Во время ZOOM расширяем физические границы экрана пропорционально масштабу
+        val screenUpperBound = if (isZoomModeActive) {
+            // Расширяем границы пропорционально тому, насколько камера отдаляется
+            // При zoomScale = 0.5 камера показывает в 2 раза больше области
+            val expandedBound = height * (1f / zoomScale - 1f) / 2f
+            -expandedBound
+        } else 0f
+        
+        val screenLowerBound = if (isZoomModeActive) {
+            // Расширяем границы пропорционально тому, насколько камера отдаляется
+            val expandedBound = height * (1f / zoomScale - 1f) / 2f
+            height + expandedBound
+        } else height.toFloat()
+        
+        if (!isFlyModeActive && !isPlayerTransferActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete && 
+            (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
+             player.y < screenUpperBound || player.y + player.size > screenLowerBound)) {
+            android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}, границы: $screenUpperBound..$screenLowerBound, ZOOM: $isZoomModeActive")
             gameOver()
             return
         }
@@ -2130,6 +2175,41 @@ class GameView @JvmOverloads constructor(
                     respawnProtectionFrames--
                     return
                 }
+                
+                // Дополнительная защита во время ZOOM эффекта - ищем ближайшую безопасную позицию
+                if (isZoomModeActive) {
+                    var safeRow = playerRow
+                    var safeCol = playerCol
+                    var found = false
+                    
+                    // Увеличиваем радиус поиска во время фазы возврата (отката камеры)
+                    val searchRadius = if (zoomPhase == 1) 8 else 5
+                    
+                    // Ищем платформу в увеличенном радиусе во время ZOOM
+                    for (rowOffset in -searchRadius..searchRadius) {
+                        for (colOffset in -searchRadius..searchRadius) {
+                            val testRow = playerRow + rowOffset
+                            val testCol = playerCol + colOffset
+                            if (testRow in 0 until rows && testCol in 0 until cols && 
+                                board[testRow][testCol].isPlatform) {
+                                safeRow = testRow
+                                safeCol = testCol
+                                found = true
+                                break
+                            }
+                        }
+                        if (found) break
+                    }
+                    
+                    if (found) {
+                        playerRow = safeRow
+                        playerCol = safeCol
+                        updatePlayerPosition()
+                        android.util.Log.d("GameView", "🔍 ZOOM: Игрок спасен от падения, перемещен на ($safeCol, $safeRow), фаза: $zoomPhase")
+                        return
+                    }
+                }
+                
                 android.util.Log.d("GameView", "Смерть от отсутствия платформы: playerRow=$playerRow, playerCol=$playerCol, cell=$currentCell")
                 gameOver()
                 return
@@ -2604,6 +2684,15 @@ class GameView @JvmOverloads constructor(
                 weedRotationAngle = 0f
                 stopWeedSound()
                 android.util.Log.d("GameView", "🌿 Режим WEED отключен - игрок умер")
+            }
+            
+            // Останавливаем режим ZOOM при смерти
+            if (isZoomModeActive) {
+                isZoomModeActive = false
+                zoomScale = 1f
+                zoomEndTime = 0L
+                zoomPhase = 0
+                android.util.Log.d("GameView", "🔍 Режим ZOOM отключен - игрок умер")
             }
             
             // Останавливаем музыку босса при смерти
@@ -3169,6 +3258,8 @@ class GameView @JvmOverloads constructor(
     fun handleDirectionButton(direction: Player.Direction) {
         if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         
+
+        
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
         
@@ -3280,6 +3371,8 @@ class GameView @JvmOverloads constructor(
 
     fun handleJumpButton() {
         if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+        
+
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
         isProcessingTap = true
@@ -3350,6 +3443,18 @@ class GameView @JvmOverloads constructor(
         // Проверяем возможность прыжка
         if (targetRow in 0 until rows && targetCol in 0 until cols &&
             (jumpModeActive || board[targetRow][targetCol].isPlatform)) {
+            
+            // Дополнительная проверка безопасности во время ZOOM эффекта
+            if (isZoomModeActive && !jumpModeActive) {
+                // Во время ZOOM проверяем, что целевая позиция действительно безопасна
+                if (!board[targetRow][targetCol].isPlatform) {
+                    android.util.Log.d("GameView", "🔍 ZOOM: Прыжок заблокирован - целевая позиция небезопасна, фаза: $zoomPhase")
+                    postDelayed({ isProcessingTap = false }, tapTimeout)
+                    return
+                }
+            }
+            
+
             
             // Вычисляем дистанцию прыжка
             val jumpDistance = kotlin.math.abs(targetRow - playerRow) + kotlin.math.abs(targetCol - playerCol)
@@ -3743,6 +3848,11 @@ class GameView @JvmOverloads constructor(
          var lastWeedRow = -10 // Последняя строка с WEED стикером (начинаем с -10 чтобы первый мог появиться)
          val minWeedDistance = 8 // Минимальное расстояние между WEED стикерами (в строках)
          
+         // Отслеживаем последние стикеры для избежания повторений
+         var lastStickerType: Sticker.StickerType? = null
+         var lastStickerRow = -10
+         val minStickerDistance = 3 // Минимальное расстояние между одинаковыми стикерами (в строках)
+         
          // Генерируем стикеры только на обычных платформах (не в финальной области)
          for (row in 5 until rows - 5) { // Избегаем начало (5 строк) и конец уровня (5 строк)
              for (col in 0 until cols) {
@@ -3772,6 +3882,13 @@ class GameView @JvmOverloads constructor(
                          android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к предыдущему WEED (расстояние: ${row - lastWeedRow} < $minWeedDistance)")
                      }
                      
+                     // Проверяем расстояние для одинаковых стикеров - они не должны быть слишком близко
+                     if (lastStickerType != null && stickerType == lastStickerType && (row - lastStickerRow) < minStickerDistance) {
+                         // Заменяем повторяющийся стикер на BONUS если слишком близко к предыдущему
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🔄 $stickerType заменен на BONUS - слишком близко к предыдущему $lastStickerType (расстояние: ${row - lastStickerRow} < $minStickerDistance)")
+                     }
+                     
                      // Отмечаем если сгенерирован FLY стикер
                      if (stickerType == Sticker.StickerType.FLY) {
                          flyGenerated = true
@@ -3790,6 +3907,10 @@ class GameView @JvmOverloads constructor(
                          lastWeedRow = row
                          android.util.Log.d("GameView", "🌿 Сгенерирован WEED стикер на уровне $currentLevel в позиции [$row, $col] (дистанция от предыдущего: $distanceFromPrevious)")
                      }
+                     
+                     // Обновляем отслеживание последних стикеров
+                     lastStickerType = stickerType
+                     lastStickerRow = row
                      
                      val stickerX = leftOffset + col * cellSize + cellSize / 2
                      val stickerY = row * cellSize + cellSize / 2
@@ -3893,6 +4014,9 @@ class GameView @JvmOverloads constructor(
              }
              Sticker.StickerType.BIO -> {
                  drawIconOrFallback(stickerBioIcon, "☢", "BIO")
+             }
+             Sticker.StickerType.ZOOM -> {
+                 drawIconOrFallback(stickerZoomIcon, "🔍", "ZOOM")
              }
                          Sticker.StickerType.FRUIT -> {
                 // Используем сохраненный индекс иконки для этого стикера
@@ -4039,6 +4163,11 @@ class GameView @JvmOverloads constructor(
          if (effect.enableWeedMode) {
              activateWeedMode()
          }
+         
+         // Активация режима масштабирования (ZOOM)
+         if (effect.enableZoomMode) {
+             activateZoomMode()
+         }
 
          // Временные эффекты скорости
          if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
@@ -4094,6 +4223,45 @@ class GameView @JvmOverloads constructor(
          startFlyMusic()
      }
 
+     /**
+      * Активирует режим масштабирования (ZOOM стикер)
+      */
+     private fun activateZoomMode() {
+         val currentTime = System.currentTimeMillis()
+         
+         if (isZoomModeActive && zoomPhase == 0 && zoomScale <= zoomMinScale + 0.01f) {
+             // Если эффект активен, мы в фазе отъезда и камера уже отдалена до конца - продлеваем время
+             zoomEndTime = currentTime + zoomDuration
+             android.util.Log.d("GameView", "🔍 Продлен стикер ZOOM - время в отдаленном состоянии увеличено на ${zoomDuration}мс!")
+         } else {
+             // В остальных случаях начинаем новый эффект из текущей позиции
+             isZoomModeActive = true
+             zoomStartTime = currentTime
+             zoomEndTime = currentTime + zoomDuration
+             zoomPhase = 0 // Начинаем с фазы отъезда
+             // НЕ сбрасываем zoomScale - начинаем отъезд из текущей позиции
+             android.util.Log.d("GameView", "🔍 Активирован стикер ZOOM - новый цикл отдаления из текущей позиции на ${zoomDuration}мс!")
+         }
+     }
+     
+     /**
+      * Обновляет режим масштабирования (ZOOM стикер)
+      */
+     private fun updateZoomMode() {
+         if (!isZoomModeActive) return
+         
+         val currentTime = System.currentTimeMillis()
+         
+         // Проверяем, не истекло ли время эффекта
+         if (currentTime >= zoomEndTime) {
+             isZoomModeActive = false
+             zoomScale = 1f // Возвращаем нормальный масштаб
+             zoomEndTime = 0L // Сбрасываем время окончания
+             zoomPhase = 0 // Сбрасываем фазу
+             android.util.Log.d("GameView", "🔍 Эффект ZOOM завершен!")
+         }
+     }
+     
      /**
       * Останавливает режим левитации (по тройному тапу)
       */
@@ -5027,6 +5195,10 @@ class GameView @JvmOverloads constructor(
                         android.util.Log.e("GameView", "ОШИБКА: lifeStickerSoundId = $lifeStickerSoundId, звук LIFE не воспроизведен")
                     }
                 }
+                Sticker.StickerType.ZOOM -> {
+                    // Для ZOOM стикера используем стандартный звук стикера
+                    android.util.Log.d("GameView", "Звук ZOOM стикера воспроизведен (стандартный звук)")
+                }
                 else -> {
                     // Для остальных стикеров воспроизводится только стандартный звук
                     android.util.Log.d("GameView", "Для стикера типа $stickerType воспроизводится только стандартный звук")
@@ -5075,8 +5247,8 @@ class GameView @JvmOverloads constructor(
         
         // Проверяем безопасность позиции
         if (playerRow < 0 || playerRow >= rows || playerCol < 0 || playerCol >= cols) {
-            android.util.Log.w("GameView", "updatePlayerPosition: позиция вне границ ($playerCol, $playerRow)")
-            // Возвращаем на безопасную позицию
+            android.util.Log.w("GameView", "updatePlayerPosition: позиция вне границ ($playerCol, $playerRow), границы: $cols x $rows")
+            // Возвращаем на безопасную позицию в пределах границ
             playerRow = minOf(maxOf(0, playerRow), rows - 1)
             playerCol = minOf(maxOf(0, playerCol), cols - 1)
         }
@@ -5087,10 +5259,15 @@ class GameView @JvmOverloads constructor(
             var safeRow = playerRow
             var safeCol = playerCol
             
-            // Ищем платформу в радиусе 3 клеток
+            // Увеличиваем радиус поиска во время ZOOM эффекта для предотвращения падения
+            val searchRadius = if (isZoomModeActive) {
+                if (zoomPhase == 1) 8 else 5 // Больший радиус во время фазы возврата
+            } else 3
+            
+            // Ищем платформу в увеличенном радиусе во время ZOOM
             var found = false
-            for (rowOffset in -3..3) {
-                for (colOffset in -3..3) {
+            for (rowOffset in -searchRadius..searchRadius) {
+                for (colOffset in -searchRadius..searchRadius) {
                     val testRow = playerRow + rowOffset
                     val testCol = playerCol + colOffset
                     if (testRow in 0 until rows && testCol in 0 until cols && 
@@ -5127,6 +5304,15 @@ class GameView @JvmOverloads constructor(
             player.isWalking = true
             player.moveStartTime = System.currentTimeMillis()
             player.walkFrame = 1
+            
+            // Во время ZOOM эффекта корректируем позицию, но сохраняем анимацию
+            if (isZoomModeActive) {
+                player.targetX = newX
+                player.targetY = newY
+                // НЕ отключаем движение - сохраняем анимацию
+            }
+            
+
             // Фиксируем платформу под игроком как фиолетовую и начисляем очки
             if (board[playerRow][playerCol].isPlatform && board[playerRow][playerCol].platformType != 0) {
                 board[playerRow][playerCol] = board[playerRow][playerCol].copy(platformType = 0)
@@ -5264,6 +5450,8 @@ class GameView @JvmOverloads constructor(
     private fun handleSwipe(direction: SwipeDetector.SwipeDirection, length: SwipeDetector.SwipeLength) {
         try {
             if (!isGameActive || isPaused || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+            
+
             
             // Преобразуем направление свайпа в направление игрока
             val swipeDirection = when (direction) {

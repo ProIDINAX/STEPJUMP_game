@@ -126,4 +126,20 @@ class FirebaseManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
         return prefs.getString(KEY_LAST_PLAYER_NAME, "Player") ?: "Player"
     }
+
+    /**
+     * Удаляет все рекорды из коллекции high_scores
+     */
+    suspend fun deleteAllHighScores(): Boolean {
+        return try {
+            val snapshot = db.collection(collectionName).get().await()
+            for (doc in snapshot.documents) {
+                doc.reference.delete().await()
+            }
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
 } 
