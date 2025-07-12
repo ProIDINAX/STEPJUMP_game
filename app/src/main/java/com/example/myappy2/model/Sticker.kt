@@ -104,5 +104,6 @@ data class StickerEffect(
     val enableJumpMode: Boolean = false,
     val enableFlyMode: Boolean = false,
     val enableWeedMode: Boolean = false,
+    val enableZoomMode: Boolean = false,
     val disableEnemySpawn: Boolean = false
 ) 
