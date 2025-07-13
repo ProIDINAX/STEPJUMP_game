@@ -31,7 +31,8 @@ data class Sticker(
 
         // Негативные стикеры
         INSTANT_DEATH("Смерть", 0, "Мгновенная смерть"),
-        BIO("Bio", 5, "Отключает врагов на время");
+        BIO("Bio", 5, "Отключает врагов на время"),
+        BOMB("Бомба", 0, "Взрывает платформу через 3 секунды");
         
         companion object {
             /**
@@ -40,16 +41,17 @@ data class Sticker(
             fun getRandomType(): StickerType {
                 val random = (0..99).random()
                 return when (random) {
-                    in 0..17 -> BONUS            // 18% шанс (поделили с FRUIT)
-                    in 18..35 -> FRUIT           // 18% шанс (новый)
-                    in 36..55 -> SPEED_UP        // 20% шанс
-                    in 56..67 -> INSTANT_DEATH   // 12% шанс (увеличено)
-                    in 68..77 -> BIO            // 10% шанс (увеличено)
-                    in 78..84 -> EXTRA_LIFE      // 7% шанс (уменьшено)
-                    in 85..89 -> FLY             // 5% шанс (редкий!)
-                    in 90..94 -> WEED            // 5% шанс
-                    in 95..97 -> ZOOM            // 3% шанс (редкий!)
-                    else -> JUMP                 // 2% шанс (98-99)
+                    in 0..14 -> BONUS            // 15% шанс (уменьшено)
+                    in 15..29 -> FRUIT           // 15% шанс (уменьшено)
+                    in 30..47 -> SPEED_UP        // 18% шанс (уменьшено)
+                    in 48..57 -> INSTANT_DEATH   // 10% шанс (уменьшено)
+                    in 58..65 -> BIO            // 8% шанс (уменьшено)
+                    in 66..71 -> EXTRA_LIFE      // 6% шанс (уменьшено)
+                    in 72..75 -> FLY             // 4% шанс (уменьшено)
+                    in 76..79 -> WEED            // 4% шанс (уменьшено)
+                    in 80..81 -> ZOOM            // 2% шанс (уменьшено)
+                    in 82..91 -> BOMB            // 10% шанс (увеличено!)
+                    else -> JUMP                 // 8% шанс (fallback)
                 }
             }
             
@@ -59,15 +61,16 @@ data class Sticker(
             fun getRandomTypeExcludingFly(): StickerType {
                 val random = (0..99).random()
                 return when (random) {
-                    in 0..19 -> BONUS            // 20% шанс (поделили с FRUIT)
-                    in 20..39 -> FRUIT           // 20% шанс (новый)
-                    in 40..60 -> SPEED_UP        // 21% шанс
-                    in 61..73 -> INSTANT_DEATH   // 13% шанс
-                    in 74..83 -> JUMP            // 10% шанс
-                    in 84..93 -> BIO            // 10% шанс
-                    in 94..96 -> ZOOM            // 3% шанс
-                    in 97..99 -> EXTRA_LIFE      // 3% шанс
-                    else -> WEED                 // 0% шанс (fallback)
+                    in 0..16 -> BONUS            // 17% шанс (уменьшено)
+                    in 17..33 -> FRUIT           // 17% шанс (уменьшено)
+                    in 34..52 -> SPEED_UP        // 19% шанс (уменьшено)
+                    in 53..63 -> INSTANT_DEATH   // 11% шанс (уменьшено)
+                    in 64..71 -> JUMP            // 8% шанс (уменьшено)
+                    in 72..79 -> BIO            // 8% шанс (уменьшено)
+                    in 80..81 -> ZOOM            // 2% шанс (уменьшено)
+                    in 82..83 -> EXTRA_LIFE      // 2% шанс (уменьшено)
+                    in 84..93 -> BOMB            // 10% шанс (увеличено!)
+                    else -> WEED                 // 6% шанс (fallback)
                 }
             }
         }
@@ -88,6 +91,7 @@ data class Sticker(
             StickerType.ZOOM -> StickerEffect(scoreChange = type.scoreValue, enableZoomMode = true, duration = 5000L)
             StickerType.INSTANT_DEATH -> StickerEffect(instantDeath = true)
             StickerType.BIO -> StickerEffect(scoreChange = type.scoreValue, disableEnemySpawn = true, duration = 15000L)
+            StickerType.BOMB -> StickerEffect(scoreChange = type.scoreValue, enableBombMode = true)
         }
     }
 }
@@ -105,5 +109,6 @@ data class StickerEffect(
     val enableFlyMode: Boolean = false,
     val enableWeedMode: Boolean = false,
     val enableZoomMode: Boolean = false,
-    val disableEnemySpawn: Boolean = false
+    val disableEnemySpawn: Boolean = false,
+    val enableBombMode: Boolean = false
 ) 
