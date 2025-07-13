@@ -18,6 +18,7 @@
     <string name="static_backgrounds">Статические фоны</string>
     <string name="static_backgrounds_desc">Использовать PNG изображения вместо генерируемых фонов</string>
     <string name="parallax_speed">Скорость параллакса</string>
+    <string name="scroll_speed">Скорость скролла</string>
     <string name="language">Язык интерфейса</string>
     <string name="language_desc">Переключение между русским и английским</string>
     <string name="back">Назад</string>

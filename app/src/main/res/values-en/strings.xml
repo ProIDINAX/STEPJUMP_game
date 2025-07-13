@@ -18,6 +18,7 @@
     <string name="static_backgrounds">Static Backgrounds</string>
     <string name="static_backgrounds_desc">Use PNG images instead of generated backgrounds</string>
     <string name="parallax_speed">Parallax Speed</string>
+    <string name="scroll_speed">Scroll Speed</string>
     <string name="language">Interface Language</string>
     <string name="language_desc">Switch between Russian and English</string>
     <string name="back">Back</string>

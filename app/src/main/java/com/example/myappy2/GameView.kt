@@ -55,6 +55,7 @@ class GameView @JvmOverloads constructor(
     private var offsetY = 0f
     private var scrollSpeed = 1f
     private var targetScrollSpeed = 1f // Целевая скорость скроллинга
+    private var baseScrollSpeed = 1f // Базовая скорость скролла из настроек
     private val scrollDeceleration = 0.05f // Скорость замедления
     
     // Переменные для ускорения скролла при приближении к верхней границе
@@ -1195,6 +1196,12 @@ class GameView @JvmOverloads constructor(
         val parallaxPercent = prefs.getInt(SettingsActivity.KEY_PARALLAX_SPEED, 30)
         backgroundScrollSpeed = parallaxPercent / 100f
 
+        // Загружаем скорость скролла (от 0 до 200%, по умолчанию 100%)
+        val scrollSpeedPercent = prefs.getInt(SettingsActivity.KEY_SCROLL_SPEED, 100)
+        baseScrollSpeed = scrollSpeedPercent / 100f
+        scrollSpeed = baseScrollSpeed
+        targetScrollSpeed = baseScrollSpeed
+
         // Сначала создаём игрока
         player = Player(0f, 0f).apply {
             // Устанавливаем начальные значения для поворота
@@ -1418,7 +1425,7 @@ class GameView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         
-        // 1. Фон (НЕ масштабируем)
+        // 1. Фон (НЕ масштабиру)
         drawBackground(canvas)
         
         if (!::board.isInitialized) return
@@ -2105,10 +2112,10 @@ class GameView @JvmOverloads constructor(
             if (!justRespawned) {
             // Рассчитываем коэффициент замедления в зависимости от расстояния до конца
             val slowdownFactor = playerRow.toFloat() / finalAreaSize.toFloat()
-                targetScrollSpeed = 1f * slowdownFactor
+                targetScrollSpeed = baseScrollSpeed * slowdownFactor
             } else {
                 // После респауна не замедляем скролл, пока игрок не выйдет из финальной области
-                targetScrollSpeed = 1f
+                targetScrollSpeed = baseScrollSpeed
             }
         } else if (!isFlyModeActive) {
             justRespawned = false // Как только игрок вышел из финальной области — разрешаем замедление
@@ -2116,7 +2123,7 @@ class GameView @JvmOverloads constructor(
             // Применяем ускорение скролла при приближении к верхней границе (только на обычных уровнях)
             if (!isBossLevel) {
                 val accelerationMultiplier = calculateUpperScrollAcceleration()
-                targetScrollSpeed = 1f * accelerationMultiplier
+                targetScrollSpeed = baseScrollSpeed * accelerationMultiplier
             }
         }
 
@@ -2828,7 +2835,7 @@ class GameView @JvmOverloads constructor(
                 isFlyModeActive = false
                 stopFlyMusic()
                 // Управление уже отключено в начале gameOver, не возвращаем
-                targetScrollSpeed = 1f
+                targetScrollSpeed = baseScrollSpeed
                 android.util.Log.d("GameView", "Режим левитации отключен - игрок умер")
             }
             
@@ -3037,8 +3044,8 @@ class GameView @JvmOverloads constructor(
         activeStickerEffects.clear()
         hasJumpSticker = false // Сбрасываем стикер прыжка
         jumpStickerMessageStartTime = 0L // Сбрасываем время сообщения
-        targetScrollSpeed = 1f
-        scrollSpeed = 1f
+        targetScrollSpeed = baseScrollSpeed
+        scrollSpeed = baseScrollSpeed
         
         // Очищаем эффект WEED при респауне
         if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
@@ -3066,8 +3073,8 @@ class GameView @JvmOverloads constructor(
         handler.postDelayed({
             isStartIntroActive = false
             isGameActive = true
-            scrollSpeed = 1f
-            targetScrollSpeed = 1f
+            scrollSpeed = baseScrollSpeed
+            targetScrollSpeed = baseScrollSpeed
             
             // Создаем игрока и ставим в правильную позицию
             val startX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2 // 48f = player.size
@@ -3146,6 +3153,15 @@ class GameView @JvmOverloads constructor(
                 controlsListener?.onControlsEnableChanged(!useSwipeControls)
             }
         }
+        
+        // Обновляем скорость скролла
+        val scrollSpeedPercent = prefs.getInt(SettingsActivity.KEY_SCROLL_SPEED, 100)
+        baseScrollSpeed = scrollSpeedPercent / 100f
+        // Обновляем текущую скорость только если она равна базовой (не изменена эффектами)
+        if (targetScrollSpeed == baseScrollSpeed || targetScrollSpeed == 1f) {
+            targetScrollSpeed = baseScrollSpeed
+            scrollSpeed = baseScrollSpeed
+        }
     }
 
     fun resetGame() {
@@ -3171,8 +3187,8 @@ class GameView @JvmOverloads constructor(
         playerRow = rows - 1
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
-        scrollSpeed = 1f
-        targetScrollSpeed = 1f
+        scrollSpeed = baseScrollSpeed
+        targetScrollSpeed = baseScrollSpeed
         enemyManager.clear()
         activeBombs.clear() // Очищаем активные бомбы при сбросе игры
         bombExplosionParticles.clear() // Очищаем частицы взрыва
@@ -3188,6 +3204,16 @@ class GameView @JvmOverloads constructor(
             weedRotationAngle = 0f
             stopWeedSound()
             android.util.Log.d("GameView", "🌿 Режим WEED очищен при перезапуске")
+        }
+        
+        // Очищаем эффект ZOOM при сбросе игры
+        if (isZoomModeActive || isZoomReturningFromDeath) {
+            isZoomModeActive = false
+            isZoomReturningFromDeath = false
+            zoomScale = 1f
+            zoomPhase = 0
+            zoomEndTime = 0L
+            android.util.Log.d("GameView", "🔍 Режим ZOOM очищен при сбросе игры")
         }
         
         // ПОЛНАЯ ОЧИСТКА режима полета
@@ -3236,16 +3262,6 @@ class GameView @JvmOverloads constructor(
         visualScore = score // Синхронизируем визуальный счетчик
         scorePlayer?.release()
         scorePlayer = null
-        
-        // Очищаем эффект ZOOM при сбросе игры
-        if (isZoomModeActive || isZoomReturningFromDeath) {
-            isZoomModeActive = false
-            isZoomReturningFromDeath = false
-            zoomScale = 1f
-            zoomPhase = 0
-            zoomEndTime = 0L
-            android.util.Log.d("GameView", "🔍 Режим ZOOM очищен при сбросе игры")
-        }
         
         initializeBoard(cellSize)
         
@@ -3370,7 +3386,7 @@ class GameView @JvmOverloads constructor(
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
         scrollSpeed = 0f // Отключаем скролл на время интро
-        targetScrollSpeed = 1f // Устанавливаем нормальную целевую скорость
+        targetScrollSpeed = baseScrollSpeed // Устанавливаем нормальную целевую скорость
         isDeathCurtainActive = false
         deathCurtainProgress = 0f
         justRespawned = false
@@ -3410,8 +3426,8 @@ class GameView @JvmOverloads constructor(
         handler.postDelayed({
             isStartIntroActive = false
             isGameActive = true
-            scrollSpeed = 1f
-            targetScrollSpeed = 1f
+            scrollSpeed = baseScrollSpeed
+            targetScrollSpeed = baseScrollSpeed
             justRespawned = true
             
             // Ставим игрока
@@ -4199,8 +4215,8 @@ class GameView @JvmOverloads constructor(
                      board[row][col] = cell.copy(sticker = sticker)
                  }
              }
-                  }
-      }
+         }
+     }
 
      /**
       * Отрисовывает стикер на платформе
@@ -4359,7 +4375,7 @@ class GameView @JvmOverloads constructor(
                  isFlyModeActive = false
                  stopFlyMusic()
                  // НЕ ВКЛЮЧАЕМ кнопки принудительно - автокомплит сам отключит управление
-                 targetScrollSpeed = 1f
+                 targetScrollSpeed = baseScrollSpeed
                  android.util.Log.d("GameView", "FLY режим отключен при достижении STAGE END")
              }
              
@@ -4695,7 +4711,7 @@ class GameView @JvmOverloads constructor(
          stopFlyMusic()
          
          // Восстанавливаем обычную скорость скроллинга
-         targetScrollSpeed = 1f
+         targetScrollSpeed = baseScrollSpeed
          
          // Пересчитываем позицию игрока согласно новой строке/колонке
          updatePlayerPosition()
@@ -5432,8 +5448,8 @@ class GameView @JvmOverloads constructor(
          player.isMoving = true
          
          // ВОЗОБНОВЛЯЕМ СКРОЛЛИНГ для анимации переноса
-         targetScrollSpeed = 1f
-         scrollSpeed = 1f
+         targetScrollSpeed = baseScrollSpeed
+         scrollSpeed = baseScrollSpeed
          android.util.Log.d("GameView", "Плавное перемещение: скроллинг возобновлен, анимация ходьбы включена")
          
          android.util.Log.d("GameView", "Начинаем плавное перемещение персонажа: ${playerStartY} -> ${playerTargetY} за 3 секунды")
@@ -5659,7 +5675,7 @@ class GameView @JvmOverloads constructor(
          activeStickerEffects.removeAll { it.endTime <= currentTime }
          
          // Базовая скорость
-         var baseSpeed = 1f
+         var baseSpeed = baseScrollSpeed
          
          // В режиме полета увеличиваем базовую скорость в 5 раз
          if (isFlyModeActive) {
@@ -5943,8 +5959,8 @@ class GameView @JvmOverloads constructor(
                 stopFlyMusic()
                 // НЕ ВОЗВРАЩАЕМ управление принудительно - будет восстановлено в startNextLevel
                 // Возвращаем нормальную скорость
-                targetScrollSpeed = 1f
-                scrollSpeed = 1f // Принудительно сбрасываем текущую скорость
+                targetScrollSpeed = baseScrollSpeed
+                scrollSpeed = baseScrollSpeed // Принудительно сбрасываем текущую скорость
                 android.util.Log.d("GameView", "Режим левитации отключен - уровень завершен")
             }
             shouldActivateFly = false
@@ -6045,8 +6061,8 @@ class GameView @JvmOverloads constructor(
         lastTappedDirection = null
         
         // Сбрасываем скорость скроллинга
-        scrollSpeed = 1f
-        targetScrollSpeed = 1f
+        scrollSpeed = baseScrollSpeed
+        targetScrollSpeed = baseScrollSpeed
         
         // Проверяем, является ли это уровнем босса
         isBossLevel = isBossLevel(currentLevel)
@@ -6427,8 +6443,8 @@ class GameView @JvmOverloads constructor(
                         android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
                         if (!isLevelComplete) {
                             activeBombs.clear() // Очищаем активные бомбы при столкновении с снарядом босса
-            bombExplosionParticles.clear() // Очищаем частицы взрыва
-            isBombExplosionActive = false
+                            bombExplosionParticles.clear() // Очищаем частицы взрыва
+                            isBombExplosionActive = false
                             gameOver()
                             return
                         }
@@ -6452,8 +6468,8 @@ class GameView @JvmOverloads constructor(
                     android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
                     if (!isLevelComplete) {
                         activeBombs.clear() // Очищаем активные бомбы при столкновении с боссом
-            bombExplosionParticles.clear() // Очищаем частицы взрыва
-            isBombExplosionActive = false
+                        bombExplosionParticles.clear() // Очищаем частицы взрыва
+                        isBombExplosionActive = false
                         gameOver()
                         return
                     }
