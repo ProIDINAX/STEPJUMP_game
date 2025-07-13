@@ -2055,8 +2055,7 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
                 if (!isLevelComplete) {
                     activeBombs.clear() // Очищаем активные бомбы при столкновении с врагами
-                    bombExplosionParticles.clear() // Очищаем частицы взрыва
-                    isBombExplosionActive = false
+                    // НЕ очищаем частицы взрыва - даем им время отобразиться
                     gameOver()
                     return
                 }
@@ -2160,8 +2159,7 @@ class GameView @JvmOverloads constructor(
                     android.util.Log.d("GameView", "playerRow < 0, вызываем gameOver()")
                                     if (!isLevelComplete) {
                     activeBombs.clear() // Очищаем активные бомбы при падении ниже 0
-                    bombExplosionParticles.clear() // Очищаем частицы взрыва
-                    isBombExplosionActive = false
+                    // НЕ очищаем частицы взрыва - даем им время отобразиться
                     gameOver()
                     return
                 }
@@ -2269,8 +2267,7 @@ class GameView @JvmOverloads constructor(
              player.y < screenUpperBound || player.y + player.size > screenLowerBound)) {
             android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}, границы: $screenUpperBound..$screenLowerBound, ZOOM: ${isZoomModeActive || isZoomReturningFromDeath}")
             activeBombs.clear() // Очищаем активные бомбы при смерти от выхода за границы
-            bombExplosionParticles.clear() // Очищаем частицы взрыва
-            isBombExplosionActive = false
+            // НЕ очищаем частицы взрыва - даем им время отобразиться
             gameOver()
             return
         }
@@ -2321,8 +2318,7 @@ class GameView @JvmOverloads constructor(
                 
                 android.util.Log.d("GameView", "Смерть от отсутствия платформы: playerRow=$playerRow, playerCol=$playerCol, cell=$currentCell")
                         activeBombs.clear() // Очищаем активные бомбы при падении игрока
-        bombExplosionParticles.clear() // Очищаем частицы взрыва
-        isBombExplosionActive = false
+        // НЕ очищаем частицы взрыва - даем им время отобразиться
         gameOver()
                 return
             }
@@ -4566,8 +4562,8 @@ class GameView @JvmOverloads constructor(
         if (isPlayerOnBomb) {
             android.util.Log.d("GameView", "💥 ИГРОК ПОГИБ ОТ ВЗРЫВА БОМБЫ!")
             activeBombs.clear() // Очищаем активные бомбы при смерти от взрыва
-            bombExplosionParticles.clear() // Очищаем частицы взрыва
-            isBombExplosionActive = false
+            // НЕ очищаем частицы взрыва сразу - даем им время отобразиться
+            // Они будут очищены автоматически через bombExplosionDuration
             gameOver()
         }
     }
@@ -5231,9 +5227,9 @@ class GameView @JvmOverloads constructor(
         // Очищаем старые частицы
         bombExplosionParticles.clear()
         
-        // Создаем частицы взрыва
-        val particleCount = 30 // Количество частиц взрыва
-        val explosionRadius = cellSize * 0.8f // Радиус взрыва (80% от размера клетки)
+        // Создаем частицы взрыва - более компактное огненное облачко
+        val particleCount = 25 // Уменьшили количество частиц
+        val explosionRadius = cellSize * 0.4f // Уменьшили радиус взрыва (40% от размера клетки)
         
         for (i in 0 until particleCount) {
             val angle = (i * 360f / particleCount) * (Math.PI / 180f)
@@ -5242,8 +5238,8 @@ class GameView @JvmOverloads constructor(
             val particleX = bombExplosionCenterX + (distance * kotlin.math.cos(angle)).toFloat()
             val particleY = bombExplosionCenterY + (distance * kotlin.math.sin(angle)).toFloat()
             
-            // Скорость разлета частиц
-            val speed = 100f + Random.nextFloat() * 200f // 100-300 пикселей в секунду
+            // Уменьшили скорость разлета частиц для более компактного облачка
+            val speed = 50f + Random.nextFloat() * 100f // 50-150 пикселей в секунду
             val velocityX = (kotlin.math.cos(angle) * speed).toFloat()
             val velocityY = (kotlin.math.sin(angle) * speed).toFloat()
             
@@ -5257,11 +5253,11 @@ class GameView @JvmOverloads constructor(
                 velocityX = velocityX,
                 velocityY = velocityY,
                 alpha = 1f,
-                scale = 1f + Random.nextFloat() * 0.5f, // 1.0-1.5
+                scale = 1f + Random.nextFloat() * 0.3f, // 1.0-1.3 (уменьшили размер)
                 color = color,
                 lifeTime = 0f,
-                maxLifeTime = (1.5f + Random.nextFloat() * 1.5f).toFloat(), // 1.5-3 секунды
-                gravity = 30f + Random.nextFloat() * 20f // 30-50
+                maxLifeTime = (1.0f + Random.nextFloat() * 1.0f).toFloat(), // 1.0-2.0 секунды (уменьшили время жизни)
+                gravity = 20f + Random.nextFloat() * 15f // 20-35 (уменьшили гравитацию)
             )
             
             bombExplosionParticles.add(particle)
