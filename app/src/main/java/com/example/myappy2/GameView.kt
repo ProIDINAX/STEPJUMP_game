@@ -111,6 +111,18 @@ class GameView @JvmOverloads constructor(
     private var jumpStickerMessageStartTime = 0L // Время активации стикера для мигания
     private val jumpStickerMessageBlinkInterval = 500L // Интервал мигания в мс
     
+    // Переменные для стикера БОМБА
+    private var activeBombs = mutableListOf<BombData>() // Список активных бомб
+    private val bombExplosionDelay = 3000L // Задержка взрыва бомбы (3 секунды)
+    
+    // Переменные для эффекта взрыва бомбы
+    private var bombExplosionParticles = mutableListOf<BombExplosionParticle>() // Частицы взрыва бомбы
+    private var isBombExplosionActive = false // Флаг активного взрыва
+    private var bombExplosionStartTime = 0L // Время начала взрыва
+    private val bombExplosionDuration = 2000L // Длительность эффекта взрыва (2 секунды)
+    private var bombExplosionCenterX = 0f // Центр взрыва X
+    private var bombExplosionCenterY = 0f // Центр взрыва Y
+    
     // Переменные для стикера FLY
     private var isFlyModeActive = false // Флаг режима левитации
     private var flyMusicPlayer: MediaPlayer? = null // Плеер для музыки полета
@@ -373,6 +385,55 @@ class GameView @JvmOverloads constructor(
             return RectF(x, y, x + SIZE, y + SIZE)
         }
     }
+    
+    // Класс для данных бомбы
+    data class BombData(
+        val row: Int,
+        val col: Int,
+        val activationTime: Long,
+        val explosionTime: Long,
+        var isActive: Boolean = true
+    )
+    
+    // Класс для частиц взрыва бомбы
+    data class BombExplosionParticle(
+        var x: Float,
+        var y: Float,
+        var velocityX: Float,
+        var velocityY: Float,
+        var alpha: Float = 1f,
+        var scale: Float = 1f,
+        var color: Int = Color.rgb(255, 165, 0), // Оранжевый цвет
+        var lifeTime: Float = 0f,
+        var maxLifeTime: Float = (1.5f + Math.random() * 1.5f).toFloat(), // 1.5-3 секунды жизни
+        var gravity: Float = 30f // Гравитация для реалистичности
+    ) {
+        fun update(deltaTime: Float) {
+            // Применяем гравитацию
+            velocityY += gravity * deltaTime
+            
+            // Обновляем позицию
+            x += velocityX * deltaTime
+            y += velocityY * deltaTime
+            lifeTime += deltaTime
+            
+            // Плавное исчезновение в конце жизни
+            val lifeProgress = lifeTime / maxLifeTime
+            if (lifeProgress > 0.7f) {
+                val fadeProgress = (lifeProgress - 0.7f) / 0.3f // 0.7-1.0 -> 0.0-1.0
+                alpha = (1f - fadeProgress).coerceIn(0f, 1f)
+            }
+            
+            // Медленное уменьшение размера
+            scale -= 0.1f * deltaTime
+            
+            // Добавляем небольшое замедление для реалистичности
+            velocityX *= 0.99f
+            velocityY *= 0.99f
+        }
+        
+        fun isActive(): Boolean = alpha > 0f && scale > 0f && lifeTime < maxLifeTime
+    }
 
 
 
@@ -446,6 +507,8 @@ class GameView @JvmOverloads constructor(
     private var isBossBoomSoundPlayed = false // Флаг для однократного воспроизведения звука взрыва босса
     private var pauseInSoundId: Int = 0 // ID звука входа в паузу
     private var pauseOutSoundId: Int = 0 // ID звука выхода из паузы
+    private var bombActiveSoundId: Int = 0 // ID звука активации бомбы
+    private var bombExplosionSoundId: Int = 0 // ID звука взрыва бомбы
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -466,6 +529,7 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerFlyIcon: Bitmap
     private lateinit var stickerBioIcon: Bitmap
     private lateinit var stickerZoomIcon: Bitmap
+    private lateinit var stickerBombIcon: Bitmap
     private lateinit var stickerFruitIcon: Bitmap
     private lateinit var stickerFruitIcons: Array<Bitmap> // Массив иконок фруктов
     private var fruitIconIndex = 0 // Текущий индекс иконки фрукта
@@ -1257,6 +1321,7 @@ class GameView @JvmOverloads constructor(
             stickerFlyIcon = tryLoadIcon(R.drawable.sticker_fly) ?: createPlaceholderIcon(Color.CYAN)
             stickerBioIcon = tryLoadIcon(R.drawable.sticker_bio) ?: createPlaceholderIcon(Color.LTGRAY)
             stickerZoomIcon = tryLoadIcon(R.drawable.sticker_zoom) ?: createPlaceholderIcon(Color.MAGENTA)
+            stickerBombIcon = tryLoadIcon(R.drawable.sticker_bomb) ?: createPlaceholderIcon(Color.RED)
             stickerFruitIcon = tryLoadIcon(R.drawable.sticker_fruit) ?: createPlaceholderIcon(Color.GREEN)
             
             // Загружаем все иконки фруктов
@@ -1287,6 +1352,7 @@ class GameView @JvmOverloads constructor(
             stickerFlyIcon = defaultIcon
             stickerBioIcon = defaultIcon
             stickerZoomIcon = defaultIcon
+            stickerBombIcon = defaultIcon
             stickerFruitIcon = defaultIcon
             stickerFruitIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
             stickerDeathIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
@@ -1488,6 +1554,9 @@ class GameView @JvmOverloads constructor(
 
         // Отрисовка частиц зеленого пара (эффект BIO)
         drawBioParticles(canvas)
+        
+        // Отрисовка частиц взрыва бомбы
+        drawBombExplosionParticles(canvas)
 
         // Отрисовка босса (только на уровне босса)
         if (isBossLevel && boss != null && !isAutoCompleteActive) {
@@ -1953,6 +2022,7 @@ class GameView @JvmOverloads constructor(
             updateStickerEffects()
             updateWeedMode() // Обновляем эффект WEED
             updateZoomMode() // Обновляем эффект масштабирования
+            updateBombs() // Обновляем бомбы
         
 
             // Старая updateDissolveTransition больше не используется
@@ -1971,6 +2041,9 @@ class GameView @JvmOverloads constructor(
             updateBioParticles(deltaTime)
         }
         
+        // Обновляем частицы взрыва бомбы
+        updateBombExplosionParticles(deltaTime)
+        
         // Обновляем врагов и проверяем столкновения (ОТКЛЮЧЕНО в FLY и автозавершении)
         if (!isFlyModeActive && !isAutoCompleteActive) {
             val visibleAreaTop = -offsetY
@@ -1981,6 +2054,9 @@ class GameView @JvmOverloads constructor(
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
                 android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
                 if (!isLevelComplete) {
+                    activeBombs.clear() // Очищаем активные бомбы при столкновении с врагами
+                    bombExplosionParticles.clear() // Очищаем частицы взрыва
+                    isBombExplosionActive = false
                     gameOver()
                     return
                 }
@@ -2082,10 +2158,13 @@ class GameView @JvmOverloads constructor(
                 if (playerRow < 0) {
                     // Если по какой-то причине ушли ниже 0 - Game Over
                     android.util.Log.d("GameView", "playerRow < 0, вызываем gameOver()")
-                    if (!isLevelComplete) {
-                        gameOver()
-                        return
-                    }
+                                    if (!isLevelComplete) {
+                    activeBombs.clear() // Очищаем активные бомбы при падении ниже 0
+                    bombExplosionParticles.clear() // Очищаем частицы взрыва
+                    isBombExplosionActive = false
+                    gameOver()
+                    return
+                }
                 }
                 // Обновляем позицию только при переходе через границу клетки
                 if (!player.isMoving) {
@@ -2189,6 +2268,9 @@ class GameView @JvmOverloads constructor(
             (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
              player.y < screenUpperBound || player.y + player.size > screenLowerBound)) {
             android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}, границы: $screenUpperBound..$screenLowerBound, ZOOM: ${isZoomModeActive || isZoomReturningFromDeath}")
+            activeBombs.clear() // Очищаем активные бомбы при смерти от выхода за границы
+            bombExplosionParticles.clear() // Очищаем частицы взрыва
+            isBombExplosionActive = false
             gameOver()
             return
         }
@@ -2238,7 +2320,10 @@ class GameView @JvmOverloads constructor(
                 }
                 
                 android.util.Log.d("GameView", "Смерть от отсутствия платформы: playerRow=$playerRow, playerCol=$playerCol, cell=$currentCell")
-                gameOver()
+                        activeBombs.clear() // Очищаем активные бомбы при падении игрока
+        bombExplosionParticles.clear() // Очищаем частицы взрыва
+        isBombExplosionActive = false
+        gameOver()
                 return
             }
         }
@@ -2615,6 +2700,44 @@ class GameView @JvmOverloads constructor(
             canvas.drawCircle(particle.x, particle.y, particle.size * 1.5f, glowPaint)
         }
     }
+    
+    /**
+     * Отрисовывает частицы взрыва бомбы
+     */
+    private fun drawBombExplosionParticles(canvas: Canvas) {
+        if (!isBombExplosionActive || bombExplosionParticles.isEmpty()) return
+        
+        for (particle in bombExplosionParticles) {
+            // Основная частица
+            val particlePaint = Paint().apply {
+                color = particle.color
+                alpha = (particle.alpha * 255).toInt()
+                style = Paint.Style.FILL
+                isAntiAlias = true
+            }
+            val radius = 8f * particle.scale
+            canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
+            
+            // Светящийся ореол
+            val glowPaint = Paint().apply {
+                color = particle.color
+                alpha = (particle.alpha * 80).toInt() // Полупрозрачный ореол
+                style = Paint.Style.FILL
+                isAntiAlias = true
+                maskFilter = BlurMaskFilter(radius * 0.6f, BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawCircle(particle.x, particle.y, radius * 1.8f, glowPaint)
+            
+            // Дополнительная яркая точка в центре
+            val centerPaint = Paint().apply {
+                color = Color.WHITE
+                alpha = (particle.alpha * 150).toInt()
+                style = Paint.Style.FILL
+                isAntiAlias = true
+            }
+            canvas.drawCircle(particle.x, particle.y, radius * 0.4f, centerPaint)
+        }
+    }
 
     // 🏷️ Отрисовка надписей STAGE и GOOD LUCK
     private fun drawStageLabels(canvas: Canvas) {
@@ -2884,6 +3007,9 @@ class GameView @JvmOverloads constructor(
         
         // Очищаем врагов и сбрасываем состояния
         enemyManager.clear()
+        activeBombs.clear() // Очищаем активные бомбы при респауне
+        bombExplosionParticles.clear() // Очищаем частицы взрыва
+        isBombExplosionActive = false
         
         // Сбрасываем позицию босса при респауне, сохраняя его здоровье
         if (isBossLevel) {
@@ -2961,6 +3087,9 @@ class GameView @JvmOverloads constructor(
         isProcessingTap = false
         respawnProtectionFrames = 0 // Сбрасываем защиту
         enemyManager.clear()
+        activeBombs.clear() // Очищаем активные бомбы при перезапуске
+        bombExplosionParticles.clear() // Очищаем частицы взрыва
+        isBombExplosionActive = false
         lastUpdateTime = System.currentTimeMillis()
         
         // Очищаем эффект WEED при перезапуске игры
@@ -3038,6 +3167,9 @@ class GameView @JvmOverloads constructor(
         scrollSpeed = 1f
         targetScrollSpeed = 1f
         enemyManager.clear()
+        activeBombs.clear() // Очищаем активные бомбы при сбросе игры
+        bombExplosionParticles.clear() // Очищаем частицы взрыва
+        isBombExplosionActive = false
         lastUpdateTime = System.currentTimeMillis()
         
         // Очищаем эффект WEED при перезапуске игры
@@ -4151,6 +4283,9 @@ class GameView @JvmOverloads constructor(
                 val currentFruitIcon = stickerFruitIcons[sticker.fruitIconIndex]
                 drawIconOrFallback(currentFruitIcon, "🍎", "FRUIT")
             }
+            Sticker.StickerType.BOMB -> {
+                drawIconOrFallback(stickerBombIcon, "💣", "BOMB")
+            }
          }
      }
 
@@ -4262,6 +4397,9 @@ class GameView @JvmOverloads constructor(
          
          // Мгновенная смерть
          if (effect.instantDeath) {
+             activeBombs.clear() // Очищаем активные бомбы при мгновенной смерти
+             bombExplosionParticles.clear() // Очищаем частицы взрыва
+             isBombExplosionActive = false
              gameOver()
              return
          }
@@ -4309,6 +4447,11 @@ class GameView @JvmOverloads constructor(
             activateBioEffect() // Активируем эффект зеленого пара
             android.util.Log.d("GameView", "🛡 BIO стикер: отключена генерация врагов на ${effect.duration}мс и активирован эффект зеленого пара")
         }
+        
+        // Активация режима БОМБА
+        if (effect.enableBombMode) {
+            activateBombMode()
+        }
      }
 
      /**
@@ -4351,9 +4494,87 @@ class GameView @JvmOverloads constructor(
          startFlyMusic()
      }
 
-     /**
-      * Активирует режим масштабирования (ZOOM стикер)
-      */
+         /**
+     * Активирует режим БОМБА
+     */
+    private fun activateBombMode() {
+        val currentTime = System.currentTimeMillis()
+        val explosionTime = currentTime + bombExplosionDelay
+        
+        // Создаем бомбу на текущей позиции игрока
+        val bombData = BombData(
+            row = playerRow,
+            col = playerCol,
+            activationTime = currentTime,
+            explosionTime = explosionTime
+        )
+        
+        activeBombs.add(bombData)
+        android.util.Log.d("GameView", "💣 Активирована БОМБА на позиции [$playerRow, $playerCol] - взрыв через ${bombExplosionDelay}мс!")
+        
+        // Воспроизводим звук активации бомбы
+        if (gameSoundPool != null && bombActiveSoundId > 0) {
+            gameSoundPool?.play(bombActiveSoundId, 1f, 1f, 1, 0, 1f)
+            android.util.Log.d("GameView", "💣 Звук активации бомбы воспроизведен")
+        }
+    }
+    
+    /**
+     * Обновляет состояние бомб и проверяет взрывы
+     */
+    private fun updateBombs() {
+        val currentTime = System.currentTimeMillis()
+        val bombsToRemove = mutableListOf<BombData>()
+        
+        for (bomb in activeBombs) {
+            if (currentTime >= bomb.explosionTime && bomb.isActive) {
+                // Время взрыва наступило
+                explodeBomb(bomb)
+                bombsToRemove.add(bomb)
+            }
+        }
+        
+        // Удаляем взорвавшиеся бомбы
+        activeBombs.removeAll(bombsToRemove)
+    }
+    
+    /**
+     * Взрывает бомбу
+     */
+    private fun explodeBomb(bomb: BombData) {
+        bomb.isActive = false
+        
+        // Проверяем, стоит ли игрок на этой платформе
+        val isPlayerOnBomb = (playerRow == bomb.row && playerCol == bomb.col)
+        
+        // Уничтожаем платформу
+        if (bomb.row in 0 until rows && bomb.col in 0 until cols) {
+            board[bomb.row][bomb.col] = Cell(false, bomb.row * cellSize)
+            android.util.Log.d("GameView", "💥 БОМБА ВЗОРВАЛАСЬ! Платформа [$bomb.row, $bomb.col] уничтожена")
+        }
+        
+        // Создаем эффект взрыва
+        createBombExplosionEffect(bomb.row, bomb.col)
+        
+        // Воспроизводим звук взрыва
+        if (gameSoundPool != null && bombExplosionSoundId > 0) {
+            gameSoundPool?.play(bombExplosionSoundId, 1f, 1f, 1, 0, 1f)
+            android.util.Log.d("GameView", "💥 Звук взрыва бомбы воспроизведен")
+        }
+        
+        // Если игрок стоит на взорвавшейся платформе - он погибает
+        if (isPlayerOnBomb) {
+            android.util.Log.d("GameView", "💥 ИГРОК ПОГИБ ОТ ВЗРЫВА БОМБЫ!")
+            activeBombs.clear() // Очищаем активные бомбы при смерти от взрыва
+            bombExplosionParticles.clear() // Очищаем частицы взрыва
+            isBombExplosionActive = false
+            gameOver()
+        }
+    }
+    
+    /**
+     * Активирует режим масштабирования (ZOOM стикер)
+     */
          private fun activateZoomMode() {
         val currentTime = System.currentTimeMillis()
         
@@ -4977,6 +5198,81 @@ class GameView @JvmOverloads constructor(
         
         bioParticles.add(particle)
     }
+    
+    /**
+     * Обновляет частицы взрыва бомбы
+     */
+    private fun updateBombExplosionParticles(deltaTime: Float) {
+        if (!isBombExplosionActive) return
+        
+        // Обновляем существующие частицы
+        bombExplosionParticles.forEach { it.update(deltaTime) }
+        
+        // Удаляем неактивные частицы
+        bombExplosionParticles.removeAll { !it.isActive() }
+        
+        // Проверяем завершение эффекта
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - bombExplosionStartTime > bombExplosionDuration) {
+            isBombExplosionActive = false
+            bombExplosionParticles.clear()
+            android.util.Log.d("GameView", "💥 Эффект взрыва бомбы завершен")
+        }
+    }
+    
+    /**
+     * Создает эффект взрыва бомбы
+     */
+    private fun createBombExplosionEffect(row: Int, col: Int) {
+        // Вычисляем центр взрыва в пикселях
+        bombExplosionCenterX = leftOffset + col * cellSize + cellSize / 2
+        bombExplosionCenterY = row * cellSize + offsetY + cellSize / 2
+        
+        // Очищаем старые частицы
+        bombExplosionParticles.clear()
+        
+        // Создаем частицы взрыва
+        val particleCount = 30 // Количество частиц взрыва
+        val explosionRadius = cellSize * 0.8f // Радиус взрыва (80% от размера клетки)
+        
+        for (i in 0 until particleCount) {
+            val angle = (i * 360f / particleCount) * (Math.PI / 180f)
+            val distance = Random.nextFloat() * explosionRadius
+            
+            val particleX = bombExplosionCenterX + (distance * kotlin.math.cos(angle)).toFloat()
+            val particleY = bombExplosionCenterY + (distance * kotlin.math.sin(angle)).toFloat()
+            
+            // Скорость разлета частиц
+            val speed = 100f + Random.nextFloat() * 200f // 100-300 пикселей в секунду
+            val velocityX = (kotlin.math.cos(angle) * speed).toFloat()
+            val velocityY = (kotlin.math.sin(angle) * speed).toFloat()
+            
+            // Случайный цвет частицы (оранжевый, красный, желтый)
+            val colors = listOf(Color.rgb(255, 165, 0), Color.RED, Color.YELLOW)
+            val color = colors[Random.nextInt(colors.size)]
+            
+            val particle = BombExplosionParticle(
+                x = particleX,
+                y = particleY,
+                velocityX = velocityX,
+                velocityY = velocityY,
+                alpha = 1f,
+                scale = 1f + Random.nextFloat() * 0.5f, // 1.0-1.5
+                color = color,
+                lifeTime = 0f,
+                maxLifeTime = (1.5f + Random.nextFloat() * 1.5f).toFloat(), // 1.5-3 секунды
+                gravity = 30f + Random.nextFloat() * 20f // 30-50
+            )
+            
+            bombExplosionParticles.add(particle)
+        }
+        
+        // Активируем эффект взрыва
+        isBombExplosionActive = true
+        bombExplosionStartTime = System.currentTimeMillis()
+        
+        android.util.Log.d("GameView", "💥 Создан эффект взрыва бомбы на позиции [$row, $col] с ${particleCount} частицами")
+    }
 
      // Старые Dissolve функции удалены - теперь используется overlay-подход
 
@@ -5190,8 +5486,10 @@ class GameView @JvmOverloads constructor(
             enemySoundId = gameSoundPool?.load(context, R.raw.enemy, 1) ?: 0
             deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
             bossBoomSoundId = gameSoundPool?.load(context, R.raw.boom_boss, 1) ?: 0
-            pauseInSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_in, 1) ?: 0
-            pauseOutSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_out, 1) ?: 0
+                    pauseInSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_in, 1) ?: 0
+        pauseOutSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_out, 1) ?: 0
+        bombActiveSoundId = gameSoundPool?.load(context, R.raw.bomb_active, 1) ?: 0
+        bombExplosionSoundId = gameSoundPool?.load(context, R.raw.bomb, 1) ?: 0
             
             // Проверяем успешность загрузки каждого звука
             val soundStatus = mapOf(
@@ -5329,6 +5627,10 @@ class GameView @JvmOverloads constructor(
                 Sticker.StickerType.ZOOM -> {
                     // Для ZOOM стикера используем стандартный звук стикера
                     android.util.Log.d("GameView", "Звук ZOOM стикера воспроизведен (стандартный звук)")
+                }
+                Sticker.StickerType.BOMB -> {
+                    // Для БОМБА стикера используем стандартный звук стикера
+                    android.util.Log.d("GameView", "Звук BOMB стикера воспроизведен (стандартный звук)")
                 }
                 else -> {
                     // Для остальных стикеров воспроизводится только стандартный звук
@@ -5699,6 +6001,9 @@ class GameView @JvmOverloads constructor(
         
         // Очищаем все активные эффекты стикеров
         activeStickerEffects.clear()
+        activeBombs.clear() // Очищаем активные бомбы при переходе на новый уровень
+        bombExplosionParticles.clear() // Очищаем частицы взрыва
+        isBombExplosionActive = false
         
         // Сбрасываем анимации и флаги
         isPlayerTransferActive = false
@@ -5846,6 +6151,7 @@ class GameView @JvmOverloads constructor(
             
             stopAllSounds() // Останавливаем звуки при паузе
             handler.removeCallbacksAndMessages(null) // Останавливаем все задачи
+            // НЕ очищаем бомбы при паузе - они должны продолжать отсчет времени
             invalidate()
         }
     }
@@ -6113,6 +6419,9 @@ class GameView @JvmOverloads constructor(
                     if (projectile.isActive && checkCollision(player.x, player.y, player.size, projectile.x, projectile.y, BossProjectile.SIZE)) {
                         android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
                         if (!isLevelComplete) {
+                            activeBombs.clear() // Очищаем активные бомбы при столкновении с снарядом босса
+            bombExplosionParticles.clear() // Очищаем частицы взрыва
+            isBombExplosionActive = false
                             gameOver()
                             return
                         }
@@ -6135,6 +6444,9 @@ class GameView @JvmOverloads constructor(
                 if (checkCollision(player.x, player.y, player.size, bossHitboxX, bossHitboxY, bossHitboxWidth)) {
                     android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
                     if (!isLevelComplete) {
+                        activeBombs.clear() // Очищаем активные бомбы при столкновении с боссом
+            bombExplosionParticles.clear() // Очищаем частицы взрыва
+            isBombExplosionActive = false
                         gameOver()
                         return
                     }
