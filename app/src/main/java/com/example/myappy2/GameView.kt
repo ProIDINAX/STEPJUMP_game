@@ -1117,7 +1117,7 @@ class GameView @JvmOverloads constructor(
         // Загружаем настройки
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
         canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
-        useSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, false)
+        useSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, true) // По умолчанию включены свайпы
         useStaticBackgrounds = prefs.getBoolean(SettingsActivity.KEY_BACKGROUND_TYPE, true) // По умолчанию используем PNG фоны
         
         android.util.Log.d("GameView", "🔧 НАСТРОЙКИ ЗАГРУЖЕНЫ: useSwipeControls=$useSwipeControls")
@@ -3001,7 +3001,7 @@ class GameView @JvmOverloads constructor(
     fun updateSettings() {
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
         canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
-        val newUseSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, false)
+        val newUseSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, true) // По умолчанию включены свайпы
         
         if (newUseSwipeControls != useSwipeControls) {
             useSwipeControls = newUseSwipeControls
