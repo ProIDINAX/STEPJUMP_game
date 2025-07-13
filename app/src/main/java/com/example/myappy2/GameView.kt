@@ -56,6 +56,11 @@ class GameView @JvmOverloads constructor(
     private var scrollSpeed = 1f
     private var targetScrollSpeed = 1f // Целевая скорость скроллинга
     private val scrollDeceleration = 0.05f // Скорость замедления
+    
+    // Переменные для ускорения скролла при приближении к верхней границе
+    private val upperScrollAcceleration = 2.5f // Максимальное ускорение скролла (2.5x)
+    private val upperScrollThreshold = 100f // Расстояние от верхней границы для активации ускорения (в пикселях)
+    private val upperScrollDecayDistance = 200f // Расстояние для плавного затухания ускорения
     private val finalAreaSize = 5 // Количество строк в финальной области
     private val controlRadius = 80f // Размер всех кнопок одинаковый
     private var lastTappedDirection: Player.Direction? = null
@@ -2107,6 +2112,12 @@ class GameView @JvmOverloads constructor(
             }
         } else if (!isFlyModeActive) {
             justRespawned = false // Как только игрок вышел из финальной области — разрешаем замедление
+            
+            // Применяем ускорение скролла при приближении к верхней границе (только на обычных уровнях)
+            if (!isBossLevel) {
+                val accelerationMultiplier = calculateUpperScrollAcceleration()
+                targetScrollSpeed = 1f * accelerationMultiplier
+            }
         }
 
         // Плавно изменяем скорость скроллинга (БЛОКИРОВАНО во время автозавершения)
@@ -7097,5 +7108,36 @@ class GameView @JvmOverloads constructor(
             )
             board[row][col] = board[row][col].copy(sticker = sticker)
         }
+    }
+    
+    /**
+     * Рассчитывает множитель ускорения скролла при приближении к верхней границе экрана
+     * @return Множитель скорости (1.0 = нормальная скорость, 2.5 = максимальное ускорение)
+     */
+    private fun calculateUpperScrollAcceleration(): Float {
+        // Рассчитываем расстояние от персонажа до верхней границы экрана
+        val distanceToTop = player.y
+        
+        // Если персонаж далеко от верхней границы - ускорения нет
+        if (distanceToTop > upperScrollThreshold + upperScrollDecayDistance) {
+            return 1.0f
+        }
+        
+        // Если персонаж очень близко к верхней границе - максимальное ускорение
+        if (distanceToTop <= upperScrollThreshold) {
+            return upperScrollAcceleration
+        }
+        
+        // Плавное ускорение между порогом и зоной затухания
+        val accelerationRange = upperScrollDecayDistance
+        val distanceInRange = distanceToTop - upperScrollThreshold
+        val accelerationFactor = 1.0f - (distanceInRange / accelerationRange)
+        
+        // Интерполируем между нормальной скоростью (1.0) и максимальным ускорением
+        val multiplier = 1.0f + (upperScrollAcceleration - 1.0f) * accelerationFactor
+        
+        android.util.Log.d("GameView", "🚀 Ускорение скролла: расстояние до верха=${distanceToTop}px, множитель=${multiplier}x")
+        
+        return multiplier
     }
 }
