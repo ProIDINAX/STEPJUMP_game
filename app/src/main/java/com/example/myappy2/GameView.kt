@@ -154,6 +154,21 @@ class GameView @JvmOverloads constructor(
     private var zoomCenterX = 0f // Центр масштабирования по X
     private var zoomCenterY = 0f // Центр масштабирования по Y
     private var zoomPhase = 0 // Фаза эффекта: 0=отъезд, 1=возврат
+    
+    // Переменные для PSILO эффекта (анаглиф)
+    private var isPsiloModeActive = false // Флаг режима PSILO
+    private var psiloStartTime = 0L // Время начала PSILO эффекта
+    private val psiloDuration = 10000L // Длительность PSILO эффекта (10 секунд)
+    private val psiloFadeInDuration = 2000L // Длительность плавного входа (2 секунды)
+    private val psiloFadeOutDuration = 2000L // Длительность плавного выхода (2 секунды)
+    private var psiloIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
+    private var psiloMusicPlayer: MediaPlayer? = null // Плеер для музыки PSILO
+    
+    // Переменные для отслеживания позиций стикеров WEED и PSILO
+    private var lastWeedStickerRow = -1 // Последняя строка стикера WEED (-1 = не было)
+    private var lastPsiloStickerRow = -1 // Последняя строка стикера PSILO (-1 = не было)
+    
+
     // Новые переменные для улучшенного ZOOM
     private var zoomReturnScale = 0.7f // Масштаб после небольшого приближения назад (вместо 0.5)
     private var isZoomReturningFromDeath = false // Флаг быстрого возврата при смерти
@@ -242,8 +257,7 @@ class GameView @JvmOverloads constructor(
         val bossStartY = player.y - height.toFloat() // Начинаем за верхним краем экрана относительно игрока
         val bossTargetY = player.y - height * 0.3f // Целевая позиция в верхней части экрана
         
-        android.util.Log.d("GameView", "🎮 Создание босса: игрок (${player.x}, ${player.y}), экран ${width}x${height}")
-        android.util.Log.d("GameView", "🎮 Позиции босса: targetX=$bossTargetX, startY=$bossStartY, targetY=$bossTargetY")
+
         
         boss = Boss(
             id = 1,
@@ -259,8 +273,7 @@ class GameView @JvmOverloads constructor(
         isBossIntroActive = true
         bossIntroStartTime = System.currentTimeMillis()
         
-        android.util.Log.d("GameView", "🎮 Босс создан для уровня $currentLevel, анимация появления запущена")
-        android.util.Log.d("GameView", "🎮 ПОСЛЕ создания босса: boss=${boss != null}, позиция (${boss?.x}, ${boss?.y})")
+
     }
     
     /**
@@ -294,7 +307,7 @@ class GameView @JvmOverloads constructor(
             isBossIntroActive = true
             bossIntroStartTime = System.currentTimeMillis()
             
-            android.util.Log.d("GameView", "🎮 Позиция босса сброшена при респауне: здоровье $currentHealth/$currentMaxHealth, позиция (${currentBoss.x}, ${currentBoss.y})")
+    
         }
     }
     
@@ -504,6 +517,9 @@ class GameView @JvmOverloads constructor(
     private var flyStickerSoundId: Int = 0 // ID звука FLY стикера
     private var speedStickerSoundId: Int = 0 // ID звука SPEED стикера
     private var lifeStickerSoundId: Int = 0 // ID звука LIFE стикера
+    private var catStickerSoundId: Int = 0 // ID звука CAT стикера
+    private var cashStickerSoundId: Int = 0 // ID звука CASH стикера
+    private var luckStickerSoundId: Int = 0 // ID звука LUCK стикера
     private var jumpSoundId: Int = 0 // ID звука прыжка
     private var jumpLongSoundId: Int = 0 // ID звука длинного прыжка
     private var scoreSoundId: Int = 0 // ID звука очков
@@ -537,10 +553,17 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerZoomIcon: Bitmap
     private lateinit var stickerBombIcon: Bitmap
     private lateinit var stickerFruitIcon: Bitmap
+    private lateinit var stickerCatIcon: Bitmap
+    private lateinit var stickerCashIcon: Bitmap
+    private lateinit var stickerLuckIcon1: Bitmap
+    private lateinit var stickerLuckIcon2: Bitmap
+    private lateinit var stickerPsiloIcon: Bitmap
+
     private lateinit var stickerFruitIcons: Array<Bitmap> // Массив иконок фруктов
     private var fruitIconIndex = 0 // Текущий индекс иконки фрукта
     private lateinit var stickerDeathIcons: Array<Bitmap> // Массив иконок смерти
     private var deathIconIndex = 0 // Текущий индекс иконки смерти
+    private var luckIconIndex = 0 // Текущий индекс иконки удачи
 
     // --- Переменные для экрана GAME OVER ---
     private var isGameOverScreenActive = false
@@ -670,13 +693,13 @@ class GameView @JvmOverloads constructor(
             return Bitmap.createBitmap(100, 100, Bitmap.Config.RGB_565)
         }
         
-        android.util.Log.d("GameView", "🎨 createBackground: type=$type, useStaticBackgrounds=$useStaticBackgrounds")
+
         
         return if (useStaticBackgrounds) {
-            android.util.Log.d("GameView", "📁 Загружаем статический PNG фон")
+
             loadStaticBackground(type)
         } else {
-            android.util.Log.d("GameView", "⚙️ Создаем процедурный фон")
+
             when (type) {
                 BackgroundType.WEED -> {
                     // ИСПРАВЛЕНИЕ: WEED фон должен быть КВАДРАТНЫМ для вращения
@@ -714,17 +737,17 @@ class GameView @JvmOverloads constructor(
             BackgroundType.WEED -> R.drawable.background_weed
         }
         
-        android.util.Log.d("GameView", "📁 Загружаем PNG: $resourceId для типа $type")
+
         
         return try {
             val originalBitmap = BitmapFactory.decodeResource(resources, resourceId)
-            android.util.Log.d("GameView", "✅ PNG загружен: ${originalBitmap.width}x${originalBitmap.height}")
+
             
             // ИСПРАВЛЕНИЕ: Разная логика для WEED фона и обычных фонов
             if (type == BackgroundType.WEED) {
                 // Для WEED фона - просто возвращаем оригинал (квадратный 1000x1000)
                 // Масштабирование будет происходить при отрисовке
-                android.util.Log.d("GameView", "🌿 WEED фон: возвращаем оригинал без изменений")
+
                 originalBitmap
             } else {
                 // Для обычных фонов - старая логика скроллинга
@@ -1335,6 +1358,12 @@ class GameView @JvmOverloads constructor(
             stickerZoomIcon = tryLoadIcon(R.drawable.sticker_zoom) ?: createPlaceholderIcon(Color.MAGENTA)
             stickerBombIcon = tryLoadIcon(R.drawable.sticker_bomb) ?: createPlaceholderIcon(Color.RED)
             stickerFruitIcon = tryLoadIcon(R.drawable.sticker_fruit) ?: createPlaceholderIcon(Color.GREEN)
+            stickerCatIcon = tryLoadIcon(R.drawable.sticker_cat) ?: createPlaceholderIcon(Color.rgb(255, 165, 0))
+                    stickerCashIcon = tryLoadIcon(R.drawable.sticker_cash) ?: createPlaceholderIcon(Color.rgb(255, 215, 0))
+        stickerLuckIcon1 = tryLoadIcon(R.drawable.sticker_luck1) ?: createPlaceholderIcon(Color.rgb(255, 20, 147))
+        stickerLuckIcon2 = tryLoadIcon(R.drawable.sticker_luck2) ?: createPlaceholderIcon(Color.rgb(255, 20, 147))
+        stickerPsiloIcon = tryLoadIcon(R.drawable.sticker_psilo) ?: createPlaceholderIcon(Color.rgb(128, 0, 128))
+
             
             // Загружаем все иконки фруктов
             stickerFruitIcons = arrayOf(
@@ -1366,6 +1395,12 @@ class GameView @JvmOverloads constructor(
             stickerZoomIcon = defaultIcon
             stickerBombIcon = defaultIcon
             stickerFruitIcon = defaultIcon
+            stickerCatIcon = defaultIcon
+                    stickerCashIcon = defaultIcon
+        stickerLuckIcon1 = defaultIcon
+        stickerLuckIcon2 = defaultIcon
+        stickerPsiloIcon = defaultIcon
+
             stickerFruitIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
             stickerDeathIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
         }
@@ -1581,6 +1616,11 @@ class GameView @JvmOverloads constructor(
         // Восстанавливаем канвас после отрисовки игрового поля
         if (isZoomModeActive || isZoomReturningFromDeath) {
             canvas.restore()
+        }
+
+        // ПОВЕРХ уровня рисуем PSILO психоделическую вуаль (если активен)
+        if (isPsiloModeActive && psiloIntensity > 0f) {
+            drawPsiloOverlay(canvas)
         }
 
         // 3. Строка состояния (ПОСЛЕ масштабирования - поверх уровня)
@@ -2029,11 +2069,11 @@ class GameView @JvmOverloads constructor(
             activateFlyMode()
         }
         
-        // Обновляем стикеры и проверяем столкновения (БЛОКИРОВАНО во время автозавершения)
+        // Обновляем эффекты стикеров и проверяем столкновения (БЛОКИРОВАНО во время автозавершения)
         if (!isAutoCompleteActive) {
-            updateStickerEffects()
-            updateWeedMode() // Обновляем эффект WEED
-            updateZoomMode() // Обновляем эффект масштабирования
+                    updateWeedMode() // Обновляем эффект WEED
+        updateZoomMode() // Обновляем эффект масштабирования
+        updatePsiloMode() // Обновляем эффект PSILO
             updateBombs() // Обновляем бомбы
         
 
@@ -2117,14 +2157,20 @@ class GameView @JvmOverloads constructor(
                 // После респауна не замедляем скролл, пока игрок не выйдет из финальной области
                 targetScrollSpeed = baseScrollSpeed
             }
-        } else if (!isFlyModeActive) {
+        }
+
+        // Обновляем эффекты стикеров (БЛОКИРОВАНО во время автозавершения)
+        if (!isAutoCompleteActive) {
+            updateStickerEffects()
+        }
+
+        // Применяем ускорение скролла при приближении к верхней границе (только на обычных уровнях)
+        // Делаем это ПОСЛЕ эффектов стикеров, чтобы ускорение применялось к уже модифицированной скорости
+        if (!isFlyModeActive && !isBossLevel && !isAutoCompleteActive) {
             justRespawned = false // Как только игрок вышел из финальной области — разрешаем замедление
             
-            // Применяем ускорение скролла при приближении к верхней границе (только на обычных уровнях)
-            if (!isBossLevel) {
-                val accelerationMultiplier = calculateUpperScrollAcceleration()
-                targetScrollSpeed = baseScrollSpeed * accelerationMultiplier
-            }
+            val accelerationMultiplier = calculateUpperScrollAcceleration()
+            targetScrollSpeed *= accelerationMultiplier
         }
 
         // Плавно изменяем скорость скроллинга (БЛОКИРОВАНО во время автозавершения)
@@ -3902,6 +3948,10 @@ class GameView @JvmOverloads constructor(
     private fun initializeBoard(cellSize: Float) {
         this.cellSize = cellSize
         
+        // Сбрасываем отслеживание позиций стикеров WEED и PSILO для нового уровня
+        lastWeedStickerRow = -1
+        lastPsiloStickerRow = -1
+        
         // Проверяем, является ли это уровень с боссом
         val isBossLevelNow = isBossLevel(currentLevel)
         
@@ -4114,7 +4164,7 @@ class GameView @JvmOverloads constructor(
      * Генерирует стикеры на случайных платформах
      */
          private fun generateStickers() {
-         val stickerChance = 30 // 30% шанс появления стикера на платформе
+         val stickerChance = 35 // 35% шанс появления стикера на платформе
          var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
          var extraLifeCount = 0 // Счетчик сгенерированных стикеров EXTRA_LIFE
          val maxExtraLifeStickers = 2 // Максимальное количество стикеров EXTRA_LIFE на уровне
@@ -4138,9 +4188,14 @@ class GameView @JvmOverloads constructor(
                      
                      // Выбираем тип стикера с учетом ограничений
                      var stickerType = if (flyGenerated || !isSecondThird) {
-                         Sticker.StickerType.getRandomTypeExcludingFly()
+                         Sticker.getRandomTypeExcludingFly(row)
                      } else {
-                         Sticker.StickerType.getRandomType()
+                         Sticker.getRandomType(row)
+                     }
+                     
+                     // Логируем генерацию редких стикеров для отладки
+                     if (stickerType == Sticker.StickerType.CASH || stickerType == Sticker.StickerType.LUCK) {
+                         android.util.Log.d("GameView", "🎯 Сгенерирован редкий стикер $stickerType на уровне $currentLevel в позиции [$row, $col]")
                      }
                      
                      // Проверяем ограничение на EXTRA_LIFE стикеры
@@ -4162,6 +4217,19 @@ class GameView @JvmOverloads constructor(
                          // Заменяем WEED на BONUS если слишком близко к предыдущему WEED
                          stickerType = Sticker.StickerType.BONUS
                          android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к предыдущему WEED (расстояние: ${row - lastWeedRow} < $minWeedDistance)")
+                     }
+                     
+                     // Проверяем расстояние между WEED и PSILO стикерами - они не должны быть ближе 10 строк
+                     if (stickerType == Sticker.StickerType.WEED && lastPsiloStickerRow != -1 && (row - lastPsiloStickerRow).absoluteValue < 10) {
+                         // Заменяем WEED на BONUS если слишком близко к PSILO
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к PSILO (расстояние: ${(row - lastPsiloStickerRow).absoluteValue} < 10)")
+                     }
+                     
+                     if (stickerType == Sticker.StickerType.PSILO && lastWeedStickerRow != -1 && (row - lastWeedStickerRow).absoluteValue < 10) {
+                         // Заменяем PSILO на BONUS если слишком близко к WEED
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🍄 PSILO заменен на BONUS - слишком близко к WEED (расстояние: ${(row - lastWeedStickerRow).absoluteValue} < 10)")
                      }
                      
                      // Проверяем расстояние для одинаковых стикеров - они не должны быть слишком близко
@@ -4188,7 +4256,14 @@ class GameView @JvmOverloads constructor(
                      if (stickerType == Sticker.StickerType.WEED) {
                          val distanceFromPrevious = if (lastWeedRow == -10) "первый" else "${row - lastWeedRow}"
                          lastWeedRow = row
+                         lastWeedStickerRow = row // Обновляем глобальную переменную
                          android.util.Log.d("GameView", "🌿 Сгенерирован WEED стикер на уровне $currentLevel в позиции [$row, $col] (дистанция от предыдущего: $distanceFromPrevious)")
+                     }
+                     
+                     // Обновляем позицию последнего PSILO стикера
+                     if (stickerType == Sticker.StickerType.PSILO) {
+                         lastPsiloStickerRow = row // Обновляем глобальную переменную
+                         android.util.Log.d("GameView", "🍄 Сгенерирован PSILO стикер на уровне $currentLevel в позиции [$row, $col]")
                      }
                      
                      // Обновляем отслеживание последних стикеров
@@ -4208,6 +4283,9 @@ class GameView @JvmOverloads constructor(
                          } else 0,
                          deathIconIndex = if (stickerType == Sticker.StickerType.INSTANT_DEATH) {
                              (deathIconIndex++) % 4 // Выбираем иконку по порядку для DEATH
+                         } else 0,
+                         luckIconIndex = if (stickerType == Sticker.StickerType.LUCK) {
+                             (luckIconIndex++) % 2 // Выбираем иконку по порядку для LUCK (0 или 1)
                          } else 0
                      )
                      
@@ -4309,6 +4387,21 @@ class GameView @JvmOverloads constructor(
             Sticker.StickerType.BOMB -> {
                 drawIconOrFallback(stickerBombIcon, "💣", "BOMB")
             }
+            Sticker.StickerType.CAT -> {
+                drawIconOrFallback(stickerCatIcon, "🐱", "CAT")
+            }
+            Sticker.StickerType.CASH -> {
+                drawIconOrFallback(stickerCashIcon, "💰", "CASH")
+            }
+            Sticker.StickerType.LUCK -> {
+                // Используем сохраненный индекс иконки для этого стикера
+                val currentLuckIcon = if (sticker.luckIconIndex == 0) stickerLuckIcon1 else stickerLuckIcon2
+                drawIconOrFallback(currentLuckIcon, "🍀", "LUCK")
+            }
+            Sticker.StickerType.PSILO -> {
+                drawIconOrFallback(stickerPsiloIcon, "🍄", "PSILO")
+            }
+
          }
      }
 
@@ -4453,10 +4546,17 @@ class GameView @JvmOverloads constructor(
              activateWeedMode()
          }
          
-         // Активация режима масштабирования (ZOOM)
-         if (effect.enableZoomMode) {
-             activateZoomMode()
-         }
+                 // Активация режима масштабирования (ZOOM)
+        if (effect.enableZoomMode) {
+            activateZoomMode()
+        }
+        
+        // Активация PSILO режима
+        if (effect.enablePsiloMode) {
+            activatePsiloMode()
+        }
+        
+
 
          // Временные эффекты скорости
          if (effect.duration > 0 && effect.speedMultiplier != 1.0f) {
@@ -4618,6 +4718,28 @@ class GameView @JvmOverloads constructor(
         // Сбрасываем флаг быстрого возврата при активации нового ZOOM
         isZoomReturningFromDeath = false
     }
+    
+    /**
+     * Активирует PSILO режим (анаглиф эффект)
+     */
+    private fun activatePsiloMode() {
+        val currentTime = System.currentTimeMillis()
+        
+        if (isPsiloModeActive) {
+            // Если эффект уже активен, продлеваем время
+            psiloStartTime = currentTime
+            android.util.Log.d("GameView", "🍄 Продлен стикер PSILO - время эффекта увеличено!")
+        } else {
+            // Начинаем новый эффект
+            isPsiloModeActive = true
+            psiloStartTime = currentTime
+            psiloIntensity = 0f
+            android.util.Log.d("GameView", "🍄 Активирован стикер PSILO - анаглиф эффект запущен!")
+        }
+        
+        // Запускаем музыку PSILO
+        startPsiloMusic()
+    }
      
          /**
      * Обновляет режим масштабирования (ZOOM стикер)
@@ -4634,6 +4756,40 @@ class GameView @JvmOverloads constructor(
             zoomEndTime = 0L // Сбрасываем время окончания
             zoomPhase = 0 // Сбрасываем фазу
             android.util.Log.d("GameView", "🔍 Эффект ZOOM завершен!")
+        }
+    }
+    
+    /**
+     * Обновляет PSILO режим (анаглиф эффект)
+     */
+    private fun updatePsiloMode() {
+        if (!isPsiloModeActive) return
+        
+        val currentTime = System.currentTimeMillis()
+        val elapsed = currentTime - psiloStartTime
+        
+        // Рассчитываем интенсивность эффекта
+        when {
+            elapsed < psiloFadeInDuration -> {
+                // Фаза плавного входа
+                psiloIntensity = (elapsed.toFloat() / psiloFadeInDuration.toFloat()).coerceIn(0f, 1f)
+            }
+            elapsed < psiloFadeInDuration + psiloDuration -> {
+                // Фаза полного эффекта
+                psiloIntensity = 1f
+            }
+            elapsed < psiloFadeInDuration + psiloDuration + psiloFadeOutDuration -> {
+                // Фаза плавного выхода
+                val fadeOutElapsed = elapsed - psiloFadeInDuration - psiloDuration
+                psiloIntensity = (1f - fadeOutElapsed.toFloat() / psiloFadeOutDuration.toFloat()).coerceIn(0f, 1f)
+            }
+            else -> {
+                // Эффект завершен
+                isPsiloModeActive = false
+                psiloIntensity = 0f
+                stopPsiloMusic()
+                android.util.Log.d("GameView", "🍄 Эффект PSILO завершен!")
+            }
         }
     }
      
@@ -4771,6 +4927,43 @@ class GameView @JvmOverloads constructor(
              android.util.Log.d("GameView", "Музыка полета остановлена")
          } catch (e: Exception) {
              android.util.Log.e("GameView", "Ошибка остановки музыки полета: ${e.message}")
+         }
+     }
+     
+     /**
+      * Запускает музыку PSILO
+      */
+     private fun startPsiloMusic() {
+         try {
+             // Останавливаем предыдущую музыку PSILO
+             stopPsiloMusic()
+             
+             psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
+             psiloMusicPlayer?.apply {
+                 isLooping = true // Зацикливаем музыку до конца эффекта
+                 start()
+                 android.util.Log.d("GameView", "Музыка PSILO запущена")
+             }
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка запуска музыки PSILO: ${e.message}")
+         }
+     }
+     
+     /**
+      * Останавливает музыку PSILO
+      */
+     private fun stopPsiloMusic() {
+         try {
+             psiloMusicPlayer?.apply {
+                 if (isPlaying) {
+                     stop()
+                 }
+                 release()
+             }
+             psiloMusicPlayer = null
+             android.util.Log.d("GameView", "Музыка PSILO остановлена")
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "Ошибка остановки музыки PSILO: ${e.message}")
          }
      }
     
@@ -5503,6 +5696,9 @@ class GameView @JvmOverloads constructor(
             flyStickerSoundId = gameSoundPool?.load(context, R.raw.fly, 1) ?: 0
             speedStickerSoundId = gameSoundPool?.load(context, R.raw.speed, 1) ?: 0
             lifeStickerSoundId = gameSoundPool?.load(context, R.raw.life, 1) ?: 0
+            catStickerSoundId = gameSoundPool?.load(context, R.raw.cat, 1) ?: 0
+            cashStickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0 // Пока используем стандартный звук
+            luckStickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0 // Пока используем стандартный звук
             jumpSoundId = gameSoundPool?.load(context, R.raw.jump, 1) ?: 0
             jumpLongSoundId = gameSoundPool?.load(context, R.raw.jump_long, 1) ?: 0
             scoreSoundId = gameSoundPool?.load(context, R.raw.score, 1) ?: 0
@@ -5524,6 +5720,9 @@ class GameView @JvmOverloads constructor(
                 "fly" to flyStickerSoundId,
                 "speed" to speedStickerSoundId,
                 "life" to lifeStickerSoundId,
+                "cat" to catStickerSoundId,
+                "cash" to cashStickerSoundId,
+                "luck" to luckStickerSoundId,
                 "jump" to jumpSoundId,
                 "jumpLong" to jumpLongSoundId,
                 "score" to scoreSoundId,
@@ -5534,7 +5733,7 @@ class GameView @JvmOverloads constructor(
                 "pauseOut" to pauseOutSoundId
             )
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId")
             
             // Логируем статус каждого звука
             soundStatus.forEach { (name, id) ->
@@ -5555,7 +5754,7 @@ class GameView @JvmOverloads constructor(
     private fun playStickerSound(stickerType: Sticker.StickerType? = null) {
         try {
             // Проверяем и переинициализируем звуки при необходимости
-            if (gameSoundPool == null || bioStickerSoundId <= 0 || bonusStickerSoundId <= 0 || fruitStickerSoundId <= 0 || weedStickerSoundId <= 0 || flyStickerSoundId <= 0 || speedStickerSoundId <= 0 || lifeStickerSoundId <= 0 || stickerSoundId <= 0) {
+            if (gameSoundPool == null || bioStickerSoundId <= 0 || bonusStickerSoundId <= 0 || fruitStickerSoundId <= 0 || weedStickerSoundId <= 0 || flyStickerSoundId <= 0 || speedStickerSoundId <= 0 || lifeStickerSoundId <= 0 || catStickerSoundId <= 0 || cashStickerSoundId <= 0 || luckStickerSoundId <= 0 || stickerSoundId <= 0) {
                 android.util.Log.d("GameView", "🔊 Переинициализация звуков перед воспроизведением стикера")
                 initGameSoundPool()
             }
@@ -5645,6 +5844,39 @@ class GameView @JvmOverloads constructor(
                         }, 200) // Задержка 200мс
                     } else {
                         android.util.Log.e("GameView", "ОШИБКА: lifeStickerSoundId = $lifeStickerSoundId, звук LIFE не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.CAT -> {
+                    if (catStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(catStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук CAT стикера воспроизведен через SoundPool (ID: $catStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: catStickerSoundId = $catStickerSoundId, звук CAT не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.CASH -> {
+                    if (cashStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(cashStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук CASH стикера воспроизведен через SoundPool (ID: $cashStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: cashStickerSoundId = $cashStickerSoundId, звук CASH не воспроизведен")
+                    }
+                }
+                Sticker.StickerType.LUCK -> {
+                    if (luckStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(luckStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук LUCK стикера воспроизведен через SoundPool (ID: $luckStickerSoundId)")
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: luckStickerSoundId = $luckStickerSoundId, звук LUCK не воспроизведен")
                     }
                 }
                 Sticker.StickerType.ZOOM -> {
@@ -5987,6 +6219,11 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun startNextLevel() {
+        Sticker.resetRareStickerCounters() // Сброс счетчиков редких стикеров
+        // Сброс счетчиков иконок стикеров
+        fruitIconIndex = 0
+        deathIconIndex = 0
+        luckIconIndex = 0
         android.util.Log.d("GameView", "🆕 START NEXT LEVEL вызван! Переходим на уровень ${currentLevel + 1}")
         currentLevel++
         
@@ -6027,6 +6264,11 @@ class GameView @JvmOverloads constructor(
         activeBombs.clear() // Очищаем активные бомбы при переходе на новый уровень
         bombExplosionParticles.clear() // Очищаем частицы взрыва
         isBombExplosionActive = false
+        
+        // Очищаем PSILO эффект
+        isPsiloModeActive = false
+        psiloIntensity = 0f
+        stopPsiloMusic()
         
         // Сбрасываем анимации и флаги
         isPlayerTransferActive = false
@@ -6983,9 +7225,31 @@ class GameView @JvmOverloads constructor(
                 drawRotatingWeedBackground(canvas, weedBg, overlayPaint)
             }
         }
+        
+
     }
     
     // Старая функция drawDissolveBackground удалена - больше не используется
+    
+    /**
+     * Рисует психоделическую вуаль с красно-голубым градиентом поверх всего экрана
+     */
+    private fun drawPsiloOverlay(canvas: Canvas) {
+        val alpha = (psiloIntensity * 120).toInt().coerceIn(0, 120) // до 120/255 прозрачности
+        val paint = Paint().apply {
+            this.alpha = alpha
+            isAntiAlias = true
+        }
+        // Красно-голубой линейный градиент сверху вниз
+        val shader = LinearGradient(
+            0f, 0f, width.toFloat(), height.toFloat(),
+            intArrayOf(Color.RED, Color.CYAN, Color.MAGENTA, Color.BLUE),
+            floatArrayOf(0f, 0.4f, 0.7f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        paint.shader = shader
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
     
     /**
      * Отрисовывает вращающийся WEED фон вокруг центра экрана
