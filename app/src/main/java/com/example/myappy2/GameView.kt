@@ -168,6 +168,11 @@ class GameView @JvmOverloads constructor(
     private var lastWeedStickerRow = -1 // Последняя строка стикера WEED (-1 = не было)
     private var lastPsiloStickerRow = -1 // Последняя строка стикера PSILO (-1 = не было)
     
+    // Переменные для отслеживания состояния музыки при паузе
+    private var wasFlyMusicPlaying = false // Музыка FLY играла до паузы
+    private var wasWeedMusicPlaying = false // Музыка WEED играла до паузы
+    private var wasPsiloMusicPlaying = false // Музыка PSILO играла до паузы
+    
 
     // Новые переменные для улучшенного ZOOM
     private var zoomReturnScale = 0.7f // Масштаб после небольшого приближения назад (вместо 0.5)
@@ -2896,6 +2901,12 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "🌿 Режим WEED отключен - игрок умер")
             }
             
+            // Останавливаем музыку PSILO при смерти
+            stopPsiloMusic()
+            
+            // Останавливаем музыку FLY при смерти
+            stopFlyMusic()
+            
             // Быстрый возврат ZOOM при смерти вместо мгновенного отключения
             if (isZoomModeActive) {
                 isZoomReturningFromDeath = true
@@ -2973,6 +2984,14 @@ class GameView @JvmOverloads constructor(
                 stopWeedSound()
                 android.util.Log.d("GameView", "🌿 Режим WEED очищен при game over")
             }
+            
+            // Останавливаем музыку PSILO при game over
+            stopPsiloMusic()
+            android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при game over")
+            
+            // Останавливаем музыку FLY при game over
+            stopFlyMusic()
+            android.util.Log.d("GameView", "🎵 Музыка FLY остановлена при game over")
             
             // Воспроизводим звук game_over
             if (!gameOverSoundPlayed) {
@@ -3103,6 +3122,10 @@ class GameView @JvmOverloads constructor(
             stopWeedSound()
             android.util.Log.d("GameView", "🌿 Режим WEED очищен при респауне")
         }
+        
+        // Останавливаем музыку PSILO при респауне
+        stopPsiloMusic()
+        android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при респауне")
         
         // Сбрасываем экраны смерти
         isDeathCurtainActive = false
@@ -3282,6 +3305,12 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "WEED эффект принудительно отключен при сбросе игры")
         }
         
+        // Останавливаем музыку PSILO при сбросе игры
+        stopPsiloMusic()
+        
+        // Останавливаем музыку FLY при сбросе игры
+        stopFlyMusic()
+        
         // Очищаем WEED оверлей
         weedOverlayBitmap?.recycle()
         weedOverlayBitmap = null
@@ -3385,6 +3414,12 @@ class GameView @JvmOverloads constructor(
             stopWeedSound()
             android.util.Log.d("GameView", "WEED эффект принудительно отключен в startGameIntro")
         }
+        
+        // Останавливаем музыку PSILO в startGameIntro
+        stopPsiloMusic()
+        
+        // Останавливаем музыку FLY в startGameIntro
+        stopFlyMusic()
         
         // Очищаем WEED оверлей
         weedOverlayBitmap?.recycle()
@@ -3988,9 +4023,9 @@ class GameView @JvmOverloads constructor(
                     }
                 }
 
-            // Генерируем платформы, начиная ПОСЛЕ финальной области и НЕ затрагивая стартовую зону
+            // Генерируем платформы по всему основному уровню (от финальной области до стартовой зоны)
             for (row in 14 until rows - 3) {
-                val platformCount = (2..4).random()
+                val platformCount = (3..5).random() // Увеличиваем количество платформ
                 val positions = (0 until cols).toMutableList()
                 positions.shuffle()
                 for (i in 0 until platformCount) {
@@ -4022,6 +4057,8 @@ class GameView @JvmOverloads constructor(
             for (col in 0 until cols) {
                 board[rows - 3][col] = Cell(true, (rows - 3) * cellSize, platformType = 0)
             }
+            
+
 
             // Проверяем проходимость
             isLevelValid = isLevelPassable()
@@ -4055,7 +4092,7 @@ class GameView @JvmOverloads constructor(
      * Проверяет проходимость уровня
      * 
      * Алгоритм:
-     * 1. Проходим по каждой строке уровня снизу вверх (как движется игрок)
+     * 1. Проходим по каждой строке уровня снизу вверх (игрок движется вверх)
      * 2. Для каждой строки ищем хотя бы одну платформу
      * 3. Для каждой найденной платформы проверяем возможность прыжка на предыдущую строку (вверх)
      * 4. Прыжок возможен, если в предыдущей строке есть платформа на расстоянии ≤ 2 клеток
@@ -4065,7 +4102,7 @@ class GameView @JvmOverloads constructor(
      * @return true если уровень проходим, false если есть непроходимые участки
      */
     private fun isLevelPassable(): Boolean {
-        // Проходим по каждой строке уровня снизу вверх (игрок начинает с последней строки и движется вверх)
+        // Проходим по каждой строке уровня снизу вверх (игрок движется вверх)
         for (row in (rows - 2) downTo 1) {
             var hasValidJump = false // Флаг: найдена ли платформа с возможностью прыжка в этой строке
             
@@ -6202,6 +6239,9 @@ class GameView @JvmOverloads constructor(
                 stopBossMusic()
             }
             
+            // Останавливаем музыку PSILO при завершении уровня
+            stopPsiloMusic()
+            
             // Останавливаем скроллинг для стабильности
             scrollSpeed = 0f
             targetScrollSpeed = 0f
@@ -6415,6 +6455,19 @@ class GameView @JvmOverloads constructor(
             }
             
             stopAllSounds() // Останавливаем звуки при паузе
+            
+            // Сохраняем состояние музыки PSILO и останавливаем её
+            wasPsiloMusicPlaying = psiloMusicPlayer?.isPlaying == true
+            stopPsiloMusic()
+            
+            // Сохраняем состояние музыки FLY и останавливаем её
+            wasFlyMusicPlaying = flyMusicPlayer?.isPlaying == true
+            stopFlyMusic()
+            
+            // Сохраняем состояние музыки WEED и останавливаем её
+            wasWeedMusicPlaying = isWeedModeActive
+            stopWeedSound()
+            
             handler.removeCallbacksAndMessages(null) // Останавливаем все задачи
             // НЕ очищаем бомбы при паузе - они должны продолжать отсчет времени
             invalidate()
@@ -6468,6 +6521,36 @@ class GameView @JvmOverloads constructor(
                     // Если это уровень босса, но плеер не создан, создаем его с сохранением позиции
                     android.util.Log.d("GameView", "Создаем плеер для музыки босса при возобновлении с позиции ${bossMusicPosition}мс")
                     startBossMusicWithPosition(bossMusicPosition)
+                }
+            }
+            
+            // Восстанавливаем музыку FLY если она играла до паузы
+            if (wasFlyMusicPlaying) {
+                try {
+                    flyMusicPlayer?.start()
+                    android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы")
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка возобновления музыки FLY: ${e.message}")
+                }
+            }
+            
+            // Восстанавливаем музыку WEED если она играла до паузы
+            if (wasWeedMusicPlaying) {
+                try {
+                    weedSoundPlayer?.start()
+                    android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы")
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка возобновления музыки WEED: ${e.message}")
+                }
+            }
+            
+            // Восстанавливаем музыку PSILO если она играла до паузы
+            if (wasPsiloMusicPlaying) {
+                try {
+                    psiloMusicPlayer?.start()
+                    android.util.Log.d("GameView", "🎵 Музыка PSILO возобновлена после паузы")
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка возобновления музыки PSILO: ${e.message}")
                 }
             }
             
@@ -6530,7 +6613,13 @@ class GameView @JvmOverloads constructor(
         
         stopAllSounds()
         stopBossMusic()
+        stopPsiloMusic() // Останавливаем музыку PSILO при выходе в меню
+        stopFlyMusic() // Останавливаем музыку FLY при выходе в меню
+        stopWeedSound() // Останавливаем музыку WEED при выходе в меню
         android.util.Log.d("GameView", "🎵 Музыка босса остановлена при выходе в меню")
+        android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при выходе в меню")
+        android.util.Log.d("GameView", "🎵 Музыка FLY остановлена при выходе в меню")
+        android.util.Log.d("GameView", "🎵 Музыка WEED остановлена при выходе в меню")
         
         // Очищаем все анимации и эффекты
         isDeathAnimationActive = false
@@ -6566,6 +6655,9 @@ class GameView @JvmOverloads constructor(
                         } catch (_: Exception) {}
                         stopAllSounds()
                         stopBossMusic()
+                        stopPsiloMusic() // Останавливаем музыку PSILO при выходе
+                        stopFlyMusic() // Останавливаем музыку FLY при выходе
+                        stopWeedSound() // Останавливаем музыку WEED при выходе
                         onExitToMenu()
                     }
                     .setNegativeButton(context.getString(R.string.stay)) { dialog: android.content.DialogInterface, _: Int ->
