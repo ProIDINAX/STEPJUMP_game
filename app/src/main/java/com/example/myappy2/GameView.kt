@@ -173,6 +173,11 @@ class GameView @JvmOverloads constructor(
     private var wasWeedMusicPlaying = false // Музыка WEED играла до паузы
     private var wasPsiloMusicPlaying = false // Музыка PSILO играла до паузы
     
+    // Переменные для сохранения позиций музыки при паузе
+    private var flyMusicPosition = 0 // Позиция музыки FLY в миллисекундах
+    private var weedMusicPosition = 0 // Позиция музыки WEED в миллисекундах
+    private var psiloMusicPosition = 0 // Позиция музыки PSILO в миллисекундах
+    
 
     // Новые переменные для улучшенного ZOOM
     private var zoomReturnScale = 0.7f // Масштаб после небольшого приближения назад (вместо 0.5)
@@ -4933,76 +4938,84 @@ class GameView @JvmOverloads constructor(
      /**
       * Запускает музыку полета
       */
-     private fun startFlyMusic() {
-         try {
-             // Останавливаем предыдущую музыку полета
-             stopFlyMusic()
-             
-             flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
-             flyMusicPlayer?.apply {
-                 isLooping = true // Зацикливаем музыку до конца уровня
-                 start()
-                 android.util.Log.d("GameView", "Музыка полета запущена")
-             }
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка запуска музыки полета: ${e.message}")
-         }
-     }
+         private fun startFlyMusic() {
+        try {
+            // Останавливаем предыдущую музыку полета
+            stopFlyMusic()
+            
+            // Сбрасываем позицию при новом запуске
+            flyMusicPosition = 0
+            
+            flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
+            flyMusicPlayer?.apply {
+                isLooping = true // Зацикливаем музыку до конца уровня
+                start()
+                android.util.Log.d("GameView", "Музыка полета запущена с начала")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка запуска музыки полета: ${e.message}")
+        }
+    }
      
      /**
       * Останавливает музыку полета
       */
-     private fun stopFlyMusic() {
-         try {
-             flyMusicPlayer?.apply {
-                 if (isPlaying) {
-                     stop()
-                 }
-                 release()
-             }
-             flyMusicPlayer = null
-             android.util.Log.d("GameView", "Музыка полета остановлена")
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка остановки музыки полета: ${e.message}")
-         }
-     }
+         private fun stopFlyMusic() {
+        try {
+            flyMusicPlayer?.apply {
+                if (isPlaying) {
+                    stop()
+                }
+                release()
+            }
+            flyMusicPlayer = null
+            // НЕ сбрасываем позицию при остановке - она нужна для возобновления
+            android.util.Log.d("GameView", "Музыка полета остановлена")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки музыки полета: ${e.message}")
+        }
+    }
      
      /**
       * Запускает музыку PSILO
       */
-     private fun startPsiloMusic() {
-         try {
-             // Останавливаем предыдущую музыку PSILO
-             stopPsiloMusic()
-             
-             psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
-             psiloMusicPlayer?.apply {
-                 isLooping = true // Зацикливаем музыку до конца эффекта
-                 start()
-                 android.util.Log.d("GameView", "Музыка PSILO запущена")
-             }
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка запуска музыки PSILO: ${e.message}")
-         }
-     }
+         private fun startPsiloMusic() {
+        try {
+            // Останавливаем предыдущую музыку PSILO
+            stopPsiloMusic()
+            
+            // Сбрасываем позицию при новом запуске
+            psiloMusicPosition = 0
+            
+            psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
+            psiloMusicPlayer?.apply {
+                isLooping = true // Зацикливаем музыку до конца эффекта
+                start()
+                android.util.Log.d("GameView", "Музыка PSILO запущена с начала")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка запуска музыки PSILO: ${e.message}")
+        }
+    }
      
      /**
       * Останавливает музыку PSILO
       */
-     private fun stopPsiloMusic() {
-         try {
-             psiloMusicPlayer?.apply {
-                 if (isPlaying) {
-                     stop()
-                 }
-                 release()
-             }
-             psiloMusicPlayer = null
-             android.util.Log.d("GameView", "Музыка PSILO остановлена")
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка остановки музыки PSILO: ${e.message}")
-         }
-     }
+         private fun stopPsiloMusic() {
+        try {
+            psiloMusicPlayer?.apply {
+                if (isPlaying) {
+                    stop()
+                }
+                release()
+            }
+            psiloMusicPlayer = null
+            // НЕ сбрасываем позицию при остановке - она нужна для возобновления
+            android.util.Log.d("GameView", "Музыка PSILO остановлена")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки музыки PSILO: ${e.message}")
+        }
+    }
     
     /**
      * Запускает музыку босса
@@ -5298,19 +5311,23 @@ class GameView @JvmOverloads constructor(
      /**
       * Воспроизводит звук травы ОДИН РАЗ
       */
-     private fun playWeedSound() {
-         try {
-             weedSoundPlayer?.release()
-             weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
-             weedSoundPlayer?.apply {
-                 isLooping = false // Играем ОДИН раз без зацикливания
-                 start()
-                 android.util.Log.d("GameView", "🌿 Звук WEED запущен (один раз, ${duration}мс)")
-             }
-         } catch (e: Exception) {
-             android.util.Log.e("GameView", "Ошибка воспроизведения звука WEED: ${e.message}")
-         }
-     }
+         private fun playWeedSound() {
+        try {
+            weedSoundPlayer?.release()
+            
+            // Сбрасываем позицию при новом запуске
+            weedMusicPosition = 0
+            
+            weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
+            weedSoundPlayer?.apply {
+                isLooping = false // Играем ОДИН раз без зацикливания
+                start()
+                android.util.Log.d("GameView", "🌿 Звук WEED запущен (один раз, ${duration}мс)")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка воспроизведения звука WEED: ${e.message}")
+        }
+    }
      
      /**
       * Получает длительность музыки WEED
@@ -5340,6 +5357,7 @@ class GameView @JvmOverloads constructor(
                 release()
             }
             weedSoundPlayer = null
+            // НЕ сбрасываем позицию при остановке - она нужна для возобновления
             android.util.Log.d("GameView", "🌿 Звук WEED остановлен")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка остановки звука WEED: ${e.message}")
@@ -6458,14 +6476,26 @@ class GameView @JvmOverloads constructor(
             
             // Сохраняем состояние музыки PSILO и останавливаем её
             wasPsiloMusicPlaying = psiloMusicPlayer?.isPlaying == true
+            if (wasPsiloMusicPlaying) {
+                psiloMusicPosition = psiloMusicPlayer?.currentPosition ?: 0
+                android.util.Log.d("GameView", "🎵 Сохранена позиция музыки PSILO: ${psiloMusicPosition}мс")
+            }
             stopPsiloMusic()
             
             // Сохраняем состояние музыки FLY и останавливаем её
             wasFlyMusicPlaying = flyMusicPlayer?.isPlaying == true
+            if (wasFlyMusicPlaying) {
+                flyMusicPosition = flyMusicPlayer?.currentPosition ?: 0
+                android.util.Log.d("GameView", "🎵 Сохранена позиция музыки FLY: ${flyMusicPosition}мс")
+            }
             stopFlyMusic()
             
             // Сохраняем состояние музыки WEED и останавливаем её
             wasWeedMusicPlaying = isWeedModeActive
+            if (wasWeedMusicPlaying) {
+                weedMusicPosition = weedSoundPlayer?.currentPosition ?: 0
+                android.util.Log.d("GameView", "🎵 Сохранена позиция музыки WEED: ${weedMusicPosition}мс")
+            }
             stopWeedSound()
             
             handler.removeCallbacksAndMessages(null) // Останавливаем все задачи
@@ -6532,10 +6562,11 @@ class GameView @JvmOverloads constructor(
                     flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
                     flyMusicPlayer?.apply {
                         isLooping = true
+                        seekTo(flyMusicPosition) // Устанавливаем сохраненную позицию
                     }
                 }
                 flyMusicPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы")
+                android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы с позиции ${flyMusicPosition}мс")
             } catch (e: Exception) {
                 android.util.Log.e("GameView", "Ошибка возобновления музыки FLY: ${e.message}")
             }
@@ -6549,10 +6580,11 @@ class GameView @JvmOverloads constructor(
                     weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
                     weedSoundPlayer?.apply {
                         isLooping = true
+                        seekTo(weedMusicPosition) // Устанавливаем сохраненную позицию
                     }
                 }
                 weedSoundPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы")
+                android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы с позиции ${weedMusicPosition}мс")
             } catch (e: Exception) {
                 android.util.Log.e("GameView", "Ошибка возобновления музыки WEED: ${e.message}")
             }
@@ -6566,10 +6598,11 @@ class GameView @JvmOverloads constructor(
                     psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
                     psiloMusicPlayer?.apply {
                         isLooping = true
+                        seekTo(psiloMusicPosition) // Устанавливаем сохраненную позицию
                     }
                 }
                 psiloMusicPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка PSILO возобновлена после паузы")
+                android.util.Log.d("GameView", "🎵 Музыка PSILO возобновлена после паузы с позиции ${psiloMusicPosition}мс")
             } catch (e: Exception) {
                 android.util.Log.e("GameView", "Ошибка возобновления музыки PSILO: ${e.message}")
             }
