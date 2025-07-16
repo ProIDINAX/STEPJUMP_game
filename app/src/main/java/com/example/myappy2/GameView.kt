@@ -1468,9 +1468,14 @@ class GameView @JvmOverloads constructor(
         // 1. Фон (НЕ масштабиру)
         drawBackground(canvas)
         
+        // 2. PSILO психоделическая вуаль (между фоном и уровнем)
+        if (isPsiloModeActive && psiloIntensity > 0f) {
+            drawPsiloOverlay(canvas)
+        }
+        
         if (!::board.isInitialized) return
 
-        // 2. Масштабируем только игровое поле
+        // 3. Масштабируем только игровое поле
         if (isZoomModeActive || isZoomReturningFromDeath) {
             // Фиксированный центр экрана - только масштабирование, без смещения
             zoomCenterX = width / 2f
@@ -1623,12 +1628,7 @@ class GameView @JvmOverloads constructor(
             canvas.restore()
         }
 
-        // ПОВЕРХ уровня рисуем PSILO психоделическую вуаль (если активен)
-        if (isPsiloModeActive && psiloIntensity > 0f) {
-            drawPsiloOverlay(canvas)
-        }
-
-        // 3. Строка состояния (ПОСЛЕ масштабирования - поверх уровня)
+        // 4. Строка состояния (ПОСЛЕ масштабирования - поверх уровня)
         if (isGameActive) {
             val statusBarHeight = 80f
             val statusBarPaint = Paint().apply {
@@ -6524,35 +6524,56 @@ class GameView @JvmOverloads constructor(
                 }
             }
             
-            // Восстанавливаем музыку FLY если она играла до паузы
-            if (wasFlyMusicPlaying) {
-                try {
-                    flyMusicPlayer?.start()
-                    android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы")
-                } catch (e: Exception) {
-                    android.util.Log.e("GameView", "Ошибка возобновления музыки FLY: ${e.message}")
+                    // Восстанавливаем музыку FLY если она играла до паузы
+        if (wasFlyMusicPlaying) {
+            try {
+                if (flyMusicPlayer == null) {
+                    // Пересоздаем плеер если он был уничтожен
+                    flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
+                    flyMusicPlayer?.apply {
+                        isLooping = true
+                    }
                 }
+                flyMusicPlayer?.start()
+                android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы")
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка возобновления музыки FLY: ${e.message}")
             }
-            
-            // Восстанавливаем музыку WEED если она играла до паузы
-            if (wasWeedMusicPlaying) {
-                try {
-                    weedSoundPlayer?.start()
-                    android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы")
-                } catch (e: Exception) {
-                    android.util.Log.e("GameView", "Ошибка возобновления музыки WEED: ${e.message}")
+        }
+        
+        // Восстанавливаем музыку WEED если она играла до паузы
+        if (wasWeedMusicPlaying) {
+            try {
+                if (weedSoundPlayer == null) {
+                    // Пересоздаем плеер если он был уничтожен
+                    weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
+                    weedSoundPlayer?.apply {
+                        isLooping = true
+                    }
                 }
+                weedSoundPlayer?.start()
+                android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы")
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка возобновления музыки WEED: ${e.message}")
             }
-            
-            // Восстанавливаем музыку PSILO если она играла до паузы
-            if (wasPsiloMusicPlaying) {
-                try {
-                    psiloMusicPlayer?.start()
-                    android.util.Log.d("GameView", "🎵 Музыка PSILO возобновлена после паузы")
-                } catch (e: Exception) {
-                    android.util.Log.e("GameView", "Ошибка возобновления музыки PSILO: ${e.message}")
+        }
+        
+        // Восстанавливаем музыку PSILO если она играла до паузы
+        if (wasPsiloMusicPlaying) {
+            try {
+                if (psiloMusicPlayer == null) {
+                    // Пересоздаем плеер если он был уничтожен
+                    psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
+                    psiloMusicPlayer?.apply {
+                        isLooping = true
+                    }
                 }
+                psiloMusicPlayer?.start()
+                android.util.Log.d("GameView", "🎵 Музыка PSILO возобновлена после паузы")
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка возобновления музыки PSILO: ${e.message}")
             }
+        }
             
             // Специальная обработка для паузы во время анимации смерти
             if (isDeathAnimationActive) {
@@ -7324,7 +7345,7 @@ class GameView @JvmOverloads constructor(
     // Старая функция drawDissolveBackground удалена - больше не используется
     
     /**
-     * Рисует психоделическую вуаль с красно-голубым градиентом поверх всего экрана
+     * Рисует психоделическую вуаль с красно-голубым градиентом между фоном и уровнем
      */
     private fun drawPsiloOverlay(canvas: Canvas) {
         val alpha = (psiloIntensity * 120).toInt().coerceIn(0, 120) // до 120/255 прозрачности
