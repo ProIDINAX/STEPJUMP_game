@@ -179,6 +179,12 @@ class GameView @JvmOverloads constructor(
     private var lastPsiloStickerRow = -1 // Последняя строка стикера PSILO (-1 = не было)
     private var lastAlcoStickerRow = -1 // Последняя строка стикера ALCO (-1 = не было)
     
+    // Переменные для новой системы генерации платформ
+    private val islandMinSize = 2 // Минимальный размер островка
+    private val islandMaxSize = 4 // Максимальный размер островка
+    private val islandMinGap = 3 // Минимальный промежуток между островками
+    private val islandMaxGap = 6 // Максимальный промежуток между островками
+    
     // Переменные для отслеживания состояния музыки при паузе
     private var wasFlyMusicPlaying = false // Музыка FLY играла до паузы
     private var wasWeedMusicPlaying = false // Музыка WEED играла до паузы
@@ -4098,7 +4104,7 @@ class GameView @JvmOverloads constructor(
 
             // Генерируем платформы по всему основному уровню (от финальной области до стартовой зоны)
             for (row in 14 until rows - 3) {
-                val platformCount = (3..5).random() // Увеличиваем количество платформ
+                val platformCount = (2..4).random() // Уменьшаем количество платформ для разряженности
                 val positions = (0 until cols).toMutableList()
                 positions.shuffle()
                 for (i in 0 until platformCount) {
@@ -4159,6 +4165,52 @@ class GameView @JvmOverloads constructor(
         playerCol = cols / 2
         offsetY = (height / 2f) - (playerRow * cellSize)
         updatePlayerPosition()
+    }
+
+    /**
+     * Генерирует платформы с системой островков и динамической плотностью
+     */
+    private fun generateIslandPlatforms() {
+        android.util.Log.d("GameView", "🏝️ Генерируем платформы с системой островков")
+        var currentRow = 14 // Начинаем после финальной области
+        while (currentRow < rows - 3) { // Останавливаемся перед стартовой зоной
+            // Определяем зону и её параметры (игрок движется снизу вверх)
+            val zone = when {
+                currentRow in 14..50 -> "начальная" // Игрок начинает здесь (низ уровня)
+                currentRow in 51..120 -> "средняя" // Середина уровня
+                else -> "конечная" // Ближе к финальной области (верх уровня)
+            }
+            val (islandSize, gapSize) = when (zone) {
+                "начальная" -> ((3..4).random() to (0..1).random())
+                "средняя" -> ((2..3).random() to (0..1).random())
+                else -> ((2..3).random() to (0..1).random())
+            }
+            createPlatformIsland(currentRow, islandSize)
+            currentRow += islandSize + gapSize
+        }
+        android.util.Log.d("GameView", "🏝️ Генерация островков завершена")
+    }
+
+    /**
+     * Создает островок платформ в указанной строке
+     */
+    private fun createPlatformIsland(row: Int, size: Int) {
+        for (islandRow in row until minOf(row + size, rows - 3)) {
+            val platformCount = when {
+                islandRow in 14..50 -> (4..5).random() // Больше платформ в начале (где игрок стартует)
+                islandRow in 51..120 -> (3..4).random() // Среднее количество в середине
+                else -> (2..3).random() // Меньше платформ ближе к финалу
+            }
+            val positions = (0 until cols).toMutableList()
+            positions.shuffle()
+            for (i in 0 until platformCount) {
+                if (positions.isNotEmpty()) {
+                    val col = positions.removeAt(0)
+                    val type = (1..2).random()
+                    board[islandRow][col] = Cell(true, islandRow * cellSize, platformType = type)
+                }
+            }
+        }
     }
 
     /**
@@ -4282,6 +4334,8 @@ class GameView @JvmOverloads constructor(
          val minWeedDistance = 8 // Минимальное расстояние между WEED стикерами (в строках)
          var lastExtraLifeRow = -10 // Последняя строка с EXTRA_LIFE стикером
          val minExtraLifeDistance = 10 // Минимальное расстояние между EXTRA_LIFE стикерами (в строках)
+         var lastAlcoRow = -10 // Последняя строка с ALCO стикером
+         val minAlcoDistance = 8 // Минимальное расстояние между ALCO стикерами (в строках)
          
          // Отслеживаем последние стикеры для избежания повторений
          var lastStickerType: Sticker.StickerType? = null
@@ -4329,17 +4383,48 @@ class GameView @JvmOverloads constructor(
                          android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к предыдущему WEED (расстояние: ${row - lastWeedRow} < $minWeedDistance)")
                      }
                      
-                     // Проверяем расстояние между WEED и PSILO стикерами - они не должны быть ближе 10 строк
+                     // Проверяем расстояние для ALCO стикеров - они не должны быть слишком близко
+                     if (stickerType == Sticker.StickerType.ALCO && (row - lastAlcoRow) < minAlcoDistance) {
+                         // Заменяем ALCO на BONUS если слишком близко к предыдущему ALCO
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🍺 ALCO заменен на BONUS - слишком близко к предыдущему ALCO (расстояние: ${row - lastAlcoRow} < $minAlcoDistance)")
+                     }
+                     
+                     // Проверяем расстояние между WEED, PSILO и ALCO стикерами - они не должны быть ближе 10 строк друг от друга
                      if (stickerType == Sticker.StickerType.WEED && lastPsiloStickerRow != -1 && (row - lastPsiloStickerRow).absoluteValue < 10) {
                          // Заменяем WEED на BONUS если слишком близко к PSILO
                          stickerType = Sticker.StickerType.BONUS
                          android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к PSILO (расстояние: ${(row - lastPsiloStickerRow).absoluteValue} < 10)")
                      }
                      
+                     if (stickerType == Sticker.StickerType.WEED && lastAlcoStickerRow != -1 && (row - lastAlcoStickerRow).absoluteValue < 10) {
+                         // Заменяем WEED на BONUS если слишком близко к ALCO
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🌿 WEED заменен на BONUS - слишком близко к ALCO (расстояние: ${(row - lastAlcoStickerRow).absoluteValue} < 10)")
+                     }
+                     
                      if (stickerType == Sticker.StickerType.PSILO && lastWeedStickerRow != -1 && (row - lastWeedStickerRow).absoluteValue < 10) {
                          // Заменяем PSILO на BONUS если слишком близко к WEED
                          stickerType = Sticker.StickerType.BONUS
                          android.util.Log.d("GameView", "🍄 PSILO заменен на BONUS - слишком близко к WEED (расстояние: ${(row - lastWeedStickerRow).absoluteValue} < 10)")
+                     }
+                     
+                     if (stickerType == Sticker.StickerType.PSILO && lastAlcoStickerRow != -1 && (row - lastAlcoStickerRow).absoluteValue < 10) {
+                         // Заменяем PSILO на BONUS если слишком близко к ALCO
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🍄 PSILO заменен на BONUS - слишком близко к ALCO (расстояние: ${(row - lastAlcoStickerRow).absoluteValue} < 10)")
+                     }
+                     
+                     if (stickerType == Sticker.StickerType.ALCO && lastWeedStickerRow != -1 && (row - lastWeedStickerRow).absoluteValue < 10) {
+                         // Заменяем ALCO на BONUS если слишком близко к WEED
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🍺 ALCO заменен на BONUS - слишком близко к WEED (расстояние: ${(row - lastWeedStickerRow).absoluteValue} < 10)")
+                     }
+                     
+                     if (stickerType == Sticker.StickerType.ALCO && lastPsiloStickerRow != -1 && (row - lastPsiloStickerRow).absoluteValue < 10) {
+                         // Заменяем ALCO на BONUS если слишком близко к PSILO
+                         stickerType = Sticker.StickerType.BONUS
+                         android.util.Log.d("GameView", "🍺 ALCO заменен на BONUS - слишком близко к PSILO (расстояние: ${(row - lastPsiloStickerRow).absoluteValue} < 10)")
                      }
                      
                      // Проверяем расстояние для одинаковых стикеров - они не должны быть слишком близко
@@ -4374,6 +4459,14 @@ class GameView @JvmOverloads constructor(
                      if (stickerType == Sticker.StickerType.PSILO) {
                          lastPsiloStickerRow = row // Обновляем глобальную переменную
                          android.util.Log.d("GameView", "🍄 Сгенерирован PSILO стикер на уровне $currentLevel в позиции [$row, $col]")
+                     }
+                     
+                     // Обновляем позицию последнего ALCO стикера
+                     if (stickerType == Sticker.StickerType.ALCO) {
+                         val distanceFromPrevious = if (lastAlcoRow == -10) "первый" else "${row - lastAlcoRow}"
+                         lastAlcoRow = row
+                         lastAlcoStickerRow = row // Обновляем глобальную переменную
+                         android.util.Log.d("GameView", "🍺 Сгенерирован ALCO стикер на уровне $currentLevel в позиции [$row, $col] (дистанция от предыдущего: $distanceFromPrevious)")
                      }
                      
                      // Обновляем отслеживание последних стикеров
