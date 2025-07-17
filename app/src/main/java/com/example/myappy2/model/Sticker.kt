@@ -33,6 +33,8 @@ data class Sticker(
         FLY("Полет", 5, "Левитация до конца уровня"),
         ZOOM("Зум", 5, "Эффект масштабирования камеры"),
         PSILO("Псило", 5, "Анаглиф 3D эффект"),
+        ALCO("Алко", 5, "Неуязвимость на 8 секунд"),
+        DICE("Кубик", 5, "Случайный эффект"),
 
         // Негативные стикеры
         INSTANT_DEATH("Смерть", -1, "Мгновенная смерть"),
@@ -56,20 +58,21 @@ data class Sticker(
             val canGenerateLuck = luckStickersGenerated < 1
             
             return when (random) {
-                in 0..12 -> StickerType.BONUS            // 13% шанс
-                in 13..25 -> StickerType.FRUIT           // 13% шанс
-                in 26..42 -> StickerType.SPEED_UP        // 17% шанс
-                in 43..52 -> StickerType.INSTANT_DEATH   // 10% шанс
-                in 53..60 -> StickerType.BIO            // 8% шанс
-                in 61..66 -> StickerType.EXTRA_LIFE      // 6% шанс
-                in 67..70 -> StickerType.FLY             // 4% шанс
-                in 71..74 -> StickerType.WEED            // 4% шанс
-                in 75..76 -> StickerType.ZOOM            // 2% шанс
-                in 77..80 -> StickerType.PSILO           // 4% шанс (как WEED)
-                in 79..88 -> StickerType.BOMB            // 10% шанс
-                in 89..89 -> StickerType.CAT             // 1% шанс
-                in 90..94 -> if (canGenerateCash) StickerType.CASH else StickerType.JUMP  // 5% шанс CASH (с ограничениями)
-                in 95..99 -> if (canGenerateLuck) StickerType.LUCK else StickerType.JUMP  // 5% шанс LUCK (с ограничениями)
+                in 0..11 -> StickerType.BONUS            // 12% шанс
+                in 12..23 -> StickerType.FRUIT           // 12% шанс
+                in 24..39 -> StickerType.SPEED_UP        // 16% шанс
+                in 40..49 -> StickerType.INSTANT_DEATH   // 10% шанс
+                in 50..57 -> StickerType.BIO            // 8% шанс
+                in 58..63 -> StickerType.EXTRA_LIFE      // 6% шанс
+                in 64..67 -> StickerType.FLY             // 4% шанс
+                in 68..71 -> StickerType.WEED            // 4% шанс
+                in 72..73 -> StickerType.ZOOM            // 2% шанс
+                in 74..77 -> StickerType.PSILO           // 4% шанс
+                in 78..80 -> StickerType.ALCO            // 3% шанс
+                in 81..83 -> StickerType.DICE            // 3% шанс
+                in 84..93 -> StickerType.BOMB            // 10% шанс
+                in 94..94 -> StickerType.CAT             // 1% шанс
+                in 95..99 -> if (canGenerateCash) StickerType.CASH else StickerType.JUMP  // 5% шанс CASH (с ограничениями)
                 else -> StickerType.JUMP                 // 0% шанс (fallback)
             }.also { stickerType ->
                 // Обновляем счетчики и позиции для редких стикеров
@@ -98,19 +101,20 @@ data class Sticker(
             val canGenerateLuck = luckStickersGenerated < 1
             
             return when (random) {
-                in 0..14 -> StickerType.BONUS            // 15% шанс
-                in 15..29 -> StickerType.FRUIT           // 15% шанс
-                in 30..47 -> StickerType.SPEED_UP        // 18% шанс
-                in 48..58 -> StickerType.INSTANT_DEATH   // 11% шанс
-                in 59..66 -> StickerType.JUMP            // 8% шанс
-                in 67..74 -> StickerType.BIO            // 8% шанс
-                in 75..76 -> StickerType.ZOOM            // 2% шанс
-                in 77..80 -> StickerType.PSILO           // 4% шанс (как WEED)
-                in 79..80 -> StickerType.EXTRA_LIFE      // 2% шанс
-                in 81..90 -> StickerType.BOMB            // 10% шанс
-                in 91..91 -> StickerType.CAT             // 1% шанс
-                in 92..96 -> if (canGenerateCash) StickerType.CASH else StickerType.WEED  // 5% шанс CASH (с ограничениями)
-                in 97..99 -> if (canGenerateLuck) StickerType.LUCK else StickerType.WEED  // 5% шанс LUCK (с ограничениями)
+                in 0..13 -> StickerType.BONUS            // 14% шанс
+                in 14..27 -> StickerType.FRUIT           // 14% шанс
+                in 28..44 -> StickerType.SPEED_UP        // 17% шанс
+                in 45..55 -> StickerType.INSTANT_DEATH   // 11% шанс
+                in 56..63 -> StickerType.JUMP            // 8% шанс
+                in 64..71 -> StickerType.BIO            // 8% шанс
+                in 72..73 -> StickerType.ZOOM            // 2% шанс
+                in 74..77 -> StickerType.PSILO           // 4% шанс
+                in 78..80 -> StickerType.ALCO            // 3% шанс
+                in 81..83 -> StickerType.DICE            // 3% шанс
+                in 84..85 -> StickerType.EXTRA_LIFE      // 2% шанс
+                in 86..95 -> StickerType.BOMB            // 10% шанс
+                in 96..96 -> StickerType.CAT             // 1% шанс
+                in 97..99 -> if (canGenerateCash) StickerType.CASH else StickerType.WEED  // 3% шанс CASH (с ограничениями)
                 else -> StickerType.WEED                 // 0% шанс (fallback)
             }.also { stickerType ->
                 // Обновляем счетчики и позиции для редких стикеров
@@ -136,6 +140,30 @@ data class Sticker(
             luckStickersGenerated = 0
             android.util.Log.d("Sticker", "🔄 Счетчики редких стикеров сброшены: CASH=$cashStickersGenerated, LUCK=$luckStickersGenerated")
         }
+        
+        /**
+         * Получить случайный тип стикера для DICE (исключая смерть)
+         */
+        fun getRandomTypeForDice(): StickerType {
+            val availableTypes = listOf(
+                StickerType.BONUS,
+                StickerType.FRUIT,
+                StickerType.EXTRA_LIFE,
+                StickerType.SPEED_UP,
+                StickerType.WEED,
+                StickerType.JUMP,
+                StickerType.FLY,
+                StickerType.ZOOM,
+                StickerType.PSILO,
+                StickerType.ALCO,
+                StickerType.BIO,
+                StickerType.BOMB,
+                StickerType.CAT,
+                StickerType.CASH,
+                StickerType.LUCK
+            )
+            return availableTypes.random()
+        }
     }
     
     /**
@@ -158,6 +186,8 @@ data class Sticker(
             StickerType.CASH -> StickerEffect(scoreChange = type.scoreValue)
             StickerType.LUCK -> StickerEffect(scoreChange = type.scoreValue, livesChange = 1)
             StickerType.PSILO -> StickerEffect(scoreChange = type.scoreValue, enablePsiloMode = true, duration = 10000L)
+            StickerType.ALCO -> StickerEffect(scoreChange = type.scoreValue, enableAlcoMode = true, duration = 8000L)
+            StickerType.DICE -> StickerEffect(scoreChange = type.scoreValue, enableDiceMode = true)
         }
     }
 }
@@ -177,5 +207,7 @@ data class StickerEffect(
     val enableZoomMode: Boolean = false,
     val disableEnemySpawn: Boolean = false,
     val enableBombMode: Boolean = false,
-    val enablePsiloMode: Boolean = false
+    val enablePsiloMode: Boolean = false,
+    val enableAlcoMode: Boolean = false,
+    val enableDiceMode: Boolean = false
 ) 

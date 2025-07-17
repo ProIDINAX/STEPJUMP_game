@@ -21,6 +21,7 @@ import android.app.AlertDialog
 import com.example.myappy2.Cell
 import com.example.myappy2.model.Enemy
 import com.example.myappy2.model.Sticker
+import com.example.myappy2.model.StickerEffect
 import com.example.myappy2.model.Boss
 import com.example.myappy2.SettingsActivity
 
@@ -164,19 +165,31 @@ class GameView @JvmOverloads constructor(
     private var psiloIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
     private var psiloMusicPlayer: MediaPlayer? = null // Плеер для музыки PSILO
     
-    // Переменные для отслеживания позиций стикеров WEED и PSILO
+    // Переменные для ALCO эффекта (неуязвимость)
+    private var isAlcoModeActive = false // Флаг режима ALCO
+    private var alcoStartTime = 0L // Время начала ALCO эффекта
+    private val alcoDuration = 8000L // Длительность ALCO эффекта (8 секунд)
+    private val alcoFadeInDuration = 1000L // Длительность плавного входа (1 секунда)
+    private val alcoFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
+    private var alcoIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
+    private var alcoMusicPlayer: MediaPlayer? = null // Плеер для музыки ALCO
+    
+    // Переменные для отслеживания позиций стикеров WEED, PSILO и ALCO
     private var lastWeedStickerRow = -1 // Последняя строка стикера WEED (-1 = не было)
     private var lastPsiloStickerRow = -1 // Последняя строка стикера PSILO (-1 = не было)
+    private var lastAlcoStickerRow = -1 // Последняя строка стикера ALCO (-1 = не было)
     
     // Переменные для отслеживания состояния музыки при паузе
     private var wasFlyMusicPlaying = false // Музыка FLY играла до паузы
     private var wasWeedMusicPlaying = false // Музыка WEED играла до паузы
     private var wasPsiloMusicPlaying = false // Музыка PSILO играла до паузы
+    private var wasAlcoMusicPlaying = false // Музыка ALCO играла до паузы
     
     // Переменные для сохранения позиций музыки при паузе
     private var flyMusicPosition = 0 // Позиция музыки FLY в миллисекундах
     private var weedMusicPosition = 0 // Позиция музыки WEED в миллисекундах
     private var psiloMusicPosition = 0 // Позиция музыки PSILO в миллисекундах
+    private var alcoMusicPosition = 0 // Позиция музыки ALCO в миллисекундах
     
 
     // Новые переменные для улучшенного ZOOM
@@ -209,6 +222,17 @@ class GameView @JvmOverloads constructor(
     private var targetScore = 0 // Целевой счёт для анимации
     private var currentAnimatedScore = 0 // Текущий анимированный счёт
     private var visualScore = 0 // Визуальный счетчик для отображения
+
+    // --- DICE popup ---
+    private var dicePopupText: String? = null
+    private var dicePopupStartTime: Long = 0L
+    private val dicePopupDuration = 800L // мс, сколько держится сообщение
+    private val dicePopupFadeDuration = 150L // мс, время появления/исчезновения
+    
+    // Переменные для синхронизации DICE с звуком
+    private var pendingDiceEffect: StickerEffect? = null
+    private var pendingDicePopupText: String? = null
+    private val diceSoundDelay = 800L // мс, задержка после звука DICE
 
     private var scorePlayer: MediaPlayer? = null // Плеер для звука очков
     
@@ -530,6 +554,7 @@ class GameView @JvmOverloads constructor(
     private var catStickerSoundId: Int = 0 // ID звука CAT стикера
     private var cashStickerSoundId: Int = 0 // ID звука CASH стикера
     private var luckStickerSoundId: Int = 0 // ID звука LUCK стикера
+    private var diceStickerSoundId: Int = 0 // ID звука DICE стикера
     private var jumpSoundId: Int = 0 // ID звука прыжка
     private var jumpLongSoundId: Int = 0 // ID звука длинного прыжка
     private var scoreSoundId: Int = 0 // ID звука очков
@@ -568,6 +593,8 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerLuckIcon1: Bitmap
     private lateinit var stickerLuckIcon2: Bitmap
     private lateinit var stickerPsiloIcon: Bitmap
+    private lateinit var stickerAlcoIcon: Bitmap
+    private lateinit var stickerDiceIcon: Bitmap
 
     private lateinit var stickerFruitIcons: Array<Bitmap> // Массив иконок фруктов
     private var fruitIconIndex = 0 // Текущий индекс иконки фрукта
@@ -1373,6 +1400,8 @@ class GameView @JvmOverloads constructor(
         stickerLuckIcon1 = tryLoadIcon(R.drawable.sticker_luck1) ?: createPlaceholderIcon(Color.rgb(255, 20, 147))
         stickerLuckIcon2 = tryLoadIcon(R.drawable.sticker_luck2) ?: createPlaceholderIcon(Color.rgb(255, 20, 147))
         stickerPsiloIcon = tryLoadIcon(R.drawable.sticker_psilo) ?: createPlaceholderIcon(Color.rgb(128, 0, 128))
+        stickerAlcoIcon = tryLoadIcon(R.drawable.sticker_alco) ?: createPlaceholderIcon(Color.rgb(255, 140, 0))
+        stickerDiceIcon = tryLoadIcon(R.drawable.sticker_dice) ?: createPlaceholderIcon(Color.rgb(255, 255, 255))
 
             
             // Загружаем все иконки фруктов
@@ -1410,6 +1439,8 @@ class GameView @JvmOverloads constructor(
         stickerLuckIcon1 = defaultIcon
         stickerLuckIcon2 = defaultIcon
         stickerPsiloIcon = defaultIcon
+        stickerAlcoIcon = defaultIcon
+        stickerDiceIcon = defaultIcon
 
             stickerFruitIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
             stickerDeathIcons = arrayOf(defaultIcon, defaultIcon, defaultIcon, defaultIcon)
@@ -1791,6 +1822,38 @@ class GameView @JvmOverloads constructor(
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), blackPaint)
         }
         
+        // --- 🎲 DICE POPUP ---
+        dicePopupText?.let { text ->
+            val elapsed = System.currentTimeMillis() - dicePopupStartTime
+            if (elapsed < dicePopupDuration) {
+                val alpha = when {
+                    elapsed < dicePopupFadeDuration -> (elapsed.toFloat() / dicePopupFadeDuration)
+                    elapsed > dicePopupDuration - dicePopupFadeDuration -> ((dicePopupDuration - elapsed).toFloat() / dicePopupFadeDuration)
+                    else -> 1f
+                }.coerceIn(0f, 1f)
+                
+                // Эффект "выпрыгивания" - масштаб в начале больше, потом уменьшается
+                val scale = when {
+                    elapsed < dicePopupFadeDuration -> 1.5f - (elapsed.toFloat() / dicePopupFadeDuration) * 0.3f // От 1.5 до 1.2
+                    else -> 1.2f
+                }
+                
+                val paint = Paint().apply {
+                    color = Color.WHITE
+                    textSize = localizationManager.getTextSize(96f) * scale
+                    textAlign = Paint.Align.CENTER
+                    isFakeBoldText = true
+                    isAntiAlias = true
+                    typeface = localizationManager.getTypeface() ?: customTypefaceEn
+                    this.alpha = (alpha * 200).toInt()
+                    setShadowLayer(8f, 0f, 0f, Color.BLACK)
+                }
+                canvas.drawText(text, width / 2f, height / 2f, paint)
+            } else {
+                dicePopupText = null
+            }
+        }
+        
         // --- 🎮 ЭКРАН GAME OVER ---
         if (isGameOverScreenActive) {
             // Черный фон
@@ -2084,6 +2147,7 @@ class GameView @JvmOverloads constructor(
                     updateWeedMode() // Обновляем эффект WEED
         updateZoomMode() // Обновляем эффект масштабирования
         updatePsiloMode() // Обновляем эффект PSILO
+        updateAlcoMode() // Обновляем эффект ALCO
             updateBombs() // Обновляем бомбы
         
 
@@ -2114,12 +2178,16 @@ class GameView @JvmOverloads constructor(
             
             // Проверка столкновения с врагами (только в обычном режиме)
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
-                android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
-                if (!isLevelComplete) {
-                    activeBombs.clear() // Очищаем активные бомбы при столкновении с врагами
-                    // НЕ очищаем частицы взрыва - даем им время отобразиться
-                    gameOver()
-                    return
+                if (isAlcoModeActive) {
+                    android.util.Log.d("GameView", "🍺 ALCO активен — столкновение с врагом проигнорировано!")
+                } else {
+                    android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
+                    if (!isLevelComplete) {
+                        activeBombs.clear() // Очищаем активные бомбы при столкновении с врагами
+                        // НЕ очищаем частицы взрыва - даем им время отобразиться
+                        gameOver()
+                        return
+                    }
                 }
             }
         }
@@ -4443,6 +4511,12 @@ class GameView @JvmOverloads constructor(
             Sticker.StickerType.PSILO -> {
                 drawIconOrFallback(stickerPsiloIcon, "🍄", "PSILO")
             }
+            Sticker.StickerType.ALCO -> {
+                drawIconOrFallback(stickerAlcoIcon, "🍺", "ALCO")
+            }
+            Sticker.StickerType.DICE -> {
+                drawIconOrFallback(stickerDiceIcon, "🎲", "DICE")
+            }
 
          }
      }
@@ -4555,6 +4629,10 @@ class GameView @JvmOverloads constructor(
          
          // Мгновенная смерть
          if (effect.instantDeath) {
+             if (isAlcoModeActive) {
+                 android.util.Log.d("GameView", "🍺 ALCO активен — мгновенная смерть проигнорирована!")
+                 return
+             }
              activeBombs.clear() // Очищаем активные бомбы при мгновенной смерти
              bombExplosionParticles.clear() // Очищаем частицы взрыва
              isBombExplosionActive = false
@@ -4596,6 +4674,16 @@ class GameView @JvmOverloads constructor(
         // Активация PSILO режима
         if (effect.enablePsiloMode) {
             activatePsiloMode()
+        }
+        
+        // Активация ALCO режима (неуязвимость)
+        if (effect.enableAlcoMode) {
+            activateAlcoMode()
+        }
+        
+        // Активация DICE режима (случайный эффект)
+        if (effect.enableDiceMode) {
+            activateDiceMode()
         }
         
 
@@ -4782,6 +4870,50 @@ class GameView @JvmOverloads constructor(
         // Запускаем музыку PSILO
         startPsiloMusic()
     }
+    
+    /**
+     * Активирует режим ALCO (неуязвимость)
+     */
+    private fun activateAlcoMode() {
+        val currentTime = System.currentTimeMillis()
+        
+        if (isAlcoModeActive) {
+            // Если эффект уже активен, продлеваем время
+            alcoStartTime = currentTime
+            android.util.Log.d("GameView", "🍺 Продлен стикер ALCO - время неуязвимости увеличено!")
+        } else {
+            // Начинаем новый эффект
+            isAlcoModeActive = true
+            alcoStartTime = currentTime
+            alcoIntensity = 0f
+            android.util.Log.d("GameView", "🍺 Активирован стикер ALCO - неуязвимость на 8 секунд!")
+        }
+        
+        // Запускаем музыку ALCO
+        startAlcoMusic()
+    }
+    
+    /**
+     * Активирует режим DICE (случайный эффект)
+     */
+    private fun activateDiceMode() {
+        android.util.Log.d("GameView", "🎲 Активирован стикер DICE - выбираем случайный эффект!")
+        
+        // Получаем случайный тип стикера (кроме смерти)
+        val randomStickerType = Sticker.getRandomTypeForDice()
+        
+        // Создаем эффект для выбранного стикера
+        val randomSticker = Sticker(randomStickerType, 0f, 0f)
+        val randomEffect = randomSticker.applyEffect()
+        
+        android.util.Log.d("GameView", "🎲 DICE выбрал: ${randomStickerType.displayName}")
+        
+        // Сохраняем эффект и текст для применения после звука
+        pendingDiceEffect = randomEffect
+        pendingDicePopupText = randomStickerType.displayName.uppercase()
+        
+        // Звук DICE будет проигран в playStickerSound, а эффект применен с задержкой
+    }
      
          /**
      * Обновляет режим масштабирования (ZOOM стикер)
@@ -4831,6 +4963,40 @@ class GameView @JvmOverloads constructor(
                 psiloIntensity = 0f
                 stopPsiloMusic()
                 android.util.Log.d("GameView", "🍄 Эффект PSILO завершен!")
+            }
+        }
+    }
+    
+    /**
+     * Обновляет ALCO режим (неуязвимость)
+     */
+    private fun updateAlcoMode() {
+        if (!isAlcoModeActive) return
+        
+        val currentTime = System.currentTimeMillis()
+        val elapsed = currentTime - alcoStartTime
+        
+        // Рассчитываем интенсивность эффекта
+        when {
+            elapsed < alcoFadeInDuration -> {
+                // Фаза плавного входа
+                alcoIntensity = (elapsed.toFloat() / alcoFadeInDuration.toFloat()).coerceIn(0f, 1f)
+            }
+            elapsed < alcoFadeInDuration + alcoDuration -> {
+                // Фаза полного эффекта
+                alcoIntensity = 1f
+            }
+            elapsed < alcoFadeInDuration + alcoDuration + alcoFadeOutDuration -> {
+                // Фаза плавного выхода
+                val fadeOutElapsed = elapsed - alcoFadeInDuration - alcoDuration
+                alcoIntensity = (1f - fadeOutElapsed.toFloat() / alcoFadeOutDuration.toFloat()).coerceIn(0f, 1f)
+            }
+            else -> {
+                // Эффект завершен
+                isAlcoModeActive = false
+                alcoIntensity = 0f
+                stopAlcoMusic()
+                android.util.Log.d("GameView", "🍺 Эффект ALCO завершен!")
             }
         }
     }
@@ -5014,6 +5180,47 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "Музыка PSILO остановлена")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "Ошибка остановки музыки PSILO: ${e.message}")
+        }
+    }
+    
+    /**
+     * Запускает музыку ALCO
+     */
+    private fun startAlcoMusic() {
+        try {
+            // Останавливаем предыдущую музыку ALCO
+            stopAlcoMusic()
+            
+            // Сбрасываем позицию при новом запуске
+            alcoMusicPosition = 0
+            
+            alcoMusicPlayer = MediaPlayer.create(context, R.raw.alco_music)
+            alcoMusicPlayer?.apply {
+                isLooping = true // Зацикливаем музыку до конца эффекта
+                start()
+                android.util.Log.d("GameView", "Музыка ALCO запущена с начала")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка запуска музыки ALCO: ${e.message}")
+        }
+    }
+    
+    /**
+     * Останавливает музыку ALCO
+     */
+    private fun stopAlcoMusic() {
+        try {
+            alcoMusicPlayer?.apply {
+                if (isPlaying) {
+                    stop()
+                }
+                release()
+            }
+            alcoMusicPlayer = null
+            // НЕ сбрасываем позицию при остановке - она нужна для возобновления
+            android.util.Log.d("GameView", "Музыка ALCO остановлена")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "Ошибка остановки музыки ALCO: ${e.message}")
         }
     }
     
@@ -5754,6 +5961,7 @@ class GameView @JvmOverloads constructor(
             catStickerSoundId = gameSoundPool?.load(context, R.raw.cat, 1) ?: 0
             cashStickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0 // Пока используем стандартный звук
             luckStickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0 // Пока используем стандартный звук
+            diceStickerSoundId = gameSoundPool?.load(context, R.raw.dice, 1) ?: 0
             jumpSoundId = gameSoundPool?.load(context, R.raw.jump, 1) ?: 0
             jumpLongSoundId = gameSoundPool?.load(context, R.raw.jump_long, 1) ?: 0
             scoreSoundId = gameSoundPool?.load(context, R.raw.score, 1) ?: 0
@@ -5778,6 +5986,7 @@ class GameView @JvmOverloads constructor(
                 "cat" to catStickerSoundId,
                 "cash" to cashStickerSoundId,
                 "luck" to luckStickerSoundId,
+                "dice" to diceStickerSoundId,
                 "jump" to jumpSoundId,
                 "jumpLong" to jumpLongSoundId,
                 "score" to scoreSoundId,
@@ -5788,7 +5997,7 @@ class GameView @JvmOverloads constructor(
                 "pauseOut" to pauseOutSoundId
             )
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, diceId=$diceStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId")
             
             // Логируем статус каждого звука
             soundStatus.forEach { (name, id) ->
@@ -5941,6 +6150,35 @@ class GameView @JvmOverloads constructor(
                 Sticker.StickerType.BOMB -> {
                     // Для БОМБА стикера используем стандартный звук стикера
                     android.util.Log.d("GameView", "Звук BOMB стикера воспроизведен (стандартный звук)")
+                }
+                Sticker.StickerType.DICE -> {
+                    if (diceStickerSoundId > 0) {
+                        // Задержка для воспроизведения после стандартного звука
+                        handler.postDelayed({
+                            gameSoundPool?.play(diceStickerSoundId, 1f, 1f, 1, 0, 1f)
+                            android.util.Log.d("GameView", "Звук DICE стикера воспроизведен через SoundPool (ID: $diceStickerSoundId)")
+                            
+                            // После звука DICE применяем эффект и показываем popup
+                            handler.postDelayed({
+                                pendingDiceEffect?.let { effect ->
+                                    applyStickerEffect(effect)
+                                    android.util.Log.d("GameView", "🎲 Применен эффект DICE после звука")
+                                }
+                                
+                                pendingDicePopupText?.let { text ->
+                                    dicePopupText = text
+                                    dicePopupStartTime = System.currentTimeMillis()
+                                    android.util.Log.d("GameView", "🎲 Показан popup DICE: $text")
+                                }
+                                
+                                // Очищаем pending данные
+                                pendingDiceEffect = null
+                                pendingDicePopupText = null
+                            }, diceSoundDelay)
+                        }, 200) // Задержка 200мс
+                    } else {
+                        android.util.Log.e("GameView", "ОШИБКА: diceStickerSoundId = $diceStickerSoundId, звук DICE не воспроизведен")
+                    }
                 }
                 else -> {
                     // Для остальных стикеров воспроизводится только стандартный звук
@@ -6498,6 +6736,14 @@ class GameView @JvmOverloads constructor(
             }
             stopWeedSound()
             
+            // Сохраняем состояние музыки ALCO и останавливаем её
+            wasAlcoMusicPlaying = alcoMusicPlayer?.isPlaying == true
+            if (wasAlcoMusicPlaying) {
+                alcoMusicPosition = alcoMusicPlayer?.currentPosition ?: 0
+                android.util.Log.d("GameView", "🎵 Сохранена позиция музыки ALCO: ${alcoMusicPosition}мс")
+            }
+            stopAlcoMusic()
+            
             handler.removeCallbacksAndMessages(null) // Останавливаем все задачи
             // НЕ очищаем бомбы при паузе - они должны продолжать отсчет времени
             invalidate()
@@ -6607,6 +6853,24 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.e("GameView", "Ошибка возобновления музыки PSILO: ${e.message}")
             }
         }
+        
+        // Восстанавливаем музыку ALCO если она играла до паузы
+        if (wasAlcoMusicPlaying) {
+            try {
+                if (alcoMusicPlayer == null) {
+                    // Пересоздаем плеер если он был уничтожен
+                    alcoMusicPlayer = MediaPlayer.create(context, R.raw.alco_music)
+                    alcoMusicPlayer?.apply {
+                        isLooping = true
+                        seekTo(alcoMusicPosition) // Устанавливаем сохраненную позицию
+                    }
+                }
+                alcoMusicPlayer?.start()
+                android.util.Log.d("GameView", "🎵 Музыка ALCO возобновлена после паузы с позиции ${alcoMusicPosition}мс")
+            } catch (e: Exception) {
+                android.util.Log.e("GameView", "Ошибка возобновления музыки ALCO: ${e.message}")
+            }
+        }
             
             // Специальная обработка для паузы во время анимации смерти
             if (isDeathAnimationActive) {
@@ -6670,10 +6934,12 @@ class GameView @JvmOverloads constructor(
         stopPsiloMusic() // Останавливаем музыку PSILO при выходе в меню
         stopFlyMusic() // Останавливаем музыку FLY при выходе в меню
         stopWeedSound() // Останавливаем музыку WEED при выходе в меню
+        stopAlcoMusic() // Останавливаем музыку ALCO при выходе в меню
         android.util.Log.d("GameView", "🎵 Музыка босса остановлена при выходе в меню")
         android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при выходе в меню")
         android.util.Log.d("GameView", "🎵 Музыка FLY остановлена при выходе в меню")
         android.util.Log.d("GameView", "🎵 Музыка WEED остановлена при выходе в меню")
+        android.util.Log.d("GameView", "🎵 Музыка ALCO остановлена при выходе в меню")
         
         // Очищаем все анимации и эффекты
         isDeathAnimationActive = false
@@ -6712,6 +6978,7 @@ class GameView @JvmOverloads constructor(
                         stopPsiloMusic() // Останавливаем музыку PSILO при выходе
                         stopFlyMusic() // Останавливаем музыку FLY при выходе
                         stopWeedSound() // Останавливаем музыку WEED при выходе
+                        stopAlcoMusic() // Останавливаем музыку ALCO при выходе
                         onExitToMenu()
                     }
                     .setNegativeButton(context.getString(R.string.stay)) { dialog: android.content.DialogInterface, _: Int ->
