@@ -173,6 +173,10 @@ class GameView @JvmOverloads constructor(
     private val alcoFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
     private var alcoIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
     private var alcoMusicPlayer: MediaPlayer? = null // Плеер для музыки ALCO
+    private var alcoPulsePhase = 0f // Фаза пульсации ALCO эффекта (0.0 - 1.0)
+    
+    // Переменная для отступа между платформами (решает проблему наложения на устройствах с высокой DPI)
+    private var platformSpacing = 0f
     
     // Переменные для отслеживания позиций стикеров WEED, PSILO и ALCO
     private var lastWeedStickerRow = -1 // Последняя строка стикера WEED (-1 = не было)
@@ -1498,6 +1502,14 @@ class GameView @JvmOverloads constructor(
         // Увеличиваем размер клетки для уменьшения щелей, но не больше экрана
         cellSize = minOf(width / cols.toFloat(), (width * 0.9f) / cols.toFloat())
         leftOffset = (width - cols * cellSize) / 2f
+        
+        // Вычисляем отступ между платформами в зависимости от плотности пикселей
+        val displayMetrics = context.resources.displayMetrics
+        val density = displayMetrics.density
+        platformSpacing = if (density > 3.0f) 3.0f else if (density > 2.0f) 2.5f else if (density > 1.5f) 2.0f else 1.0f
+        
+        android.util.Log.d("GameView", "🔧 Плотность экрана: $density, отступ платформ: $platformSpacing")
+        
         initializeBoard(cellSize)
         
         // Инициализируем фон после определения размеров
@@ -1513,6 +1525,11 @@ class GameView @JvmOverloads constructor(
         // 2. PSILO психоделическая вуаль (между фоном и уровнем)
         if (isPsiloModeActive && psiloIntensity > 0f) {
             drawPsiloOverlay(canvas)
+        }
+        
+        // 3. ALCO золотистый оверлей (между фоном и уровнем)
+        if (isAlcoModeActive && alcoIntensity > 0f) {
+            drawAlcoOverlay(canvas)
         }
         
         if (!::board.isInitialized) return
@@ -1591,7 +1608,15 @@ class GameView @JvmOverloads constructor(
                         val isPlayerHere = (i == playerCol && j == playerRow)
                         val bmp = if (isPlayerHere) platformBitmap else platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
                         
-                        canvas.drawBitmap(bmp, leftOffset + i * cellSize, y, null)
+                        // Добавляем отступ и уменьшаем размер для предотвращения наложения на устройствах с высокой DPI
+                        val platformSize = cellSize - platformSpacing * 2
+                        val destRect = RectF(
+                            leftOffset + i * cellSize + platformSpacing,
+                            y + platformSpacing,
+                            leftOffset + i * cellSize + platformSpacing + platformSize,
+                            y + platformSpacing + platformSize
+                        )
+                        canvas.drawBitmap(bmp, null, destRect, null)
                         
                         // Отрисовка "STAGE END" в каждой клетке финальной области (расширенная до 14 рядов)
                         if (j in 0..13) {
@@ -1810,7 +1835,15 @@ class GameView @JvmOverloads constructor(
                     if (y + cellSize >= 0 && y <= height) {
                         if (board[j][i].isPlatform) {
                             val bmp = platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
-                            canvas.drawBitmap(bmp, leftOffset + i * cellSize, y, null)
+                            // Добавляем отступ и уменьшаем размер для предотвращения наложения на устройствах с высокой DPI
+                            val platformSize = cellSize - platformSpacing * 2
+                            val destRect = RectF(
+                                leftOffset + i * cellSize + platformSpacing,
+                                y + platformSpacing,
+                                leftOffset + i * cellSize + platformSpacing + platformSize,
+                                y + platformSpacing + platformSize
+                            )
+                            canvas.drawBitmap(bmp, null, destRect, null)
                         }
                     }
                 }
@@ -4979,6 +5012,7 @@ class GameView @JvmOverloads constructor(
             isAlcoModeActive = true
             alcoStartTime = currentTime
             alcoIntensity = 0f
+            alcoPulsePhase = 0f
             android.util.Log.d("GameView", "🍺 Активирован стикер ALCO - неуязвимость на 8 секунд!")
         }
         
@@ -5088,9 +5122,15 @@ class GameView @JvmOverloads constructor(
                 // Эффект завершен
                 isAlcoModeActive = false
                 alcoIntensity = 0f
+                alcoPulsePhase = 0f
                 stopAlcoMusic()
                 android.util.Log.d("GameView", "🍺 Эффект ALCO завершен!")
             }
+        }
+        
+        // Обновляем фазу пульсации (если эффект активен)
+        if (alcoIntensity > 0f) {
+            alcoPulsePhase = (currentTime / 400f) % 1f // Ускоренная пульсация каждые 400мс
         }
     }
      
@@ -7755,6 +7795,126 @@ class GameView @JvmOverloads constructor(
         )
         paint.shader = shader
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+    
+    /**
+     * Рисует ALCO эффект с волновыми искажениями и сильной пульсацией
+     */
+    private fun drawAlcoOverlay(canvas: Canvas) {
+        val baseAlpha = (alcoIntensity * 180).toInt().coerceIn(0, 180) // Сильно увеличена прозрачность
+        
+        // Агрессивная пульсация
+        val pulseIntensity = 0.2f + 0.8f * (0.5f + 0.5f * kotlin.math.sin(alcoPulsePhase * 3 * kotlin.math.PI.toFloat()))
+        val alpha = (baseAlpha * pulseIntensity).toInt().coerceIn(0, 180)
+        
+        // Вычисляем центр экрана в начале
+        val centerX = width / 2f
+        val centerY = height / 2f
+        
+        // Сохраняем состояние canvas для искажений
+        canvas.save()
+        
+        // Применяем волновые искажения к canvas - эффект "покачивания" как волны
+        val waveIntensity = 40f * alcoIntensity // Сильно увеличена сила волн
+        val waveFrequency = 0.04f // Увеличена частота волн
+        val waveSpeed = alcoPulsePhase * 4 * kotlin.math.PI.toFloat() // Увеличена скорость волн
+        
+        // Создаем эффект "жидкого стекла" с сильными волновыми искажениями
+        val matrix = Matrix()
+        val distortionAmount = waveIntensity * 0.004f // Увеличена сила искажений
+        
+        // Применяем более сложные синусоидальные искажения по обеим осям
+        matrix.setSkew(
+            kotlin.math.sin(alcoPulsePhase * 2 * kotlin.math.PI.toFloat()) * distortionAmount * 1.5f,
+            kotlin.math.cos(alcoPulsePhase * 3 * kotlin.math.PI.toFloat()) * distortionAmount * 1.2f
+        )
+        
+        // Добавляем более сильное вращение для эффекта "покачивания"
+        val rotationAngle = kotlin.math.sin(alcoPulsePhase * 5 * kotlin.math.PI.toFloat()) * 3f
+        matrix.postRotate(rotationAngle, centerX, centerY)
+        
+        canvas.concat(matrix)
+        
+        // Основной золотистый оверлей с сильным размытием
+        val mainPaint = Paint().apply {
+            this.alpha = alpha
+            isAntiAlias = true
+            maskFilter = BlurMaskFilter(12f, BlurMaskFilter.Blur.NORMAL) // Сильное размытие
+        }
+        
+        // Золотистый радиальный градиент от центра
+        val radius = kotlin.math.sqrt((width * width + height * height).toFloat()) / 2f
+        
+        val mainShader = RadialGradient(
+            centerX, centerY, radius,
+            intArrayOf(
+                Color.argb(alpha, 255, 215, 0), // Золотистый в центре
+                Color.argb(alpha, 255, 165, 0), // Оранжевый
+                Color.argb(alpha, 255, 140, 0), // Темно-оранжевый
+                Color.argb(alpha / 2, 255, 100, 0), // Еще темнее
+                Color.TRANSPARENT // Прозрачный по краям
+            ),
+            floatArrayOf(0f, 0.2f, 0.5f, 0.8f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        mainPaint.shader = mainShader
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mainPaint)
+        
+        // Восстанавливаем canvas
+        canvas.restore()
+        
+        // Дополнительное искажение для виньетки - усиленное
+        canvas.save()
+        val vignetteMatrix = Matrix()
+        val vignetteDistortion = 25f * alcoIntensity * 0.005f // Увеличена сила искажений
+        
+        // Применяем противоположные искажения для виньетки
+        vignetteMatrix.setSkew(
+            kotlin.math.cos(alcoPulsePhase * 4 * kotlin.math.PI.toFloat()) * vignetteDistortion * 1.3f,
+            kotlin.math.sin(alcoPulsePhase * 4 * kotlin.math.PI.toFloat()) * vignetteDistortion * 1.1f
+        )
+        
+        // Добавляем более сильное вращение виньетки
+        val vignetteRotation = kotlin.math.cos(alcoPulsePhase * 3 * kotlin.math.PI.toFloat()) * 2.5f
+        vignetteMatrix.postRotate(vignetteRotation, centerX, centerY)
+        
+        canvas.concat(vignetteMatrix)
+        
+        // Сильная виньетка по краям
+        val vignettePaint = Paint().apply {
+            this.alpha = (alpha * 0.8f).toInt().coerceIn(0, 100)
+            isAntiAlias = true
+            maskFilter = BlurMaskFilter(8f, BlurMaskFilter.Blur.NORMAL)
+        }
+        
+        val vignetteShader = RadialGradient(
+            centerX, centerY, radius * 0.6f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(alpha, 139, 69, 19)), // Коричневый по краям
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        vignettePaint.shader = vignetteShader
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), vignettePaint)
+        
+        canvas.restore()
+        
+        // Пульсирующие светящиеся рамки
+        val glowPaint = Paint().apply {
+            color = Color.argb((alpha * 0.7f).toInt(), 255, 215, 0)
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+            maskFilter = BlurMaskFilter(8f, BlurMaskFilter.Blur.NORMAL)
+        }
+        
+        val glowAlpha = (alpha * pulseIntensity * 0.8f).toInt().coerceIn(0, 100)
+        glowPaint.alpha = glowAlpha
+        
+        // Рисуем несколько рамок с разными размерами для эффекта глубины
+        canvas.drawRect(10f, 10f, width - 10f, height - 10f, glowPaint)
+        canvas.drawRect(20f, 20f, width - 20f, height - 20f, glowPaint)
+        canvas.drawRect(30f, 30f, width - 30f, height - 30f, glowPaint)
+        
+        // Убираем волнистые линии - они не нужны
     }
     
     /**
