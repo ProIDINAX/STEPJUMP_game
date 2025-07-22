@@ -33,7 +33,7 @@ data class Sticker(
         FLY("Полет", 5, "Левитация до конца уровня"),
         ZOOM("Зум", 5, "Эффект масштабирования камеры"),
         PSILO("Псило", 5, "Анаглиф 3D эффект"),
-        ALCO("Алко", 5, "Неуязвимость на 8 секунд"),
+        ALCO("Алко", 5, "Неуязвимость на 15 секунд"),
         DICE("Кубик", 5, "Случайный эффект"),
 
         // Негативные стикеры
@@ -186,7 +186,7 @@ data class Sticker(
             StickerType.CASH -> StickerEffect(scoreChange = type.scoreValue)
             StickerType.LUCK -> StickerEffect(scoreChange = type.scoreValue, livesChange = 1)
             StickerType.PSILO -> StickerEffect(scoreChange = type.scoreValue, enablePsiloMode = true, duration = 10000L)
-            StickerType.ALCO -> StickerEffect(scoreChange = type.scoreValue, enableAlcoMode = true, duration = 8000L)
+            StickerType.ALCO -> StickerEffect(scoreChange = type.scoreValue, enableAlcoMode = true, duration = 15000L)
             StickerType.DICE -> StickerEffect(scoreChange = type.scoreValue, enableDiceMode = true)
         }
     }

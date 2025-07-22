@@ -159,16 +159,16 @@ class GameView @JvmOverloads constructor(
     // Переменные для PSILO эффекта (анаглиф)
     private var isPsiloModeActive = false // Флаг режима PSILO
     private var psiloStartTime = 0L // Время начала PSILO эффекта
-    private val psiloDuration = 10000L // Длительность PSILO эффекта (10 секунд)
-    private val psiloFadeInDuration = 2000L // Длительность плавного входа (2 секунды)
-    private val psiloFadeOutDuration = 2000L // Длительность плавного выхода (2 секунды)
+    private val psiloDuration = 8000L // Длительность PSILO эффекта (8 секунд основного + 2 секунды fade = 10 секунд общей)
+    private val psiloFadeInDuration = 1000L // Длительность плавного входа (1 секунда)
+    private val psiloFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
     private var psiloIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
     private var psiloMusicPlayer: MediaPlayer? = null // Плеер для музыки PSILO
     
     // Переменные для ALCO эффекта (неуязвимость)
     private var isAlcoModeActive = false // Флаг режима ALCO
     private var alcoStartTime = 0L // Время начала ALCO эффекта
-    private val alcoDuration = 8000L // Длительность ALCO эффекта (8 секунд)
+    private val alcoDuration = 13000L // Длительность ALCO эффекта (13 секунд основного + 2 секунды fade = 15 секунд общей)
     private val alcoFadeInDuration = 1000L // Длительность плавного входа (1 секунда)
     private val alcoFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
     private var alcoIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
@@ -5013,7 +5013,7 @@ class GameView @JvmOverloads constructor(
             alcoStartTime = currentTime
             alcoIntensity = 0f
             alcoPulsePhase = 0f
-            android.util.Log.d("GameView", "🍺 Активирован стикер ALCO - неуязвимость на 8 секунд!")
+            android.util.Log.d("GameView", "🍺 Активирован стикер ALCO - неуязвимость на 15 секунд!")
         }
         
         // Запускаем музыку ALCO
