@@ -1627,7 +1627,7 @@ class GameView @JvmOverloads constructor(
         // УБИРАЕМ повторное вычисление leftOffset - используем из onSizeChanged
 
         // Отрисовка платформ (расширенная область для эффекта ZOOM)
-        val extraRows = if (isZoomModeActive || isZoomReturningFromDeath) (height / cellSize).toInt() else 0 // Дополнительные ряды для отрисовки
+        val extraRows = if (stickerSystem.isZoomActive()) (height / cellSize).toInt() else 0 // Дополнительные ряды для отрисовки
         for (i in 0 until cols) {
             for (j in 0 until rows) {
                 val y = j * cellSize + offsetY
@@ -1693,7 +1693,7 @@ class GameView @JvmOverloads constructor(
                 "${localizationManager.getString("level")} $displayLevel"
             }
             canvas.drawText(introText, width / 2f, height / 2f, introPaint)
-            if (isZoomModeActive || isZoomReturningFromDeath) canvas.restore()
+            if (stickerSystem.isZoomActive()) canvas.restore()
             return
         }
 
@@ -1705,11 +1705,8 @@ class GameView @JvmOverloads constructor(
             drawEnemies(canvas)
         }
 
-        // Отрисовка частиц зеленого пара (эффект BIO)
-        drawBioParticles(canvas)
-        
-        // Отрисовка частиц взрыва бомбы
-        drawBombExplosionParticles(canvas)
+        // Отрисовка всех эффектов стикерной системы (BIO, бомбы, DICE и др.)
+        stickerSystem.render(canvas, this)
 
         // Отрисовка босса (только на уровне босса)
         if (isBossLevel && boss != null && !isAutoCompleteActive) {
@@ -1720,7 +1717,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // Восстанавливаем канвас после отрисовки игрового поля
-        if (isZoomModeActive || isZoomReturningFromDeath) {
+        if (stickerSystem.isZoomActive()) {
             canvas.restore()
         }
 
@@ -2227,13 +2224,7 @@ class GameView @JvmOverloads constructor(
         val deltaTime = (currentTime - lastUpdateTime) / 1000f // Конвертируем в секунды
         lastUpdateTime = currentTime
         
-        // Обновляем эффект BIO (после объявления deltaTime)
-        if (!isAutoCompleteActive) {
-            updateBioParticles(deltaTime)
-        }
-        
-        // Обновляем частицы взрыва бомбы
-        updateBombExplosionParticles(deltaTime)
+        // BIO эффект и частицы взрыва бомбы обновляются в stickerSystem.update()
         
         // Обновляем врагов и проверяем столкновения (ОТКЛЮЧЕНО в FLY и автозавершении)
         if (!isFlyModeActive && !isAutoCompleteActive) {
@@ -6400,7 +6391,7 @@ class GameView @JvmOverloads constructor(
             var safeCol = playerCol
             
             // Увеличиваем радиус поиска во время ZOOM эффекта для предотвращения падения
-            val searchRadius = if (isZoomModeActive || isZoomReturningFromDeath) {
+            val searchRadius = if (stickerSystem.isZoomActive()) {
                 if (zoomPhase == 1) 8 else 5 // Больший радиус во время фазы возврата
             } else 3
             
@@ -6446,7 +6437,7 @@ class GameView @JvmOverloads constructor(
             player.walkFrame = 1
             
             // Во время ZOOM эффекта корректируем позицию, но сохраняем анимацию
-            if (isZoomModeActive || isZoomReturningFromDeath) {
+            if (stickerSystem.isZoomActive()) {
                 player.targetX = newX
                 player.targetY = newY
                 // НЕ отключаем движение - сохраняем анимацию
