@@ -243,6 +243,41 @@ class GameRenderer(private val context: Context) {
         canvas.drawText(localizationManager.getString("tap_to_continue"), width / 2f, height / 2f + 50f, hintPaint)
         canvas.drawText(localizationManager.getString("back_to_exit"), width / 2f, height / 2f + 100f, hintPaint)
     }
+    
+    /**
+     * Отрисовывает экран Game Over
+     */
+    fun drawGameOverScreen(canvas: Canvas, isGameOverScreenActive: Boolean, score: Int) {
+        if (!isGameOverScreenActive) return
+        
+        // Черный фон
+        val blackPaint = Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), blackPaint)
+        
+        // Текст "GAME OVER" зеленым цветом с кастомным шрифтом
+        gameOverPaint.apply {
+            color = Color.GREEN
+            textSize = localizationManager.getTextSize(64f)
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            isAntiAlias = true
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
+        }
+        canvas.drawText(localizationManager.getString("game_over"), width / 2f, height / 2f, gameOverPaint)
+        
+        // Дополнительно показываем итоговый счет под GAME OVER
+        scorePaint.apply {
+            color = Color.WHITE
+            textSize = localizationManager.getTextSize(48f)
+            textAlign = Paint.Align.CENTER
+            isAntiAlias = true
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
+        }
+        canvas.drawText("${localizationManager.getString("score_label")} $score", width / 2f, height / 2f + 120f, scorePaint)
+    }
 
     /**
      * Устанавливает флаг отображения отладочных хитбоксов

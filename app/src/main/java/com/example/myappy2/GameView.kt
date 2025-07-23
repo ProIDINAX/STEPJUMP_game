@@ -1845,35 +1845,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // --- 🎮 ЭКРАН GAME OVER ---
-        if (isGameOverScreenActive) {
-            // Черный фон
-            val blackPaint = Paint().apply {
-                color = Color.BLACK
-                style = Paint.Style.FILL
-            }
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), blackPaint)
-            
-            // Текст "GAME OVER" зеленым цветом с кастомным шрифтом
-            val gameOverPaint = Paint().apply {
-                color = Color.GREEN
-                textSize = localizationManager.getTextSize(64f)
-                textAlign = Paint.Align.CENTER
-                isFakeBoldText = true
-                isAntiAlias = true
-                typeface = localizationManager.getTypeface() ?: customTypefaceEn
-            }
-            canvas.drawText(localizationManager.getString("game_over"), width / 2f, height / 2f, gameOverPaint)
-            
-            // Дополнительно показываем итоговый счет под GAME OVER
-            val scorePaint = Paint().apply {
-                color = Color.WHITE
-                textSize = localizationManager.getTextSize(48f)
-                textAlign = Paint.Align.CENTER
-                isAntiAlias = true
-                typeface = localizationManager.getTypeface() ?: customTypefaceEn
-            }
-            canvas.drawText("${localizationManager.getString("score_label")} $score", width / 2f, height / 2f + 120f, scorePaint)
-        }
+        gameRenderer.drawGameOverScreen(canvas, isGameOverScreenActive, score)
 
         // 🎭 ОТРИСОВКА ШТОРКИ ЗАВЕРШЕНИЯ УРОВНЯ - В САМОМ КОНЦЕ, ПОВЕРХ ВСЕГО!
         if (isLevelComplete) {
