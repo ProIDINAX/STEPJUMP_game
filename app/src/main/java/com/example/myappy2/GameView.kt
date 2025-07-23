@@ -1552,12 +1552,12 @@ class GameView @JvmOverloads constructor(
         drawBackground(canvas)
         
         // 2. PSILO психоделическая вуаль (между фоном и уровнем)
-        if (isPsiloModeActive && psiloIntensity > 0f) {
+        if (stickerSystem.isPsiloActive() && stickerSystem.getPsiloIntensity() > 0f) {
             drawPsiloOverlay(canvas)
         }
         
         // 3. ALCO золотистый оверлей (между фоном и уровнем)
-        if (isAlcoModeActive && alcoIntensity > 0f) {
+        if (stickerSystem.isAlcoActive() && stickerSystem.getAlcoIntensity() > 0f) {
             drawAlcoOverlay(canvas)
         }
         
@@ -2493,7 +2493,7 @@ class GameView @JvmOverloads constructor(
                 }
                 
                 // Дополнительная защита во время ZOOM эффекта - ищем ближайшую безопасную позицию
-                if (isZoomModeActive) {
+                if (stickerSystem.isZoomActive()) {
                     var safeRow = playerRow
                     var safeCol = playerCol
                     var found = false
@@ -3816,9 +3816,9 @@ class GameView @JvmOverloads constructor(
         var targetRow = playerRow
         var targetCol = playerCol
         // Проверяем режим свободного прыжка (настройки, стикер или WEED эффект)
-        val jumpModeActive = canJumpOverGaps || hasJumpSticker || isWeedModeActive
+        val jumpModeActive = canJumpOverGaps || hasJumpSticker || stickerSystem.isWeedActive()
         
-        android.util.Log.d("GameView", "Прыжок: canJumpOverGaps=$canJumpOverGaps, hasJumpSticker=$hasJumpSticker, isWeedModeActive=$isWeedModeActive, jumpModeActive=$jumpModeActive")
+        android.util.Log.d("GameView", "Прыжок: canJumpOverGaps=$canJumpOverGaps, hasJumpSticker=$hasJumpSticker, isWeedModeActive=${stickerSystem.isWeedActive()}, jumpModeActive=$jumpModeActive")
         
         // Ищем следующую платформу в направлении прыжка
         if (jumpModeActive) {
@@ -3832,7 +3832,7 @@ class GameView @JvmOverloads constructor(
                 targetRow = normalJumpRow
                 targetCol = normalJumpCol
                 val jumpSource = when {
-                    isWeedModeActive -> "WEED эффект"
+                    stickerSystem.isWeedActive() -> "WEED эффект"
                     hasJumpSticker -> "стикер JUMP"
                     canJumpOverGaps -> "настройки"
                     else -> "неизвестно"
@@ -3847,7 +3847,7 @@ class GameView @JvmOverloads constructor(
                         targetRow = searchRow
                         targetCol = searchCol
                         val jumpSource = when {
-                            isWeedModeActive -> "WEED эффект"
+                            stickerSystem.isWeedActive() -> "WEED эффект"
                             hasJumpSticker -> "стикер JUMP"
                             canJumpOverGaps -> "настройки"
                             else -> "неизвестно"
@@ -3901,9 +3901,9 @@ class GameView @JvmOverloads constructor(
             }
             
             // Логируем использование WEED эффекта для прыжков
-            if (isWeedModeActive && jumpDistance > 2) {
+            if (stickerSystem.isWeedActive() && jumpDistance > 2) {
                 android.util.Log.d("GameView", "🌿 WEED эффект обеспечил длинный прыжок (дистанция: $jumpDistance) - эффект продолжает действовать!")
-            } else if (isWeedModeActive) {
+            } else if (stickerSystem.isWeedActive()) {
                 android.util.Log.d("GameView", "🌿 WEED эффект активен - выполнен обычный прыжок (дистанция: $jumpDistance)")
             }
             
