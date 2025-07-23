@@ -1410,6 +1410,12 @@ class GameView @JvmOverloads constructor(
             gameRenderer.initialize(width, height)
             inputHandler.initialize()
             
+            // Передаём битмапы в GameRenderer
+            if (::playerBitmap.isInitialized && ::enemyBitmap1.isInitialized) {
+                gameRenderer.setBitmaps(playerBitmap, playerWalkBitmap1, playerWalkBitmap2,
+                                       enemyBitmap1, enemyBitmap2, enemyBitmap3, platformBitmaps)
+            }
+            
             android.util.Log.d("GameView", "✅ Все новые системы инициализированы успешно")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "❌ Ошибка инициализации новых систем: ${e.message}")
@@ -1698,7 +1704,7 @@ class GameView @JvmOverloads constructor(
         }
 
         // Отрисовка игрока
-        drawPlayer(canvas)
+        gameRenderer.drawPlayer(canvas, player, isPlayerVisible, jetParticles)
 
         // Отрисовка врагов (ОТКЛЮЧЕНО в режиме FLY и автозавершении)
         if (!stickerSystem.isFlyActive() && !isAutoCompleteActive) {
@@ -2429,72 +2435,7 @@ class GameView @JvmOverloads constructor(
         }
     }
 
-    private fun drawPlayer(canvas: Canvas) {
-        if (!::playerBitmap.isInitialized) return
-        
-        // 🎮 НЕ РИСУЕМ игрока если он скрыт!
-        if (!isPlayerVisible) return
 
-        val matrix = Matrix()
-        matrix.postTranslate(-playerBitmap.width / 2f, -playerBitmap.height / 2f)
-        // Добавляем масштабирование для анимации прыжка и FLY
-        val totalScale = player.jumpScale * player.flyScale
-        matrix.postScale(totalScale, totalScale)
-        
-        canvas.save()
-        canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
-        if (player.isDead) {
-            canvas.rotate(player.deathRotation)
-        } else {
-            canvas.rotate(player.currentRotation)
-        }
-        val currentSprite = when {
-            !player.isWalking || player.walkFrame == 0 -> playerBitmap
-            player.walkFrame == 1 -> playerWalkBitmap1
-            player.walkFrame == 2 -> playerWalkBitmap2
-            else -> playerBitmap
-        }
-        canvas.drawBitmap(currentSprite, matrix, null)
-        canvas.restore()
-
-        // Отрисовываем частицы реактивной струи
-        jetParticles.forEach { particle ->
-            val particlePaint = Paint().apply {
-                color = Color.argb((particle.alpha * 255).toInt(), 255, 200, 0) // Оранжево-желтый цвет
-                style = Paint.Style.FILL
-            }
-            val radius = 8f * particle.scale
-            canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
-            
-            // Светящийся ореол
-            val glowPaint = Paint().apply {
-                color = Color.argb((particle.alpha * 100).toInt(), 255, 150, 0)
-                style = Paint.Style.FILL
-                maskFilter = BlurMaskFilter(radius * 1.5f, BlurMaskFilter.Blur.NORMAL)
-            }
-            canvas.drawCircle(particle.x, particle.y, radius * 2f, glowPaint)
-        }
-        
-        // DEBUG: рисуем хитбокс игрока (с учетом масштаба прыжка)
-        if (showDebugHitboxes) {
-            val PLAYER_HITBOX_WIDTH = 90f * player.jumpScale
-            val PLAYER_HITBOX_HEIGHT = 90f * player.jumpScale
-            val playerHitboxOffsetX = (player.size * player.jumpScale - PLAYER_HITBOX_WIDTH) / 2
-            val playerHitboxOffsetY = (player.size * player.jumpScale - PLAYER_HITBOX_HEIGHT) / 2
-            val hitboxRect = RectF(
-                player.x + playerHitboxOffsetX,
-                player.y + playerHitboxOffsetY,
-                player.x + playerHitboxOffsetX + PLAYER_HITBOX_WIDTH,
-                player.y + playerHitboxOffsetY + PLAYER_HITBOX_HEIGHT
-            )
-            val debugPaint = Paint().apply {
-                color = Color.argb(120, 0, 120, 255)
-                style = Paint.Style.STROKE
-                strokeWidth = 4f
-            }
-            canvas.drawRect(hitboxRect, debugPaint)
-        }
-    }
 
     /**
      * Отрисовывает босса и его снаряды

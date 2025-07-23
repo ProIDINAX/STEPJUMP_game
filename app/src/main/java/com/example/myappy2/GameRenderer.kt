@@ -6,8 +6,9 @@ import android.graphics.BlurMaskFilter
 import androidx.core.content.res.ResourcesCompat
 import com.example.myappy2.model.Boss
 import com.example.myappy2.model.Enemy
-import com.example.myappy2.model.Player
 import com.example.myappy2.model.Sticker
+import com.example.myappy2.GameView.JetParticle
+import com.example.myappy2.GameView.Player
 
 /**
  * Централизованная система отрисовки игры
@@ -25,14 +26,14 @@ class GameRenderer(private val context: Context) {
     private lateinit var iconPaint: Paint
     private lateinit var labelPaint: Paint
     
-    // Bitmap ресурсы
-    private lateinit var playerBitmap: Bitmap
-    private lateinit var playerWalkBitmap1: Bitmap
-    private lateinit var playerWalkBitmap2: Bitmap
-    private lateinit var enemyBitmap1: Bitmap
-    private lateinit var enemyBitmap2: Bitmap  
-    private lateinit var enemyBitmap3: Bitmap
-    private lateinit var platformBitmaps: Array<Bitmap>
+    // Bitmap ресурсы (будут переданы из GameView)
+    private var playerBitmap: Bitmap? = null
+    private var playerWalkBitmap1: Bitmap? = null
+    private var playerWalkBitmap2: Bitmap? = null
+    private var enemyBitmap1: Bitmap? = null
+    private var enemyBitmap2: Bitmap? = null  
+    private var enemyBitmap3: Bitmap? = null
+    private var platformBitmaps: Array<Bitmap>? = null
     
     // Флаги и настройки
     private var showDebugHitboxes = false
@@ -277,6 +278,92 @@ class GameRenderer(private val context: Context) {
             typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
         canvas.drawText("${localizationManager.getString("score_label")} $score", width / 2f, height / 2f + 120f, scorePaint)
+    }
+    
+    /**
+     * Устанавливает bitmap ресурсы для отрисовки
+     */
+    fun setBitmaps(playerBitmap: Bitmap, playerWalkBitmap1: Bitmap, playerWalkBitmap2: Bitmap,
+                   enemyBitmap1: Bitmap, enemyBitmap2: Bitmap, enemyBitmap3: Bitmap,
+                   platformBitmaps: Array<Bitmap>) {
+        this.playerBitmap = playerBitmap
+        this.playerWalkBitmap1 = playerWalkBitmap1
+        this.playerWalkBitmap2 = playerWalkBitmap2
+        this.enemyBitmap1 = enemyBitmap1
+        this.enemyBitmap2 = enemyBitmap2
+        this.enemyBitmap3 = enemyBitmap3
+        this.platformBitmaps = platformBitmaps
+    }
+    
+    /**
+     * Отрисовывает игрока
+     */
+    fun drawPlayer(canvas: Canvas, player: Player, isPlayerVisible: Boolean, 
+                   jetParticles: List<JetParticle>) {
+        val playerBmp = playerBitmap ?: return
+        
+        // 🎮 НЕ РИСУЕМ игрока если он скрыт!
+        if (!isPlayerVisible) return
+
+        val matrix = Matrix()
+        matrix.postTranslate(-playerBmp.width / 2f, -playerBmp.height / 2f)
+        // Добавляем масштабирование для анимации прыжка и FLY
+        val totalScale = player.jumpScale * player.flyScale
+        matrix.postScale(totalScale, totalScale)
+        
+        canvas.save()
+        canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
+        if (player.isDead) {
+            canvas.rotate(player.deathRotation)
+        } else {
+            canvas.rotate(player.currentRotation)
+        }
+        val currentSprite = when {
+            !player.isWalking || player.walkFrame == 0 -> playerBmp
+            player.walkFrame == 1 -> playerWalkBitmap1 ?: playerBmp
+            player.walkFrame == 2 -> playerWalkBitmap2 ?: playerBmp
+            else -> playerBmp
+        }
+        canvas.drawBitmap(currentSprite, matrix, null)
+        canvas.restore()
+
+        // Отрисовываем частицы реактивной струи
+        jetParticles.forEach { particle ->
+            val particlePaint = Paint().apply {
+                color = Color.argb((particle.alpha * 255).toInt(), 255, 200, 0) // Оранжево-желтый цвет
+                style = Paint.Style.FILL
+            }
+            val radius = 8f * particle.scale
+            canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
+            
+            // Светящийся ореол
+            val glowPaint = Paint().apply {
+                color = Color.argb((particle.alpha * 100).toInt(), 255, 150, 0)
+                style = Paint.Style.FILL
+                maskFilter = BlurMaskFilter(radius * 1.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawCircle(particle.x, particle.y, radius * 2f, glowPaint)
+        }
+        
+        // DEBUG: рисуем хитбокс игрока (с учетом масштаба прыжка)
+        if (showDebugHitboxes) {
+            val PLAYER_HITBOX_WIDTH = 90f * player.jumpScale
+            val PLAYER_HITBOX_HEIGHT = 90f * player.jumpScale
+            val playerHitboxOffsetX = (player.size * player.jumpScale - PLAYER_HITBOX_WIDTH) / 2
+            val playerHitboxOffsetY = (player.size * player.jumpScale - PLAYER_HITBOX_HEIGHT) / 2
+            val hitboxRect = RectF(
+                player.x + playerHitboxOffsetX,
+                player.y + playerHitboxOffsetY,
+                player.x + playerHitboxOffsetX + PLAYER_HITBOX_WIDTH,
+                player.y + playerHitboxOffsetY + PLAYER_HITBOX_HEIGHT
+            )
+            val debugPaint = Paint().apply {
+                color = Color.argb(120, 0, 120, 255)
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+            }
+            canvas.drawRect(hitboxRect, debugPaint)
+        }
     }
 
     /**
