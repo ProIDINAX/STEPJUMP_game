@@ -2207,15 +2207,15 @@ class GameView @JvmOverloads constructor(
         // Проверяем активацию FLY после завершения движения
         if (shouldActivateFly && !player.isMoving) {
             shouldActivateFly = false
-            activateFlyMode()
+            stickerSystem.activateFlyMode()
         }
+        
+        // Обновляем врагов (ОТКЛЮЧЕНО в режиме FLY) 
+        val currentTime = System.currentTimeMillis()
         
         // Обновляем эффекты стикеров и проверяем столкновения (БЛОКИРОВАНО во время автозавершения)
         if (!isAutoCompleteActive) {
-                    updateWeedMode() // Обновляем эффект WEED
-        updateZoomMode() // Обновляем эффект масштабирования
-        updatePsiloMode() // Обновляем эффект PSILO
-        updateAlcoMode() // Обновляем эффект ALCO
+            stickerSystem.update(currentTime - lastUpdateTime) // Обновляем все эффекты стикеров
             updateBombs() // Обновляем бомбы
         
 
@@ -2224,9 +2224,6 @@ class GameView @JvmOverloads constructor(
         }
         
         // Проверку STAGE END перенесли в конец update() после обновления позиций
-        
-        // Обновляем врагов (ОТКЛЮЧЕНО в режиме FLY)
-        val currentTime = System.currentTimeMillis()
         val deltaTime = (currentTime - lastUpdateTime) / 1000f // Конвертируем в секунды
         lastUpdateTime = currentTime
         
@@ -3023,8 +3020,8 @@ class GameView @JvmOverloads constructor(
             controlsListener?.onControlsEnableChanged(false)
             
             // Останавливаем режим левитации при смерти
-            if (isFlyModeActive) {
-                isFlyModeActive = false
+            if (stickerSystem.isFlyActive()) {
+                stickerSystem.stopFlyMode()
                 stopFlyMusic()
                 // Управление уже отключено в начале gameOver, не возвращаем
                 targetScrollSpeed = baseScrollSpeed
@@ -3427,8 +3424,8 @@ class GameView @JvmOverloads constructor(
         }
         
         // ПОЛНАЯ ОЧИСТКА режима полета
-        if (isFlyModeActive) {
-            isFlyModeActive = false
+        if (stickerSystem.isFlyActive()) {
+            stickerSystem.stopFlyMode()
             stopFlyMusic()
             android.util.Log.d("GameView", "FLY режим принудительно отключен при сбросе игры")
         }
@@ -3537,8 +3534,8 @@ class GameView @JvmOverloads constructor(
         initGameSoundPool()
         
         // ПОЛНАЯ ОЧИСТКА режима полета
-        if (isFlyModeActive) {
-            isFlyModeActive = false
+        if (stickerSystem.isFlyActive()) {
+            stickerSystem.stopFlyMode()
             stopFlyMusic()
             android.util.Log.d("GameView", "FLY режим принудительно отключен в startGameIntro")
         }
@@ -4735,8 +4732,8 @@ class GameView @JvmOverloads constructor(
              // Персонаж наступил на платформу STAGE END
              
              // Если активен FLY режим - отключаем его
-             if (isFlyModeActive) {
-                 isFlyModeActive = false
+             if (stickerSystem.isFlyActive()) {
+                 stickerSystem.stopFlyMode()
                  stopFlyMusic()
                  // НЕ ВКЛЮЧАЕМ кнопки принудительно - автокомплит сам отключит управление
                  targetScrollSpeed = baseScrollSpeed
@@ -4809,7 +4806,7 @@ class GameView @JvmOverloads constructor(
              // Ждем завершения текущего движения, затем активируем FLY
              if (!player.isMoving) {
                  // Персонаж уже стоит на месте - активируем FLY немедленно
-                 activateFlyMode()
+                 stickerSystem.activateFlyMode()
              } else {
                  // Персонаж еще движется - установим флаг для активации после остановки
                  shouldActivateFly = true
@@ -4818,7 +4815,7 @@ class GameView @JvmOverloads constructor(
          
          // Активация режима WEED
          if (effect.enableWeedMode) {
-             activateWeedMode()
+             stickerSystem.activateWeedMode()
          }
          
                  // Активация режима масштабирования (ZOOM)
@@ -6641,8 +6638,8 @@ class GameView @JvmOverloads constructor(
             } catch (_: Exception) {}
             
             // ПОЛНАЯ ОЧИСТКА режима левитации
-            if (isFlyModeActive) {
-                isFlyModeActive = false
+            if (stickerSystem.isFlyActive()) {
+                stickerSystem.stopFlyMode()
                 stopFlyMusic()
                 // НЕ ВОЗВРАЩАЕМ управление принудительно - будет восстановлено в startNextLevel
                 // Возвращаем нормальную скорость
@@ -6709,8 +6706,8 @@ class GameView @JvmOverloads constructor(
         jumpStickerMessageStartTime = 0L
         
         // ПОЛНАЯ ОЧИСТКА режима полета
-        if (isFlyModeActive) {
-            isFlyModeActive = false
+        if (stickerSystem.isFlyActive()) {
+            stickerSystem.stopFlyMode()
             stopFlyMusic()
             android.util.Log.d("GameView", "FLY режим принудительно отключен при переходе на новый уровень")
         }
