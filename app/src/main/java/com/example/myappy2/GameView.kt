@@ -2227,7 +2227,7 @@ class GameView @JvmOverloads constructor(
         // BIO эффект и частицы взрыва бомбы обновляются в stickerSystem.update()
         
         // Обновляем врагов и проверяем столкновения (ОТКЛЮЧЕНО в FLY и автозавершении)
-        if (!isFlyModeActive && !isAutoCompleteActive) {
+        if (!stickerSystem.isFlyActive() && !isAutoCompleteActive) {
             val visibleAreaTop = -offsetY
             val visibleAreaBottom = visibleAreaTop + height
             enemyManager.update(deltaTime, width.toFloat(), currentTime, visibleAreaTop, visibleAreaBottom)
@@ -2282,7 +2282,7 @@ class GameView @JvmOverloads constructor(
         }
 
         // Проверяем, не достигли ли мы финальной области (кроме режима левитации)
-        if (!isFlyModeActive && playerRow <= finalAreaSize) {
+        if (!stickerSystem.isFlyActive() && playerRow <= finalAreaSize) {
             if (!justRespawned) {
             // Рассчитываем коэффициент замедления в зависимости от расстояния до конца
             val slowdownFactor = playerRow.toFloat() / finalAreaSize.toFloat()
@@ -2300,7 +2300,7 @@ class GameView @JvmOverloads constructor(
 
         // Применяем ускорение скролла при приближении к верхней границе (только на обычных уровнях)
         // Делаем это ПОСЛЕ эффектов стикеров, чтобы ускорение применялось к уже модифицированной скорости
-        if (!isFlyModeActive && !isBossLevel && !isAutoCompleteActive) {
+        if (!stickerSystem.isFlyActive() && !isBossLevel && !isAutoCompleteActive) {
             justRespawned = false // Как только игрок вышел из финальной области — разрешаем замедление
             
             val accelerationMultiplier = calculateUpperScrollAcceleration()
@@ -2333,7 +2333,7 @@ class GameView @JvmOverloads constructor(
             offsetY -= cellSize
             android.util.Log.d("GameView", "Пересекли границу клетки! offsetY сброшен до $offsetY")
             
-            if (!isFlyModeActive) {
+            if (!stickerSystem.isFlyActive()) {
                 val oldPlayerRow = playerRow
                 // При скроллинге игрок "поднимается" по уровню - playerRow уменьшается!
                 playerRow--
@@ -2347,8 +2347,8 @@ class GameView @JvmOverloads constructor(
                 // }
                 
                 // Вычисляем расширенные границы для проверки смерти
-                val effectiveRows = if (isZoomModeActive || isZoomReturningFromDeath) {
-                    val zoomMultiplier = 1f / zoomScale
+                val effectiveRows = if (stickerSystem.isZoomActive()) {
+                    val zoomMultiplier = 1f / stickerSystem.getZoomScale()
                     (rows * zoomMultiplier).toInt().coerceAtMost(rows * 2)
                 } else rows
                 
@@ -2387,7 +2387,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // Убрано начисление очков за строки - теперь очки начисляются за каждую платформу
-        } else if (!isAutoCompleteActive && !isCurtainActive && !isPlayerTransferActive && (offsetY - oldOffsetY).absoluteValue > 0.01f && !player.isMoving && !isFlyModeActive) {
+        } else if (!isAutoCompleteActive && !isCurtainActive && !isPlayerTransferActive && (offsetY - oldOffsetY).absoluteValue > 0.01f && !player.isMoving && !stickerSystem.isFlyActive()) {
             // Плавно обновляем Y-координату игрока при скроллинге (НЕ в режиме полета, автозавершении, анимации переноса и анимации шторки)
             val oldY = player.y
             player.y = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
@@ -2395,7 +2395,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // В режиме полета фиксируем позицию персонажа (зависание)
-        if (isFlyModeActive) {
+        if (stickerSystem.isFlyActive()) {
             player.x = flyFixedX
             player.y = flyFixedY
         }
@@ -2429,7 +2429,7 @@ class GameView @JvmOverloads constructor(
             if (player.y + player.size <= 0) {
                 // Персонаж полностью скрылся за верхней границей - переходим к фазе анимации очков
                 android.util.Log.d("GameView", "✅ ПЕРСОНАЖ СКРЫЛСЯ ЗА ВЕРХНЕЙ ГРАНИЦЕЙ! Позиция: x=${player.x}, y=${player.y}")
-                android.util.Log.d("GameView", "✅ Переходим к анимации очков. FLY=$isFlyModeActive, playerRow=$playerRow, playerCol=$playerCol")
+                android.util.Log.d("GameView", "✅ Переходим к анимации очков. FLY=${stickerSystem.isFlyActive()}, playerRow=$playerRow, playerCol=$playerCol")
                 isPlayerTransferActive = false
                 isPlayerTransferCompleted = true // УСТАНАВЛИВАЕМ ФЛАГ ЗАВЕРШЕНИЯ
                 player.isWalking = false
@@ -2447,23 +2447,23 @@ class GameView @JvmOverloads constructor(
 
         // Проверка выхода за пределы экрана (БЛОКИРОВАНО во время автозавершения, FLY, анимации переноса и шторки)
         // Во время ZOOM расширяем физические границы экрана пропорционально масштабу
-        val screenUpperBound = if (isZoomModeActive || isZoomReturningFromDeath) {
+        val screenUpperBound = if (stickerSystem.isZoomActive()) {
             // Расширяем границы пропорционально тому, насколько камера отдаляется
             // При zoomScale = 0.5 камера показывает в 2 раза больше области
-            val expandedBound = height * (1f / zoomScale - 1f) / 2f
+            val expandedBound = height * (1f / stickerSystem.getZoomScale() - 1f) / 2f
             -expandedBound
         } else 0f
         
-        val screenLowerBound = if (isZoomModeActive || isZoomReturningFromDeath) {
+        val screenLowerBound = if (stickerSystem.isZoomActive()) {
             // Расширяем границы пропорционально тому, насколько камера отдаляется
-            val expandedBound = height * (1f / zoomScale - 1f) / 2f
+            val expandedBound = height * (1f / stickerSystem.getZoomScale() - 1f) / 2f
             height + expandedBound
         } else height.toFloat()
         
-        if (!isFlyModeActive && !isPlayerTransferActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete && 
+        if (!stickerSystem.isFlyActive() && !isPlayerTransferActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete && 
             (player.x < leftOffset || player.x + player.size > leftOffset + cols * cellSize ||
              player.y < screenUpperBound || player.y + player.size > screenLowerBound)) {
-            android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}, границы: $screenUpperBound..$screenLowerBound, ZOOM: ${isZoomModeActive || isZoomReturningFromDeath}")
+            android.util.Log.d("GameView", "Смерть от выхода за границы экрана: x=${player.x}, y=${player.y}, границы: $screenUpperBound..$screenLowerBound, ZOOM: ${stickerSystem.isZoomActive()}")
             activeBombs.clear() // Очищаем активные бомбы при смерти от выхода за границы
             // НЕ очищаем частицы взрыва - даем им время отобразиться
             gameOver()
@@ -2471,7 +2471,7 @@ class GameView @JvmOverloads constructor(
         }
 
         // Проверка столкновения с платформами (БЛОКИРОВАНО во время автозавершения, FLY и шторки завершения)
-        if (!isFlyModeActive && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete) {
+        if (!stickerSystem.isFlyActive() && !isAutoCompleteActive && !isCurtainActive && !isLevelComplete) {
             val currentCell = board.getOrNull(playerRow)?.getOrNull(playerCol)
             if (currentCell == null || !currentCell.isPlatform) {
                 // Проверяем защиту от мгновенной смерти после респауна
@@ -3857,7 +3857,7 @@ class GameView @JvmOverloads constructor(
             (jumpModeActive || board[targetRow][targetCol].isPlatform)) {
             
             // Дополнительная проверка безопасности во время ZOOM эффекта
-            if ((isZoomModeActive || isZoomReturningFromDeath) && !jumpModeActive) {
+            if (stickerSystem.isZoomActive() && !jumpModeActive) {
                 // Во время ZOOM проверяем, что целевая позиция действительно безопасна
                 if (!board[targetRow][targetCol].isPlatform) {
                     android.util.Log.d("GameView", "🔍 ZOOM: Прыжок заблокирован - целевая позиция небезопасна, фаза: $zoomPhase")
