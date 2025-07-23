@@ -162,21 +162,21 @@ class GameView @JvmOverloads constructor(
     private var zoomPhase = 0 // Фаза эффекта: 0=отъезд, 1=возврат
     
     // Переменные для PSILO эффекта (анаглиф)
-    private var isPsiloModeActive = false // Флаг режима PSILO
-    private var psiloStartTime = 0L // Время начала PSILO эффекта
+    // isPsiloModeActive перенесено в StickerSystem
+    // psiloStartTime перенесено в StickerSystem
     private val psiloDuration = 8000L // Длительность PSILO эффекта (8 секунд основного + 2 секунды fade = 10 секунд общей)
     private val psiloFadeInDuration = 1000L // Длительность плавного входа (1 секунда)
     private val psiloFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
-    private var psiloIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
+    // psiloIntensity перенесено в StickerSystem
     private var psiloMusicPlayer: MediaPlayer? = null // Плеер для музыки PSILO
     
     // Переменные для ALCO эффекта (неуязвимость)
-    private var isAlcoModeActive = false // Флаг режима ALCO
-    private var alcoStartTime = 0L // Время начала ALCO эффекта
+    // isAlcoModeActive перенесено в StickerSystem
+    // alcoStartTime перенесено в StickerSystem
     private val alcoDuration = 13000L // Длительность ALCO эффекта (13 секунд основного + 2 секунды fade = 15 секунд общей)
     private val alcoFadeInDuration = 1000L // Длительность плавного входа (1 секунда)
     private val alcoFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
-    private var alcoIntensity = 0f // Интенсивность эффекта (0.0 - 1.0)
+    // alcoIntensity перенесено в StickerSystem
     private var alcoMusicPlayer: MediaPlayer? = null // Плеер для музыки ALCO
     private var alcoPulsePhase = 0f // Фаза пульсации ALCO эффекта (0.0 - 1.0)
     
@@ -4751,12 +4751,12 @@ class GameView @JvmOverloads constructor(
         
         // Активация PSILO режима
         if (effect.enablePsiloMode) {
-            activatePsiloMode()
+            stickerSystem.activatePsiloMode()
         }
         
         // Активация ALCO режима (неуязвимость)
         if (effect.enableAlcoMode) {
-            activateAlcoMode()
+            stickerSystem.activateAlcoMode()
         }
         
         // Активация DICE режима (случайный эффект)
@@ -4927,50 +4927,11 @@ class GameView @JvmOverloads constructor(
         isZoomReturningFromDeath = false
     }
     
-    /**
-     * Активирует PSILO режим (анаглиф эффект)
-     */
-    private fun activatePsiloMode() {
-        val currentTime = System.currentTimeMillis()
-        
-        if (isPsiloModeActive) {
-            // Если эффект уже активен, продлеваем время
-            psiloStartTime = currentTime
-            android.util.Log.d("GameView", "🍄 Продлен стикер PSILO - время эффекта увеличено!")
-        } else {
-            // Начинаем новый эффект
-            isPsiloModeActive = true
-            psiloStartTime = currentTime
-            psiloIntensity = 0f
-            android.util.Log.d("GameView", "🍄 Активирован стикер PSILO - анаглиф эффект запущен!")
-        }
-        
-        // Запускаем музыку PSILO
-        startPsiloMusic()
-    }
+
     
     /**
      * Активирует режим ALCO (неуязвимость)
      */
-    private fun activateAlcoMode() {
-        val currentTime = System.currentTimeMillis()
-        
-        if (isAlcoModeActive) {
-            // Если эффект уже активен, продлеваем время
-            alcoStartTime = currentTime
-            android.util.Log.d("GameView", "🍺 Продлен стикер ALCO - время неуязвимости увеличено!")
-        } else {
-            // Начинаем новый эффект
-            isAlcoModeActive = true
-            alcoStartTime = currentTime
-            alcoIntensity = 0f
-            alcoPulsePhase = 0f
-            android.util.Log.d("GameView", "🍺 Активирован стикер ALCO - неуязвимость на 15 секунд!")
-        }
-        
-        // Запускаем музыку ALCO
-        startAlcoMusic()
-    }
     
     /**
      * Активирует режим DICE (случайный эффект)
@@ -5014,45 +4975,7 @@ class GameView @JvmOverloads constructor(
     
     // Метод updatePsiloMode удален - теперь используется stickerSystem.update()
     
-    /**
-     * Обновляет ALCO режим (неуязвимость)
-     */
-    private fun updateAlcoMode() {
-        if (!isAlcoModeActive) return
-        
-        val currentTime = System.currentTimeMillis()
-        val elapsed = currentTime - alcoStartTime
-        
-        // Рассчитываем интенсивность эффекта
-        when {
-            elapsed < alcoFadeInDuration -> {
-                // Фаза плавного входа
-                alcoIntensity = (elapsed.toFloat() / alcoFadeInDuration.toFloat()).coerceIn(0f, 1f)
-            }
-            elapsed < alcoFadeInDuration + alcoDuration -> {
-                // Фаза полного эффекта
-                alcoIntensity = 1f
-            }
-            elapsed < alcoFadeInDuration + alcoDuration + alcoFadeOutDuration -> {
-                // Фаза плавного выхода
-                val fadeOutElapsed = elapsed - alcoFadeInDuration - alcoDuration
-                alcoIntensity = (1f - fadeOutElapsed.toFloat() / alcoFadeOutDuration.toFloat()).coerceIn(0f, 1f)
-            }
-            else -> {
-                // Эффект завершен
-                isAlcoModeActive = false
-                alcoIntensity = 0f
-                alcoPulsePhase = 0f
-                stopAlcoMusic()
-                android.util.Log.d("GameView", "🍺 Эффект ALCO завершен!")
-            }
-        }
-        
-        // Обновляем фазу пульсации (если эффект активен)
-        if (stickerSystem.getAlcoIntensity() > 0f) {
-            alcoPulsePhase = (currentTime / 400f) % 1f // Ускоренная пульсация каждые 400мс
-        }
-    }
+
      
      /**
       * Останавливает режим левитации (по тройному тапу)
@@ -6510,10 +6433,8 @@ class GameView @JvmOverloads constructor(
         bombExplosionParticles.clear() // Очищаем частицы взрыва
         isBombExplosionActive = false
         
-        // Очищаем PSILO эффект
-        isPsiloModeActive = false
-        psiloIntensity = 0f
-        stopPsiloMusic()
+        // Очищаем все стикер эффекты через StickerSystem
+        stickerSystem.reset()
         
         // Сбрасываем анимации и флаги
         isPlayerTransferActive = false

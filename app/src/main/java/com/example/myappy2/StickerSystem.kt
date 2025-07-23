@@ -539,6 +539,57 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         android.util.Log.d("StickerSystem", "WEED режим активирован")
     }
     
+    fun activatePsiloMode() {
+        val currentTime = System.currentTimeMillis()
+        
+        if (isPsiloModeActive) {
+            // Если эффект уже активен, продлеваем время
+            psiloStartTime = currentTime
+            android.util.Log.d("StickerSystem", "🍄 Продлен стикер PSILO - время эффекта увеличено!")
+        } else {
+            // Начинаем новый эффект
+            isPsiloModeActive = true
+            psiloStartTime = currentTime
+            psiloIntensity = 0f
+            android.util.Log.d("StickerSystem", "🍄 Активирован стикер PSILO - анаглиф эффект запущен!")
+        }
+        
+        try {
+            psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music).apply {
+                isLooping = true
+                start()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("StickerSystem", "Ошибка воспроизведения музыки PSILO: ${e.message}")
+        }
+    }
+    
+    fun activateAlcoMode() {
+        val currentTime = System.currentTimeMillis()
+        
+        if (isAlcoModeActive) {
+            // Если эффект уже активен, продлеваем время
+            alcoStartTime = currentTime
+            android.util.Log.d("StickerSystem", "🍺 Продлен стикер ALCO - время неуязвимости увеличено!")
+        } else {
+            // Начинаем новый эффект
+            isAlcoModeActive = true
+            alcoStartTime = currentTime
+            alcoIntensity = 0f
+            alcoPulsePhase = 0f
+            android.util.Log.d("StickerSystem", "🍺 Активирован стикер ALCO - неуязвимость на 15 секунд!")
+        }
+        
+        try {
+            alcoMusicPlayer = MediaPlayer.create(context, R.raw.alco_music).apply {
+                isLooping = true
+                start()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("StickerSystem", "Ошибка воспроизведения музыки ALCO: ${e.message}")
+        }
+    }
+    
     private fun stopWeedMode() {
         isWeedModeActive = false
         isWeedFadingIn = false
@@ -672,5 +723,20 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         weedOverlayBitmap?.recycle()
         
         android.util.Log.d("StickerSystem", "Система стикеров освобождена")
+    }
+
+    fun reset() {
+        // Останавливаем все эффекты
+        if (isFlyModeActive) stopFlyMode()
+        if (isWeedModeActive) stopWeedMode()
+        if (isPsiloModeActive) stopPsiloMode()
+        if (isAlcoModeActive) stopAlcoMode()
+        // Zoom эффект пока не в StickerSystem
+        
+        // Очищаем все состояния
+        bioEffectStartTime = 0L
+        bombExplosionParticles.clear()
+        
+        android.util.Log.d("StickerSystem", "Все стикер эффекты сброшены")
     }
 } 
