@@ -546,12 +546,24 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             // Если эффект уже активен, продлеваем время
             psiloStartTime = currentTime
             android.util.Log.d("StickerSystem", "🍄 Продлен стикер PSILO - время эффекта увеличено!")
+            // НЕ создаём новый MediaPlayer если музыка уже играет
+            return
         } else {
             // Начинаем новый эффект
             isPsiloModeActive = true
             psiloStartTime = currentTime
             psiloIntensity = 0f
             android.util.Log.d("StickerSystem", "🍄 Активирован стикер PSILO - анаглиф эффект запущен!")
+        }
+        
+        // Останавливаем предыдущий проигрыватель если есть
+        psiloMusicPlayer?.let {
+            try {
+                it.stop()
+                it.release()
+            } catch (e: Exception) {
+                android.util.Log.e("StickerSystem", "Ошибка остановки предыдущей музыки PSILO: ${e.message}")
+            }
         }
         
         try {
@@ -571,6 +583,8 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             // Если эффект уже активен, продлеваем время
             alcoStartTime = currentTime
             android.util.Log.d("StickerSystem", "🍺 Продлен стикер ALCO - время неуязвимости увеличено!")
+            // НЕ создаём новый MediaPlayer если музыка уже играет
+            return
         } else {
             // Начинаем новый эффект
             isAlcoModeActive = true
@@ -578,6 +592,16 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             alcoIntensity = 0f
             alcoPulsePhase = 0f
             android.util.Log.d("StickerSystem", "🍺 Активирован стикер ALCO - неуязвимость на 15 секунд!")
+        }
+        
+        // Останавливаем предыдущий проигрыватель если есть
+        alcoMusicPlayer?.let {
+            try {
+                it.stop()
+                it.release()
+            } catch (e: Exception) {
+                android.util.Log.e("StickerSystem", "Ошибка остановки предыдущей музыки ALCO: ${e.message}")
+            }
         }
         
         try {
@@ -702,6 +726,60 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             alcoMusicPlayer?.seekTo(alcoMusicPosition)
             alcoMusicPlayer?.start()
         }
+    }
+    
+    /**
+     * Создаёт эффект взрыва бомбы в указанной позиции
+     */
+    fun createBombExplosion(row: Int, col: Int, leftOffset: Float, cellSize: Float, offsetY: Float) {
+        // Вычисляем центр взрыва в пикселях
+        bombExplosionCenterX = leftOffset + col * cellSize + cellSize / 2
+        bombExplosionCenterY = row * cellSize + offsetY + cellSize / 2
+        
+        // Очищаем старые частицы
+        bombExplosionParticles.clear()
+        
+        // Создаем частицы взрыва - более компактное огненное облачко
+        val particleCount = 25 // Уменьшили количество частиц
+        val explosionRadius = cellSize * 0.4f // Уменьшили радиус взрыва (40% от размера клетки)
+        
+        for (i in 0 until particleCount) {
+            val angle = (i * 360f / particleCount) * (Math.PI / 180f)
+            val distance = kotlin.random.Random.nextFloat() * explosionRadius
+            
+            val particleX = bombExplosionCenterX + (distance * kotlin.math.cos(angle)).toFloat()
+            val particleY = bombExplosionCenterY + (distance * kotlin.math.sin(angle)).toFloat()
+            
+            // Уменьшили скорость разлета частиц для более компактного облачка
+            val speed = 50f + kotlin.random.Random.nextFloat() * 100f // 50-150 пикселей в секунду
+            val velocityX = (kotlin.math.cos(angle) * speed).toFloat()
+            val velocityY = (kotlin.math.sin(angle) * speed).toFloat()
+            
+            // Случайный цвет частицы (оранжевый, красный, желтый)
+            val colors = listOf(Color.rgb(255, 165, 0), Color.RED, Color.YELLOW)
+            val color = colors[kotlin.random.Random.nextInt(colors.size)]
+            
+            val particle = BombExplosionParticle(
+                x = particleX,
+                y = particleY,
+                velocityX = velocityX,
+                velocityY = velocityY,
+                alpha = 1f,
+                scale = 1f + kotlin.random.Random.nextFloat() * 0.3f, // 1.0-1.3 (уменьшили размер)
+                color = color,
+                lifeTime = 0f,
+                maxLifeTime = (1.0f + kotlin.random.Random.nextFloat() * 1.0f).toFloat(), // 1.0-2.0 секунды (уменьшили время жизни)
+                gravity = 20f + kotlin.random.Random.nextFloat() * 15f // 20-35 (уменьшили гравитацию)
+            )
+            
+            bombExplosionParticles.add(particle)
+        }
+        
+        // Активируем эффект взрыва
+        isBombExplosionActive = true
+        bombExplosionStartTime = System.currentTimeMillis()
+        
+        android.util.Log.d("StickerSystem", "💥 Создан эффект взрыва бомбы на позиции [$row, $col] с ${particleCount} частицами")
     }
     
     override fun dispose() {

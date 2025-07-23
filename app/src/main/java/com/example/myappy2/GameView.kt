@@ -4711,7 +4711,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // Создаем эффект взрыва
-        createBombExplosionEffect(bomb.row, bomb.col)
+                        stickerSystem.createBombExplosion(bomb.row, bomb.col, leftOffset, cellSize, offsetY)
         
         // Воспроизводим звук взрыва
         if (gameSoundPool != null && bombExplosionSoundId > 0) {
