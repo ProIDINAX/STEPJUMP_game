@@ -2865,73 +2865,8 @@ class GameView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Отрисовывает частицы зеленого пара (эффект BIO)
-     */
-    private fun drawBioParticles(canvas: Canvas) {
-        if (!isBioEffectActive || bioParticles.isEmpty()) return
-        
-        val bioPaint = Paint().apply {
-            color = Color.GREEN
-            style = Paint.Style.FILL
-            isAntiAlias = true
-        }
-        
-        for (particle in bioParticles) {
-            // Устанавливаем прозрачность частицы
-            val alpha = (particle.alpha * 255).toInt().coerceIn(0, 255)
-            bioPaint.alpha = alpha
-            
-            // Рисуем частицу как круг с зеленым цветом
-            canvas.drawCircle(particle.x, particle.y, particle.size, bioPaint)
-            
-            // Добавляем небольшое свечение вокруг частицы
-            val glowPaint = Paint().apply {
-                color = Color.argb((alpha * 0.3f).toInt(), 0, 255, 0)
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            canvas.drawCircle(particle.x, particle.y, particle.size * 1.5f, glowPaint)
-        }
-    }
-    
-    /**
-     * Отрисовывает частицы взрыва бомбы
-     */
-    private fun drawBombExplosionParticles(canvas: Canvas) {
-        if (!isBombExplosionActive || bombExplosionParticles.isEmpty()) return
-        
-        for (particle in bombExplosionParticles) {
-            // Основная частица
-            val particlePaint = Paint().apply {
-                color = particle.color
-                alpha = (particle.alpha * 255).toInt()
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            val radius = 8f * particle.scale
-            canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
-            
-            // Светящийся ореол
-            val glowPaint = Paint().apply {
-                color = particle.color
-                alpha = (particle.alpha * 80).toInt() // Полупрозрачный ореол
-                style = Paint.Style.FILL
-                isAntiAlias = true
-                maskFilter = BlurMaskFilter(radius * 0.6f, BlurMaskFilter.Blur.NORMAL)
-            }
-            canvas.drawCircle(particle.x, particle.y, radius * 1.8f, glowPaint)
-            
-            // Дополнительная яркая точка в центре
-            val centerPaint = Paint().apply {
-                color = Color.WHITE
-                alpha = (particle.alpha * 150).toInt()
-                style = Paint.Style.FILL
-                isAntiAlias = true
-            }
-            canvas.drawCircle(particle.x, particle.y, radius * 0.4f, centerPaint)
-        }
-    }
+    // Методы drawBioParticles и drawBombExplosionParticles удалены -
+    // теперь используется stickerSystem.render()
 
     // 🏷️ Отрисовка надписей STAGE и GOOD LUCK
     private fun drawStageLabels(canvas: Canvas) {
@@ -5077,39 +5012,7 @@ class GameView @JvmOverloads constructor(
         }
     }
     
-    /**
-     * Обновляет PSILO режим (анаглиф эффект)
-     */
-    private fun updatePsiloMode() {
-        if (!isPsiloModeActive) return
-        
-        val currentTime = System.currentTimeMillis()
-        val elapsed = currentTime - psiloStartTime
-        
-        // Рассчитываем интенсивность эффекта
-        when {
-            elapsed < psiloFadeInDuration -> {
-                // Фаза плавного входа
-                psiloIntensity = (elapsed.toFloat() / psiloFadeInDuration.toFloat()).coerceIn(0f, 1f)
-            }
-            elapsed < psiloFadeInDuration + psiloDuration -> {
-                // Фаза полного эффекта
-                psiloIntensity = 1f
-            }
-            elapsed < psiloFadeInDuration + psiloDuration + psiloFadeOutDuration -> {
-                // Фаза плавного выхода
-                val fadeOutElapsed = elapsed - psiloFadeInDuration - psiloDuration
-                psiloIntensity = (1f - fadeOutElapsed.toFloat() / psiloFadeOutDuration.toFloat()).coerceIn(0f, 1f)
-            }
-            else -> {
-                // Эффект завершен
-                isPsiloModeActive = false
-                psiloIntensity = 0f
-                stopPsiloMusic()
-                android.util.Log.d("GameView", "🍄 Эффект PSILO завершен!")
-            }
-        }
-    }
+    // Метод updatePsiloMode удален - теперь используется stickerSystem.update()
     
     /**
      * Обновляет ALCO режим (неуязвимость)
@@ -5551,48 +5454,7 @@ class GameView @JvmOverloads constructor(
      /**
       * Обновляет эффект WEED (новый overlay-подход)
       */
-     private fun updateWeedMode() {
-         if (!isWeedModeActive && !isWeedFadingOut) return
-         
-         val currentTime = System.currentTimeMillis()
-         val elapsed = currentTime - weedStartTime
-         
-         // Обновляем fade-эффекты
-         updateWeedFade()
-         
-         // Обновляем вращение WEED фона ВСЕГДА когда эффект активен (включая fade-in и fade-out)
-         if (weedOverlayAlpha > 0f) {
-             val deltaTime = 16f / 1000f // Примерно 60 FPS (16мс в секундах)
-             weedRotationAngle -= weedRotationSpeed * deltaTime // Изменено направление вращения
-             
-             // Нормализуем угол (0-360 градусов)
-             if (weedRotationAngle <= -360f) {
-                 weedRotationAngle += 360f
-             }
-         }
-         
-         // Вычисляем время начала fade-out (общая длительность минус время fade-out)
-         val fadeOutStartTime = weedDuration - weedFadeOutDuration
-         
-         // Проверяем завершилась ли музыка (если больше полной длительности)
-         if (isWeedModeActive && elapsed >= weedDuration) {
-             // Музыка должна была закончиться - завершаем эффект принудительно
-             android.util.Log.d("GameView", "🌿 WEED: музыка закончилась, принудительно завершаем эффект")
-             isWeedModeActive = false
-             isWeedFadingIn = false
-             isWeedFadingOut = false
-             weedOverlayAlpha = 0f
-             weedRotationAngle = 0f
-             stopWeedSound()
-             return
-         }
-         
-         // Проверяем не пора ли начинать fade-out
-         if (isWeedModeActive && !isWeedFadingIn && !isWeedFadingOut && elapsed >= fadeOutStartTime) {
-             android.util.Log.d("GameView", "🌿 WEED: начинаем fade-out через ${elapsed}мс из ${weedDuration}мс")
-             deactivateWeedMode()
-         }
-     }
+     // Метод updateWeedMode удален - теперь используется stickerSystem.update()
      
      /**
       * Загружает PNG файл для WEED оверлея
@@ -5782,71 +5644,8 @@ class GameView @JvmOverloads constructor(
     /**
      * Обновляет частицы зеленого пара
      */
-    private fun updateBioParticles(deltaTime: Float) {
-        if (!isBioEffectActive) return
-        
-        // Обновляем существующие частицы
-        bioParticles.forEach { it.update(deltaTime) }
-        
-        // Удаляем мертвые частицы
-        bioParticles.removeAll { it.isDead() }
-        
-        // Создаем новые частицы для эффекта
-        val currentTime = System.currentTimeMillis()
-        if (currentTime - bioParticleSpawnTimer > 50L && bioParticles.size < maxBioParticles) { // Каждые 50мс
-            createRandomBioParticle()
-            bioParticleSpawnTimer = currentTime
-        }
-        
-        // Проверяем завершение эффекта
-        if (currentTime - bioEffectStartTime > bioEffectDuration) {
-            isBioEffectActive = false
-            bioParticles.clear()
-            android.util.Log.d("GameView", "☢️ Эффект BIO завершен")
-        }
-    }
-
-    /**
-     * Создает случайную частицу зеленого пара
-     */
-    private fun createRandomBioParticle() {
-        val x = Random.nextFloat() * width.toFloat()
-        val y = Random.nextFloat() * height.toFloat()
-        
-        val particle = BioParticle(
-            x = x,
-            y = y,
-            vx = -5f + Random.nextFloat() * 10f, // Очень медленная скорость по X от -5 до 5
-            vy = -10f + Random.nextFloat() * 8f, // Очень медленная скорость по Y (-10 до -2)
-            alpha = 0.7f,
-            size = 5f + Random.nextFloat() * 10f, // Размер 5-15
-            life = 800f + Random.nextFloat() * 1200f, // Время жизни 0.8-2 секунды
-            maxLife = 2000f
-        )
-        
-        bioParticles.add(particle)
-    }
-    
-    /**
-     * Обновляет частицы взрыва бомбы
-     */
-    private fun updateBombExplosionParticles(deltaTime: Float) {
-        if (!isBombExplosionActive) return
-        
-        // Обновляем существующие частицы
-        bombExplosionParticles.forEach { it.update(deltaTime) }
-        
-        // Удаляем неактивные частицы
-        bombExplosionParticles.removeAll { !it.isActive() }
-        
-        // Проверяем завершение эффекта
-        val currentTime = System.currentTimeMillis()
-        if (currentTime - bombExplosionStartTime > bombExplosionDuration) {
-            isBombExplosionActive = false
-            bombExplosionParticles.clear()
-            android.util.Log.d("GameView", "💥 Эффект взрыва бомбы завершен")
-        }
-    }
+    // Методы updateBioParticles, createRandomBioParticle и updateBombExplosionParticles удалены -
+    // теперь используется stickerSystem.update()
     
     /**
      * Создает эффект взрыва бомбы
