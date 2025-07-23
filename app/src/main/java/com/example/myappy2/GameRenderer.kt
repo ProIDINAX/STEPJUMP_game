@@ -39,12 +39,21 @@ class GameRenderer(private val context: Context) {
     private var width = 0
     private var height = 0
     
+    // Шрифты и локализация
+    private lateinit var customTypefaceEn: Typeface
+    private lateinit var localizationManager: LocalizationManager
+    
     /**
      * Инициализация всех ресурсов отрисовки
      */
     fun initialize(width: Int, height: Int) {
         this.width = width
         this.height = height
+        
+        // Инициализируем шрифты и локализацию
+        customTypefaceEn = ResourcesCompat.getFont(context, R.font.myfont_en)!!
+        localizationManager = LocalizationManager(context)
+        
         initializePaints()
         // Bitmap'ы будут инициализированы позже через передачу ссылок
     }
@@ -145,6 +154,96 @@ class GameRenderer(private val context: Context) {
         }
     }
     
+    /**
+     * Отрисовывает статус-бар игры
+     */
+    fun drawStatusBar(canvas: Canvas, score: Int, visualScore: Int, lives: Int, displayLevel: Int, 
+                     isBossLevel: Boolean, isGameActive: Boolean, scoreAnimationActive: Boolean,
+                     canJumpOverGaps: Boolean, hasJumpSticker: Boolean, isFlyActive: Boolean) {
+        
+        if (!isGameActive) return
+        
+        val statusBarHeight = 80f
+        val statusBarPaint = Paint().apply {
+            color = Color.BLACK
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), statusBarHeight, statusBarPaint)
+
+        val statusPaint = Paint().apply {
+            color = Color.YELLOW
+            textSize = localizationManager.getTextSize(48f)
+            textAlign = Paint.Align.LEFT
+            isFakeBoldText = true
+            isAntiAlias = true
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
+        }
+        
+        val displayScore = if (scoreAnimationActive) visualScore else score
+        val stageText = if (isBossLevel) {
+            "${localizationManager.getString("boss")}"
+        } else {
+            "${localizationManager.getString("stage")}: $displayLevel"
+        }
+        val lifeText = "${localizationManager.getString("life")}: $lives"
+        val scoreText = "${localizationManager.getString("score")}: $displayScore"
+        val textY = 60f
+        val leftMargin = 20f
+        val rightMargin = 20f
+        
+        // Проверяем, нужно ли показать моргающую надпись супер-прыжка
+        val showSuperJumpMessage = (canJumpOverGaps || hasJumpSticker) && !isBossLevel && !isFlyActive
+        val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
+        
+        if (showSuperJumpMessage && blink) {
+            // Моргающая надпись супер-прыжка в строке состояния
+            val superJumpPaint = Paint().apply {
+                color = Color.WHITE
+                textSize = localizationManager.getTextSize(48f)
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
+            }
+            canvas.drawText(localizationManager.getString("super_jump"), width / 2f, textY, superJumpPaint)
+        } else {
+            // Обычная информация в строке состояния
+            statusPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(stageText, leftMargin, textY, statusPaint)
+            statusPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(lifeText, width / 2f, textY, statusPaint)
+            statusPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
+        }
+    }
+    
+    /**
+     * Отрисовывает экран паузы
+     */
+    fun drawPauseScreen(canvas: Canvas, isPaused: Boolean) {
+        if (!isPaused) return
+        
+        // Полупрозрачный черный фон
+        paint.color = Color.argb(128, 0, 0, 0)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        
+        // Устанавливаем правильный шрифт для паузы
+        pausePaint.typeface = localizationManager.getTypeface() ?: customTypefaceEn
+        
+        // Текст "ПАУЗА"
+        canvas.drawText(localizationManager.getString("pause"), width / 2f, height / 2f - 100f, pausePaint)
+        
+        // Подсказка
+        val hintPaint = Paint().apply {
+            color = Color.WHITE
+            textSize = localizationManager.getTextSize(40f)
+            textAlign = Paint.Align.CENTER
+            typeface = localizationManager.getTypeface() ?: customTypefaceEn
+        }
+        canvas.drawText(localizationManager.getString("tap_to_continue"), width / 2f, height / 2f + 50f, hintPaint)
+        canvas.drawText(localizationManager.getString("back_to_exit"), width / 2f, height / 2f + 100f, hintPaint)
+    }
+
     /**
      * Устанавливает флаг отображения отладочных хитбоксов
      */
