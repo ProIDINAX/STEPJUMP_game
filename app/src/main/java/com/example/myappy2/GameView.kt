@@ -3005,7 +3005,7 @@ class GameView @JvmOverloads constructor(
     }
 
     private fun gameOver() {
-        android.util.Log.d("GameView", "🔥 GAME OVER вызван! FLY=$isFlyModeActive, playerRow=$playerRow, playerCol=$playerCol, autoComplete=$isAutoCompleteActive, lives=$lives, isLevelComplete=$isLevelComplete")
+        android.util.Log.d("GameView", "🔥 GAME OVER вызван! FLY=${stickerSystem.isFlyActive()}, playerRow=$playerRow, playerCol=$playerCol, autoComplete=$isAutoCompleteActive, lives=$lives, isLevelComplete=$isLevelComplete")
         if (!player.isDead && !isDeathAnimationActive && !isLevelComplete) {
             // 🎮 СКРЫВАЕМ КНОПКИ УПРАВЛЕНИЯ при смерти!
             controlsListener?.onControlsEnableChanged(false)
@@ -3667,7 +3667,7 @@ class GameView @JvmOverloads constructor(
     }
 
     fun handleDirectionButton(direction: Player.Direction) {
-        if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+        if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         
 
         
@@ -3731,7 +3731,7 @@ class GameView @JvmOverloads constructor(
      * Создает частицы реактивной струи
      */
     private fun createJetParticles() {
-        if (!isFlyModeActive) return
+        if (!stickerSystem.isFlyActive()) return
         
         // Позиция реактивной струи (под персонажем, чуть дальше)
         val jetX = player.x + player.size / 2f
@@ -3757,7 +3757,7 @@ class GameView @JvmOverloads constructor(
      * Обновляет частицы реактивной струи
      */
     private fun updateJetParticles(deltaTime: Float) {
-        if (isFlyModeActive) {
+        if (stickerSystem.isFlyActive()) {
             // Создаем новые частицы
             createJetParticles()
         }
@@ -3782,7 +3782,7 @@ class GameView @JvmOverloads constructor(
     }
 
     fun handleJumpButton() {
-        if (isProcessingTap || isGameOver || player.isMoving || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+        if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         
 
         val currentTime = System.currentTimeMillis()
@@ -6580,7 +6580,7 @@ class GameView @JvmOverloads constructor(
      */
     private fun handleSwipe(direction: SwipeDetector.SwipeDirection, length: SwipeDetector.SwipeLength) {
         try {
-            if (!isGameActive || isPaused || isFlyModeActive || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+            if (!isGameActive || isPaused || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
             
 
             
