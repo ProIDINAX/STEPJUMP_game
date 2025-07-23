@@ -1407,7 +1407,7 @@ class GameView @JvmOverloads constructor(
             
             // Запускаем инициализацию систем
             stickerSystem.initialize()
-            gameRenderer.initialize()
+            gameRenderer.initialize(width, height)
             inputHandler.initialize()
             
             android.util.Log.d("GameView", "✅ Все новые системы инициализированы успешно")
@@ -1839,18 +1839,12 @@ class GameView @JvmOverloads constructor(
 
         // Эффект шторки смерти (слева и справа)
         if (isDeathCurtainActive || deathCurtainProgress > 0f) {
-            val curtainWidth = (width / 2f) * deathCurtainProgress
-            // Левая шторка
-            canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
-            // Правая шторка
-            canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
+            gameRenderer.drawHorizontalCurtain(canvas, deathCurtainProgress)
         }
 
         // --- СТАРТОВАЯ ШТОРКА ---
         if (isStartCurtainActive || startCurtainProgress > 0f) {
-            val curtainWidth = (width / 2f) * startCurtainProgress
-            canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
-            canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
+            gameRenderer.drawHorizontalCurtain(canvas, startCurtainProgress)
         }
         // --- СТАРТОВОЕ ИНТРО ---
         if (isStartIntroActive) {
@@ -1953,21 +1947,8 @@ class GameView @JvmOverloads constructor(
         // 🎭 ОТРИСОВКА ШТОРКИ ЗАВЕРШЕНИЯ УРОВНЯ - В САМОМ КОНЦЕ, ПОВЕРХ ВСЕГО!
         if (isLevelComplete) {
             if (isCurtainActive || curtainProgress > 0f) {
-                // ВЕРТИКАЛЬНАЯ ШТОРКА (сверху и снизу)
-                val curtainHeight = (height / 2f) * curtainProgress
-                android.util.Log.d("GameView", "🎭 РИСУЕМ ВЕРТИКАЛЬНУЮ ШТОРКУ: curtainProgress=$curtainProgress, curtainHeight=$curtainHeight")
-                // Верхняя шторка
-                canvas.drawRect(0f, 0f, width.toFloat(), curtainHeight, curtainPaint)
-                // Нижняя шторка
-                canvas.drawRect(0f, height - curtainHeight, width.toFloat(), height.toFloat(), curtainPaint)
-                
-                // ГОРИЗОНТАЛЬНАЯ ШТОРКА (слева и справа) - добавляем следом за вертикальной
-                val curtainWidth = (width / 2f) * curtainProgress
-                android.util.Log.d("GameView", "🎭 РИСУЕМ ГОРИЗОНТАЛЬНУЮ ШТОРКУ: curtainProgress=$curtainProgress, curtainWidth=$curtainWidth")
-                // Левая шторка
-                canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
-                // Правая шторка
-                canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
+                android.util.Log.d("GameView", "🎭 РИСУЕМ КОМБИНИРОВАННУЮ ШТОРКУ: curtainProgress=$curtainProgress")
+                gameRenderer.drawCombinedCurtain(canvas, curtainProgress)
             }
         }
 
