@@ -145,6 +145,11 @@ class GameView @JvmOverloads constructor(
     private var flyFixedY = 0f // Фиксированная Y позиция в режиме полета
     private var shouldActivateFly = false // Флаг для активации FLY после перемещения
     
+    // === НОВЫЕ МОДУЛЬНЫЕ СИСТЕМЫ ===
+    private lateinit var stickerSystem: StickerSystem
+    private lateinit var gameRenderer: GameRenderer
+    private lateinit var inputHandler: InputHandler
+    
     // Переменные для эффекта масштабирования (ZOOM стикер)
     private var isZoomModeActive = false // Флаг режима масштабирования
     private var zoomStartTime = 0L // Время начала масштабирования
@@ -1385,6 +1390,30 @@ class GameView @JvmOverloads constructor(
         
         // Инициализируем звуки
         initGameSoundPool()
+        
+        // === ИНИЦИАЛИЗИРУЕМ НОВЫЕ СИСТЕМЫ ===
+        initializeSystems()
+    }
+    
+    /**
+     * Инициализирует новые модульные системы
+     */
+    private fun initializeSystems() {
+        try {
+            // Инициализируем системы в правильном порядке
+            stickerSystem = StickerSystem(context, handler)
+            gameRenderer = GameRenderer(context)
+            inputHandler = InputHandler(context)
+            
+            // Запускаем инициализацию систем
+            stickerSystem.initialize()
+            gameRenderer.initialize()
+            inputHandler.initialize()
+            
+            android.util.Log.d("GameView", "✅ Все новые системы инициализированы успешно")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "❌ Ошибка инициализации новых систем: ${e.message}")
+        }
     }
     
     /**
