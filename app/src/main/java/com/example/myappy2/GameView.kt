@@ -1621,7 +1621,7 @@ class GameView @JvmOverloads constructor(
             }
             
             canvas.save()
-            canvas.scale(zoomScale, zoomScale, zoomCenterX, zoomCenterY)
+            canvas.scale(stickerSystem.getZoomScale(), stickerSystem.getZoomScale(), zoomCenterX, zoomCenterY)
         }
 
         // УБИРАЕМ повторное вычисление leftOffset - используем из onSizeChanged
@@ -1701,7 +1701,7 @@ class GameView @JvmOverloads constructor(
         drawPlayer(canvas)
 
         // Отрисовка врагов (ОТКЛЮЧЕНО в режиме FLY и автозавершении)
-        if (!isFlyModeActive && !isAutoCompleteActive) {
+        if (!stickerSystem.isFlyActive() && !isAutoCompleteActive) {
             drawEnemies(canvas)
         }
 
@@ -1753,7 +1753,7 @@ class GameView @JvmOverloads constructor(
             val leftMargin = 20f
             val rightMargin = 20f
             // Проверяем, нужно ли показать моргающую надпись супер-прыжка
-            val showSuperJumpMessage = (canJumpOverGaps || hasJumpSticker) && !isBossLevel && !isFlyModeActive
+            val showSuperJumpMessage = (canJumpOverGaps || hasJumpSticker) && !isBossLevel && !stickerSystem.isFlyActive()
             val blink = ((System.currentTimeMillis() / 500) % 2 == 0L)
             
             if (showSuperJumpMessage && blink) {
@@ -1781,7 +1781,7 @@ class GameView @JvmOverloads constructor(
         // 4. UI и оверлеи (НЕ масштабируем)
         
         // Отрисовка сообщения об активном режиме левитации
-        if (isFlyModeActive) {
+        if (stickerSystem.isFlyActive()) {
             val flyPaint = Paint().apply {
                 color = Color.CYAN
                 textSize = 48f
@@ -1999,7 +1999,7 @@ class GameView @JvmOverloads constructor(
         val currentTime = System.currentTimeMillis()
         
         // Проверяем тройной тап для остановки FLY ПЕРЕД всем остальным
-        if (isFlyModeActive) {
+        if (stickerSystem.isFlyActive()) {
             if (tapCount == 0 || currentTime - firstTapTime > tripleTapTimeout) {
                 // Первый тап или тайм-аут
                 tapCount = 1
@@ -2246,7 +2246,7 @@ class GameView @JvmOverloads constructor(
             
             // Проверка столкновения с врагами (только в обычном режиме)
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
-                if (isAlcoModeActive) {
+                if (stickerSystem.isAlcoActive()) {
                     android.util.Log.d("GameView", "🍺 ALCO активен — столкновение с врагом проигнорировано!")
                 } else {
                     android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
@@ -3053,7 +3053,7 @@ class GameView @JvmOverloads constructor(
                 isZoomReturningFromDeath = true
                 zoomDeathReturnStartTime = System.currentTimeMillis()
                 // Сохраняем текущий масштаб для плавного возврата
-                android.util.Log.d("GameView", "🔍 ZOOM быстрый возврат при смерти - текущий масштаб: $zoomScale")
+                android.util.Log.d("GameView", "🔍 ZOOM быстрый возврат при смерти - текущий масштаб: ${stickerSystem.getZoomScale()}")
             }
             
             // Останавливаем музыку босса при смерти
@@ -4784,7 +4784,7 @@ class GameView @JvmOverloads constructor(
          
          // Мгновенная смерть
          if (effect.instantDeath) {
-             if (isAlcoModeActive) {
+             if (stickerSystem.isAlcoActive()) {
                  android.util.Log.d("GameView", "🍺 ALCO активен — мгновенная смерть проигнорирована!")
                  return
              }
@@ -5158,7 +5158,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // Обновляем фазу пульсации (если эффект активен)
-        if (alcoIntensity > 0f) {
+        if (stickerSystem.getAlcoIntensity() > 0f) {
             alcoPulsePhase = (currentTime / 400f) % 1f // Ускоренная пульсация каждые 400мс
         }
     }
@@ -7810,7 +7810,7 @@ class GameView @JvmOverloads constructor(
      * Рисует психоделическую вуаль с красно-голубым градиентом между фоном и уровнем
      */
     private fun drawPsiloOverlay(canvas: Canvas) {
-        val alpha = (psiloIntensity * 120).toInt().coerceIn(0, 120) // до 120/255 прозрачности
+        val alpha = (stickerSystem.getPsiloIntensity() * 120).toInt().coerceIn(0, 120) // до 120/255 прозрачности
         val paint = Paint().apply {
             this.alpha = alpha
             isAntiAlias = true
@@ -7830,7 +7830,7 @@ class GameView @JvmOverloads constructor(
      * Рисует ALCO эффект с волновыми искажениями и сильной пульсацией
      */
     private fun drawAlcoOverlay(canvas: Canvas) {
-        val baseAlpha = (alcoIntensity * 180).toInt().coerceIn(0, 180) // Сильно увеличена прозрачность
+        val baseAlpha = (stickerSystem.getAlcoIntensity() * 180).toInt().coerceIn(0, 180) // Сильно увеличена прозрачность
         
         // Агрессивная пульсация
         val pulseIntensity = 0.2f + 0.8f * (0.5f + 0.5f * kotlin.math.sin(alcoPulsePhase * 3 * kotlin.math.PI.toFloat()))
@@ -7844,7 +7844,7 @@ class GameView @JvmOverloads constructor(
         canvas.save()
         
         // Применяем волновые искажения к canvas - эффект "покачивания" как волны
-        val waveIntensity = 40f * alcoIntensity // Сильно увеличена сила волн
+        val waveIntensity = 40f * stickerSystem.getAlcoIntensity() // Сильно увеличена сила волн
         val waveFrequency = 0.04f // Увеличена частота волн
         val waveSpeed = alcoPulsePhase * 4 * kotlin.math.PI.toFloat() // Увеличена скорость волн
         
@@ -7895,7 +7895,7 @@ class GameView @JvmOverloads constructor(
         // Дополнительное искажение для виньетки - усиленное
         canvas.save()
         val vignetteMatrix = Matrix()
-        val vignetteDistortion = 25f * alcoIntensity * 0.005f // Увеличена сила искажений
+        val vignetteDistortion = 25f * stickerSystem.getAlcoIntensity() * 0.005f // Увеличена сила искажений
         
         // Применяем противоположные искажения для виньетки
         vignetteMatrix.setSkew(
