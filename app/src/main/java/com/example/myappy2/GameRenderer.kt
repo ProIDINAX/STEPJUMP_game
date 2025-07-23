@@ -122,36 +122,36 @@ class GameRenderer(private val context: Context) {
     /**
      * Отрисовывает горизонтальную шторку (слева и справа)
      */
-    fun drawHorizontalCurtain(canvas: Canvas, progress: Float) {
+    fun drawHorizontalCurtain(canvas: Canvas, progress: Float, screenWidth: Int, screenHeight: Int) {
         if (progress > 0f) {
-            val curtainWidth = (width / 2f) * progress
+            val curtainWidth = (screenWidth / 2f) * progress
             // Левая шторка
-            canvas.drawRect(0f, 0f, curtainWidth, height.toFloat(), curtainPaint)
+            canvas.drawRect(0f, 0f, curtainWidth, screenHeight.toFloat(), curtainPaint)
             // Правая шторка
-            canvas.drawRect(width - curtainWidth, 0f, width.toFloat(), height.toFloat(), curtainPaint)
+            canvas.drawRect(screenWidth - curtainWidth, 0f, screenWidth.toFloat(), screenHeight.toFloat(), curtainPaint)
         }
     }
     
     /**
      * Отрисовывает вертикальную шторку (сверху и снизу)
      */
-    fun drawVerticalCurtain(canvas: Canvas, progress: Float) {
+    fun drawVerticalCurtain(canvas: Canvas, progress: Float, screenWidth: Int, screenHeight: Int) {
         if (progress > 0f) {
-            val curtainHeight = (height / 2f) * progress
+            val curtainHeight = (screenHeight / 2f) * progress
             // Верхняя шторка
-            canvas.drawRect(0f, 0f, width.toFloat(), curtainHeight, curtainPaint)
+            canvas.drawRect(0f, 0f, screenWidth.toFloat(), curtainHeight, curtainPaint)
             // Нижняя шторка
-            canvas.drawRect(0f, height - curtainHeight, width.toFloat(), height.toFloat(), curtainPaint)
+            canvas.drawRect(0f, screenHeight - curtainHeight, screenWidth.toFloat(), screenHeight.toFloat(), curtainPaint)
         }
     }
     
     /**
      * Отрисовывает комбинированную шторку (вертикальная + горизонтальная)
      */
-    fun drawCombinedCurtain(canvas: Canvas, progress: Float) {
+    fun drawCombinedCurtain(canvas: Canvas, progress: Float, screenWidth: Int, screenHeight: Int) {
         if (progress > 0f) {
-            drawVerticalCurtain(canvas, progress)
-            drawHorizontalCurtain(canvas, progress)
+            drawVerticalCurtain(canvas, progress, screenWidth, screenHeight)
+            drawHorizontalCurtain(canvas, progress, screenWidth, screenHeight)
         }
     }
     
@@ -160,7 +160,8 @@ class GameRenderer(private val context: Context) {
      */
     fun drawStatusBar(canvas: Canvas, score: Int, visualScore: Int, lives: Int, displayLevel: Int, 
                      isBossLevel: Boolean, isGameActive: Boolean, scoreAnimationActive: Boolean,
-                     canJumpOverGaps: Boolean, hasJumpSticker: Boolean, isFlyActive: Boolean) {
+                     canJumpOverGaps: Boolean, hasJumpSticker: Boolean, isFlyActive: Boolean,
+                     screenWidth: Int, screenHeight: Int) {
         
         if (!isGameActive) return
         
@@ -169,7 +170,7 @@ class GameRenderer(private val context: Context) {
             color = Color.BLACK
             style = Paint.Style.FILL
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), statusBarHeight, statusBarPaint)
+        canvas.drawRect(0f, 0f, screenWidth.toFloat(), statusBarHeight, statusBarPaint)
 
         val statusPaint = Paint().apply {
             color = Color.YELLOW
@@ -206,33 +207,33 @@ class GameRenderer(private val context: Context) {
                 isAntiAlias = true
                 typeface = localizationManager.getTypeface() ?: customTypefaceEn
             }
-            canvas.drawText(localizationManager.getString("super_jump"), width / 2f, textY, superJumpPaint)
+            canvas.drawText(localizationManager.getString("super_jump"), screenWidth / 2f, textY, superJumpPaint)
         } else {
             // Обычная информация в строке состояния
             statusPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(stageText, leftMargin, textY, statusPaint)
             statusPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText(lifeText, width / 2f, textY, statusPaint)
+            canvas.drawText(lifeText, screenWidth / 2f, textY, statusPaint)
             statusPaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(scoreText, width - rightMargin, textY, statusPaint)
+            canvas.drawText(scoreText, screenWidth - rightMargin, textY, statusPaint)
         }
     }
     
     /**
      * Отрисовывает экран паузы
      */
-    fun drawPauseScreen(canvas: Canvas, isPaused: Boolean) {
+    fun drawPauseScreen(canvas: Canvas, isPaused: Boolean, screenWidth: Int, screenHeight: Int) {
         if (!isPaused) return
         
         // Полупрозрачный черный фон
         paint.color = Color.argb(128, 0, 0, 0)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        canvas.drawRect(0f, 0f, screenWidth.toFloat(), screenHeight.toFloat(), paint)
         
         // Устанавливаем правильный шрифт для паузы
         pausePaint.typeface = localizationManager.getTypeface() ?: customTypefaceEn
         
         // Текст "ПАУЗА"
-        canvas.drawText(localizationManager.getString("pause"), width / 2f, height / 2f - 100f, pausePaint)
+        canvas.drawText(localizationManager.getString("pause"), screenWidth / 2f, screenHeight / 2f - 100f, pausePaint)
         
         // Подсказка
         val hintPaint = Paint().apply {
@@ -241,14 +242,14 @@ class GameRenderer(private val context: Context) {
             textAlign = Paint.Align.CENTER
             typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
-        canvas.drawText(localizationManager.getString("tap_to_continue"), width / 2f, height / 2f + 50f, hintPaint)
-        canvas.drawText(localizationManager.getString("back_to_exit"), width / 2f, height / 2f + 100f, hintPaint)
+        canvas.drawText(localizationManager.getString("tap_to_continue"), screenWidth / 2f, screenHeight / 2f + 50f, hintPaint)
+        canvas.drawText(localizationManager.getString("back_to_exit"), screenWidth / 2f, screenHeight / 2f + 100f, hintPaint)
     }
     
     /**
      * Отрисовывает экран Game Over
      */
-    fun drawGameOverScreen(canvas: Canvas, isGameOverScreenActive: Boolean, score: Int) {
+    fun drawGameOverScreen(canvas: Canvas, isGameOverScreenActive: Boolean, score: Int, screenWidth: Int, screenHeight: Int) {
         if (!isGameOverScreenActive) return
         
         // Черный фон
@@ -256,7 +257,7 @@ class GameRenderer(private val context: Context) {
             color = Color.BLACK
             style = Paint.Style.FILL
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), blackPaint)
+        canvas.drawRect(0f, 0f, screenWidth.toFloat(), screenHeight.toFloat(), blackPaint)
         
         // Текст "GAME OVER" зеленым цветом с кастомным шрифтом
         gameOverPaint.apply {
@@ -267,7 +268,7 @@ class GameRenderer(private val context: Context) {
             isAntiAlias = true
             typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
-        canvas.drawText(localizationManager.getString("game_over"), width / 2f, height / 2f, gameOverPaint)
+        canvas.drawText(localizationManager.getString("game_over"), screenWidth / 2f, screenHeight / 2f, gameOverPaint)
         
         // Дополнительно показываем итоговый счет под GAME OVER
         scorePaint.apply {
@@ -277,7 +278,7 @@ class GameRenderer(private val context: Context) {
             isAntiAlias = true
             typeface = localizationManager.getTypeface() ?: customTypefaceEn
         }
-        canvas.drawText("${localizationManager.getString("score_label")} $score", width / 2f, height / 2f + 120f, scorePaint)
+        canvas.drawText("${localizationManager.getString("score_label")} $score", screenWidth / 2f, screenHeight / 2f + 120f, scorePaint)
     }
     
     /**

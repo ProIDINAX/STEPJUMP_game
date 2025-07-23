@@ -1730,7 +1730,8 @@ class GameView @JvmOverloads constructor(
         // 4. Строка состояния (ПОСЛЕ масштабирования - поверх уровня)
         gameRenderer.drawStatusBar(canvas, score, visualScore, lives, displayLevel, 
                                   isBossLevel, isGameActive, scoreAnimationActive,
-                                  canJumpOverGaps, hasJumpSticker, stickerSystem.isFlyActive())
+                                  canJumpOverGaps, hasJumpSticker, stickerSystem.isFlyActive(),
+                                  width, height)
 
         // 4. UI и оверлеи (НЕ масштабируем)
         
@@ -1753,7 +1754,7 @@ class GameView @JvmOverloads constructor(
         }
 
         // Отрисовка сообщения о паузе
-        gameRenderer.drawPauseScreen(canvas, isPaused)
+        gameRenderer.drawPauseScreen(canvas, isPaused, width, height)
         
         // DEBUG: Отображение информации о врагах
         if (showDebugHitboxes) {
@@ -1776,12 +1777,12 @@ class GameView @JvmOverloads constructor(
 
         // Эффект шторки смерти (слева и справа)
         if (isDeathCurtainActive || deathCurtainProgress > 0f) {
-            gameRenderer.drawHorizontalCurtain(canvas, deathCurtainProgress)
+            gameRenderer.drawHorizontalCurtain(canvas, deathCurtainProgress, width, height)
         }
 
         // --- СТАРТОВАЯ ШТОРКА ---
         if (isStartCurtainActive || startCurtainProgress > 0f) {
-            gameRenderer.drawHorizontalCurtain(canvas, startCurtainProgress)
+            gameRenderer.drawHorizontalCurtain(canvas, startCurtainProgress, width, height)
         }
         // --- СТАРТОВОЕ ИНТРО ---
         if (isStartIntroActive) {
@@ -1851,13 +1852,13 @@ class GameView @JvmOverloads constructor(
         }
         
         // --- 🎮 ЭКРАН GAME OVER ---
-        gameRenderer.drawGameOverScreen(canvas, isGameOverScreenActive, score)
+        gameRenderer.drawGameOverScreen(canvas, isGameOverScreenActive, score, width, height)
 
         // 🎭 ОТРИСОВКА ШТОРКИ ЗАВЕРШЕНИЯ УРОВНЯ - В САМОМ КОНЦЕ, ПОВЕРХ ВСЕГО!
         if (isLevelComplete) {
             if (isCurtainActive || curtainProgress > 0f) {
                 android.util.Log.d("GameView", "🎭 РИСУЕМ КОМБИНИРОВАННУЮ ШТОРКУ: curtainProgress=$curtainProgress")
-                gameRenderer.drawCombinedCurtain(canvas, curtainProgress)
+                gameRenderer.drawCombinedCurtain(canvas, curtainProgress, width, height)
             }
         }
 
