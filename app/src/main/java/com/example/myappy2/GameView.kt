@@ -4572,7 +4572,7 @@ class GameView @JvmOverloads constructor(
          
                  // Активация режима масштабирования (ZOOM)
         if (effect.enableZoomMode) {
-            activateZoomMode()
+            stickerSystem.activateZoomMode()
         }
         
         // Активация PSILO режима

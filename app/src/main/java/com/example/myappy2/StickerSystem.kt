@@ -426,7 +426,11 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     }
     
     private fun renderBombExplosionParticles(canvas: Canvas) {
-        if (!isBombExplosionActive || bombExplosionParticles.isEmpty()) return
+        if (!isBombExplosionActive || bombExplosionParticles.isEmpty()) {
+            return
+        }
+        
+        android.util.Log.e("StickerSystem", "🎨💥 ОТРИСОВКА ВЗРЫВА! Частиц: ${bombExplosionParticles.size}, активен: $isBombExplosionActive")
         
         val paint = Paint()
         
@@ -669,6 +673,27 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         android.util.Log.d("StickerSystem", "ALCO режим остановлен")
     }
     
+    fun activateZoomMode() {
+        val currentTime = System.currentTimeMillis()
+        
+        if (isZoomModeActive && zoomPhase == 0 && zoomScale <= zoomMinScale + 0.01f) {
+            // Если эффект уже активен и находится в фазе отдаления, продлеваем время
+            zoomStartTime = currentTime
+            android.util.Log.d("StickerSystem", "🔍 Продлен стикер ZOOM - время эффекта увеличено!")
+            return
+        }
+        
+        // Начинаем новый эффект
+        isZoomModeActive = true
+        zoomStartTime = currentTime
+        zoomEndTime = currentTime + zoomDuration
+        zoomScale = 1f
+        zoomPhase = 0
+        isZoomReturningFromDeath = false
+        
+        android.util.Log.d("StickerSystem", "🔍 Активирован стикер ZOOM - масштабирование на 18 секунд!")
+    }
+    
     // === ГЕТТЕРЫ ДЛЯ GAMEVIEW ===
     
     fun isFlyActive(): Boolean = isFlyModeActive
@@ -779,7 +804,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         isBombExplosionActive = true
         bombExplosionStartTime = System.currentTimeMillis()
         
-        android.util.Log.d("StickerSystem", "💥 Создан эффект взрыва бомбы на позиции [$row, $col] с ${particleCount} частицами")
+        android.util.Log.e("StickerSystem", "🔥💥 ВЗРЫВ БОМБЫ СОЗДАН! Позиция [$row, $col], частиц: ${particleCount}, центр: ($bombExplosionCenterX, $bombExplosionCenterY)")
     }
     
     override fun dispose() {
