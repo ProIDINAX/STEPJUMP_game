@@ -430,7 +430,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             return
         }
         
-        android.util.Log.e("StickerSystem", "🎨💥 ОТРИСОВКА ВЗРЫВА! Частиц: ${bombExplosionParticles.size}, активен: $isBombExplosionActive")
+
         
         val paint = Paint()
         
@@ -694,6 +694,14 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         android.util.Log.d("StickerSystem", "🔍 Активирован стикер ZOOM - масштабирование на 18 секунд!")
     }
     
+    fun stopZoomMode() {
+        if (isZoomModeActive) {
+            isZoomReturningFromDeath = true
+            zoomDeathReturnStartTime = System.currentTimeMillis()
+            android.util.Log.d("StickerSystem", "🔍 ZOOM быстрый возврат при смерти")
+        }
+    }
+    
     // === ГЕТТЕРЫ ДЛЯ GAMEVIEW ===
     
     fun isFlyActive(): Boolean = isFlyModeActive
@@ -804,7 +812,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         isBombExplosionActive = true
         bombExplosionStartTime = System.currentTimeMillis()
         
-        android.util.Log.e("StickerSystem", "🔥💥 ВЗРЫВ БОМБЫ СОЗДАН! Позиция [$row, $col], частиц: ${particleCount}, центр: ($bombExplosionCenterX, $bombExplosionCenterY)")
+        android.util.Log.d("StickerSystem", "💥 Создан эффект взрыва бомбы на позиции [$row, $col] с ${particleCount} частицами")
     }
     
     override fun dispose() {

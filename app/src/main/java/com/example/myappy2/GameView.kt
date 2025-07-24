@@ -1569,65 +1569,10 @@ class GameView @JvmOverloads constructor(
         
         if (!::board.isInitialized) return
 
-        // 3. Масштабируем только игровое поле
-        if (isZoomModeActive || isZoomReturningFromDeath) {
-            // Фиксированный центр экрана - только масштабирование, без смещения
-            zoomCenterX = width / 2f
-            zoomCenterY = height / 2f
-            val currentTime = System.currentTimeMillis()
-            
-            if (isZoomReturningFromDeath) {
-                // Быстрый возврат при смерти
-                val elapsed = currentTime - zoomDeathReturnStartTime
-                val progress = (elapsed / zoomDeathReturnDuration.toFloat()).coerceIn(0f, 1f)
-                val easeOut = 1f - (1f - progress) * (1f - progress) // Ease-out для плавности
-                
-                // Плавно возвращаемся от текущего масштаба к нормальному
-                val startScale = zoomScale
-                zoomScale = startScale + (1f - startScale) * easeOut
-                
-                if (progress >= 1f) {
-                    // Возврат завершен
-                    isZoomReturningFromDeath = false
-                    isZoomModeActive = false
-                    zoomScale = 1f
-                    zoomPhase = 0
-                    android.util.Log.d("GameView", "🔍 ZOOM быстрый возврат при смерти завершен")
-                }
-            } else {
-                // Обычный ZOOM эффект
-                val totalElapsedTime = currentTime - zoomStartTime
-                val progress = (totalElapsedTime / zoomDuration.toFloat()).coerceIn(0f, 1f)
-                
-                // Определяем фазу эффекта
-                if (progress < 0.4f && zoomPhase == 0) {
-                    // Фаза отъезда (первые 40% времени)
-                    val zoomProgress = progress / 0.4f
-                    val easeIn = 1f - (1f - zoomProgress) * (1f - zoomProgress) // Ease-in
-                    
-                    // Вычисляем целевой масштаб для отъезда
-                    val targetScale = zoomMinScale
-                    // Начинаем отъезд от текущего масштаба к целевому
-                    val startScale = if (zoomScale > 1f) 1f else zoomScale
-                    zoomScale = startScale - (startScale - targetScale) * easeIn
-                    
-                } else if (progress >= 0.4f && progress < 1f) {
-                    // Переходим в фазу возврата к нормальному масштабу
-                    zoomPhase = 1
-                    val zoomProgress = (progress - 0.4f) / 0.6f
-                    val easeOut = zoomProgress * zoomProgress // Ease-out
-                    zoomScale = zoomMinScale + (1.0f - zoomMinScale) * easeOut
-                } else if (progress >= 1f) {
-                    // ZOOM эффект завершен
-                    isZoomModeActive = false
-                    zoomScale = 1f
-                    zoomPhase = 0
-                    android.util.Log.d("GameView", "🔍 ZOOM эффект завершен по времени")
-                }
-            }
-            
+        // 3. Масштабируем только игровое поле (используем StickerSystem)
+        if (stickerSystem.isZoomActive()) {
             canvas.save()
-            canvas.scale(stickerSystem.getZoomScale(), stickerSystem.getZoomScale(), zoomCenterX, zoomCenterY)
+            canvas.scale(stickerSystem.getZoomScale(), stickerSystem.getZoomScale(), width / 2f, height / 2f)
         }
 
         // УБИРАЕМ повторное вычисление leftOffset - используем из onSizeChanged
@@ -2797,13 +2742,8 @@ class GameView @JvmOverloads constructor(
             // Останавливаем музыку FLY при смерти
             stopFlyMusic()
             
-            // Быстрый возврат ZOOM при смерти вместо мгновенного отключения
-            if (isZoomModeActive) {
-                isZoomReturningFromDeath = true
-                zoomDeathReturnStartTime = System.currentTimeMillis()
-                // Сохраняем текущий масштаб для плавного возврата
-                android.util.Log.d("GameView", "🔍 ZOOM быстрый возврат при смерти - текущий масштаб: ${stickerSystem.getZoomScale()}")
-            }
+            // Быстрый возврат ZOOM при смерти
+            stickerSystem.stopZoomMode()
             
             // Останавливаем музыку босса при смерти
             if (isBossLevel) {
@@ -7325,10 +7265,10 @@ class GameView @JvmOverloads constructor(
         }
         
         // ПОВЕРХ обычного фона рисуем WEED оверлей (если активен и видим)
-        if ((isWeedModeActive || isWeedFadingOut) && weedOverlayAlpha > 0f) {
+        if (stickerSystem.isWeedActive() && stickerSystem.getWeedOverlayAlpha() > 0f) {
             weedOverlayBitmap?.let { weedBg ->
                 val overlayPaint = Paint().apply {
-                    alpha = (weedOverlayAlpha * 255).toInt().coerceIn(0, 255)
+                    alpha = (stickerSystem.getWeedOverlayAlpha() * 255).toInt().coerceIn(0, 255)
                     isAntiAlias = true
                 }
                 drawRotatingWeedBackground(canvas, weedBg, overlayPaint)
@@ -7495,7 +7435,7 @@ class GameView @JvmOverloads constructor(
         canvas.translate(centerX, centerY)
         
         // Поворачиваем canvas
-        canvas.rotate(weedRotationAngle)
+        canvas.rotate(stickerSystem.getWeedRotationAngle())
         
         // ИСПРАВЛЕНИЕ: Правильное масштабирование для квадратного фона
         // Вычисляем диагональ экрана для полного покрытия при вращении
