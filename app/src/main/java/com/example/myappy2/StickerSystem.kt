@@ -11,7 +11,45 @@ import kotlin.random.Random
 /**
  * Система управления стикерами и их эффектами
  */
+interface BombExplosionListener {
+    fun onBombExploded(row: Int, col: Int, isPlayerOnBomb: Boolean)
+}
+
+interface BioEffectListener {
+    fun onBioEffectActivated()
+}
+
+interface WeedEffectListener {
+    fun onWeedEffectActivated()
+}
+
+interface FlyEffectListener {
+    fun onFlyEffectActivated()
+    fun onFlyEffectStopped()
+}
+
 class StickerSystem(context: Context, private val handler: Handler) : SystemManager(context) {
+    
+    private var bombExplosionListener: BombExplosionListener? = null
+    private var bioEffectListener: BioEffectListener? = null
+    private var weedEffectListener: WeedEffectListener? = null
+    private var flyEffectListener: FlyEffectListener? = null
+    
+    fun setBombExplosionListener(listener: BombExplosionListener) {
+        bombExplosionListener = listener
+    }
+    
+    fun setBioEffectListener(listener: BioEffectListener) {
+        bioEffectListener = listener
+    }
+    
+    fun setWeedEffectListener(listener: WeedEffectListener) {
+        weedEffectListener = listener
+    }
+    
+    fun setFlyEffectListener(listener: FlyEffectListener) {
+        flyEffectListener = listener
+    }
     
     // === АКТИВНЫЕ ЭФФЕКТЫ ===
     private var activeStickerEffects = mutableListOf<ActiveStickerEffect>()
@@ -214,6 +252,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         updatePsiloMode()
         updateAlcoMode()
         updateBioEffect(deltaTime / 1000f)
+        updateBombs()
         updateBombExplosions(deltaTime / 1000f)
         updateDicePopup()
         updateActiveStickerEffects()
@@ -234,29 +273,32 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         
         val currentTime = System.currentTimeMillis()
         
-        // Обновление вращения фона
-        if (currentTime - weedStartTime < weedRotationDuration) {
-            val elapsed = currentTime - weedStartTime
-            weedRotationAngle = (elapsed / weedRotationDuration.toFloat()) * 360f * 2f
-        }
+        // ПЛАВНОЕ ПОСТОЯННОЕ вращение фона (10 градусов в секунду)
+        val elapsed = currentTime - weedStartTime
+        weedRotationAngle = (elapsed / 1000f) * 10f // 10 градусов в секунду = полный оборот за 36 сек
         
         // Логика fade-in и fade-out
         if (isWeedFadingIn) {
-            val elapsed = currentTime - weedFadeStartTime
-            val progress = (elapsed / weedFadeInDuration.toFloat()).coerceIn(0f, 1f)
+            val fadeElapsed = currentTime - weedFadeStartTime
+            val progress = (fadeElapsed / weedFadeInDuration.toFloat()).coerceIn(0f, 1f)
             weedOverlayAlpha = weedMaxAlpha * progress
             
             if (progress >= 1f) {
                 isWeedFadingIn = false
+                // После fade-in остаемся на максимальной прозрачности
+                weedOverlayAlpha = weedMaxAlpha
             }
         } else if (isWeedFadingOut) {
-            val elapsed = currentTime - weedFadeStartTime
-            val progress = (elapsed / weedFadeOutDuration.toFloat()).coerceIn(0f, 1f)
+            val fadeElapsed = currentTime - weedFadeStartTime
+            val progress = (fadeElapsed / weedFadeOutDuration.toFloat()).coerceIn(0f, 1f)
             weedOverlayAlpha = weedMaxAlpha * (1f - progress)
             
             if (progress >= 1f) {
                 stopWeedMode()
             }
+        } else {
+            // В промежуточном состоянии (между fade-in и fade-out) остаемся на максимальной прозрачности
+            weedOverlayAlpha = weedMaxAlpha
         }
     }
     
@@ -415,12 +457,12 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         if (!isBioEffectActive || bioParticles.isEmpty()) return
         
         val paint = Paint().apply {
-            color = Color.GREEN
-            alpha = 150
+            color = Color.GREEN // Простой зелёный цвет
+            isAntiAlias = true
         }
         
         bioParticles.forEach { particle ->
-            paint.alpha = (particle.alpha * 150).toInt()
+            paint.alpha = (particle.alpha * 255).toInt() // Простая прозрачность
             canvas.drawCircle(particle.x, particle.y, particle.size, paint)
         }
     }
@@ -486,6 +528,9 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         isFlyModeActive = true
         flyStartTime = System.currentTimeMillis()
         
+        // Уведомляем GameView о необходимости запустить FLY режим
+        flyEffectListener?.onFlyEffectActivated()
+        
         try {
             flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music).apply {
                 isLooping = true
@@ -494,14 +539,16 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         } catch (e: Exception) {
             android.util.Log.e("StickerSystem", "Ошибка воспроизведения музыки FLY: ${e.message}")
         }
-        
-        android.util.Log.d("StickerSystem", "FLY режим активирован")
     }
     
     fun stopFlyMode() {
         if (!isFlyModeActive) return
         
         isFlyModeActive = false
+        
+        // Уведомляем GameView о необходимости остановить FLY режим
+        flyEffectListener?.onFlyEffectStopped()
+        
         flyMusicPlayer?.let {
             try {
                 it.stop()
@@ -511,17 +558,45 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             }
         }
         flyMusicPlayer = null
+    }
+    
+    /**
+     * Останавливает FLY режим без вызова callback (для прямого вызова из GameView)
+     */
+    fun stopFlyModeDirect() {
+        if (!isFlyModeActive) return
         
-        android.util.Log.d("StickerSystem", "FLY режим остановлен")
+        isFlyModeActive = false
+        
+        // НЕ вызываем callback, чтобы избежать бесконечного цикла
+        
+        flyMusicPlayer?.let {
+            try {
+                it.stop()
+                it.release()
+            } catch (e: Exception) {
+                android.util.Log.e("StickerSystem", "Ошибка остановки музыки FLY: ${e.message}")
+            }
+        }
+        flyMusicPlayer = null
     }
     
     fun activateWeedMode() {
-        if (isWeedModeActive) return
+        android.util.Log.e("StickerSystem", "🌿 WEED АКТИВАЦИЯ ВЫЗВАНА!")
+        if (isWeedModeActive) {
+            android.util.Log.e("StickerSystem", "🌿 WEED УЖЕ АКТИВЕН!")
+            return
+        }
         
+        android.util.Log.e("StickerSystem", "🌿 WEED АКТИВИРУЕТСЯ!")
         isWeedModeActive = true
         weedStartTime = System.currentTimeMillis()
         isWeedFadingIn = true
         weedFadeStartTime = System.currentTimeMillis()
+        weedDuration = 15000L // Устанавливаем базовую длительность
+        
+        // Уведомляем GameView о необходимости загрузить WEED фон
+        weedEffectListener?.onWeedEffectActivated()
         
         try {
             weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music).apply {
@@ -539,8 +614,6 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             android.util.Log.e("StickerSystem", "Ошибка воспроизведения музыки WEED: ${e.message}")
             weedDuration = 10000L
         }
-        
-        android.util.Log.d("StickerSystem", "WEED режим активирован")
     }
     
     fun activatePsiloMode() {
@@ -634,11 +707,9 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             }
         }
         weedSoundPlayer = null
-        
-        android.util.Log.d("StickerSystem", "WEED режим остановлен")
     }
     
-    private fun stopPsiloMode() {
+    fun stopPsiloMode() {
         isPsiloModeActive = false
         psiloIntensity = 0f
         
@@ -674,6 +745,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     }
     
     fun activateZoomMode() {
+        android.util.Log.e("StickerSystem", "🔍 ZOOM АКТИВАЦИЯ ВЫЗВАНА!")
         val currentTime = System.currentTimeMillis()
         
         if (isZoomModeActive && zoomPhase == 0 && zoomScale <= zoomMinScale + 0.01f) {
@@ -694,6 +766,148 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         android.util.Log.d("StickerSystem", "🔍 Активирован стикер ZOOM - масштабирование на 18 секунд!")
     }
     
+    fun activateBioEffect() {
+        android.util.Log.e("StickerSystem", "☢️ BIO АКТИВАЦИЯ ВЫЗВАНА!")
+        isBioEffectActive = true
+        bioEffectStartTime = System.currentTimeMillis()
+        bioEffectDuration = 2500L // КОРОТКОЕ время эффекта (2.5 сек)
+        bioParticles.clear() // Очищаем старые частицы
+        
+        // Создаём едва заметные мелкие частицы по экрану
+        createScreenWideBioEffect()
+        
+        // Уведомляем GameView о необходимости убить врагов
+        bioEffectListener?.onBioEffectActivated()
+        
+        android.util.Log.d("StickerSystem", "☢️ Активирован эффект BIO - едва заметный дым + убийство врагов!")
+    }
+    
+    private fun createScreenWideBioEffect() {
+        val screenParticleCount = 80 // БОЛЬШЕ частиц для заметного туманчика
+        
+        for (i in 0 until screenParticleCount) {
+            val particle = BioParticle(
+                x = kotlin.random.Random.nextFloat() * 1200f, // Случайная позиция по ширине экрана
+                y = kotlin.random.Random.nextFloat() * 2000f, // Случайная позиция по высоте экрана
+                vx = (kotlin.random.Random.nextFloat() - 0.5f) * 8f, // ОЧЕНЬ МЕДЛЕННОЕ движение
+                vy = -2f - kotlin.random.Random.nextFloat() * 6f, // ОЧЕНЬ МЕДЛЕННО вверх
+                alpha = 0.2f + kotlin.random.Random.nextFloat() * 0.3f, // ЗАМЕТНЫЕ (20-50% прозрачности)
+                size = 2f + kotlin.random.Random.nextFloat() * 4f, // МЕЛКИЕ частицы (2-6 пикселей)
+                life = 2500f + kotlin.random.Random.nextFloat() * 2000f, // ДОЛЬШЕ жизнь (2.5-4.5 сек)
+                maxLife = 4500f
+            )
+            
+            bioParticles.add(particle)
+        }
+        
+        android.util.Log.d("StickerSystem", "☢️ Создано ${screenParticleCount} мелких частиц туманчика по экрану")
+    }
+    
+    fun createBioParticlesAroundEnemy(enemyX: Float, enemyY: Float) {
+        val particleCount = 18 // УВЕЛИЧИВАЕМ количество для более плотного облачка
+        // ПРАВИЛЬНО ЦЕНТРИРУЕМ на враге (Enemy.SIZE = 150f)
+        val centerX = enemyX + 150f / 2f 
+        val centerY = enemyY + 150f / 2f 
+        
+        // КОМПАКТНОЕ расстояние разлета - плотное облачко
+        val maxDistance = 35f
+        
+        for (i in 0 until particleCount) {
+            val angle = (i * 360f / particleCount) * (Math.PI / 180f)
+            val distance = 5f + kotlin.random.Random.nextFloat() * maxDistance
+            
+            val particleX = centerX + (distance * kotlin.math.cos(angle)).toFloat()
+            val particleY = centerY + (distance * kotlin.math.sin(angle)).toFloat()
+            
+            val speed = 25f + kotlin.random.Random.nextFloat() * 40f // БЫСТРЫЕ частицы (25-65)
+            val vx = (kotlin.math.cos(angle) * speed).toFloat()
+            val vy = (kotlin.math.sin(angle) * speed).toFloat()
+            
+            val particle = BioParticle(
+                x = particleX,
+                y = particleY,
+                vx = vx,
+                vy = vy,
+                alpha = 0.9f, // ПОВЫШАЕМ прозрачность для более видимого эффекта
+                size = 8f + kotlin.random.Random.nextFloat() * 12f, // УВЕЛИЧИВАЕМ размер (8-20px)
+                life = 1000f + kotlin.random.Random.nextFloat() * 1500f, // УВЕЛИЧИВАЕМ время жизни (1-2.5 сек)
+                maxLife = 2500f
+            )
+            
+            bioParticles.add(particle)
+        }
+        
+        android.util.Log.d("StickerSystem", "☢️ Создано ${particleCount} уплотнённых облачков BIO в центре врага")
+    }
+    
+    fun activateBombMode(playerRow: Int, playerCol: Int) {
+        android.util.Log.e("StickerSystem", "💣 BOMB АКТИВАЦИЯ ВЫЗВАНА!")
+        android.util.Log.e("StickerSystem", "💣 ШАГ 1: Начинаем создание звука")
+        
+        // ЗВУКОВОЙ СИГНАЛ ДЛЯ ОТЛАДКИ
+        try {
+            android.util.Log.e("StickerSystem", "💣 ШАГ 2: Создаём MediaPlayer")
+            val mediaPlayer = android.media.MediaPlayer.create(context, R.raw.bomb_active)
+            android.util.Log.e("StickerSystem", "💣 ШАГ 3: MediaPlayer создан = ${mediaPlayer != null}")
+            mediaPlayer?.start()
+            android.util.Log.e("StickerSystem", "💣 ШАГ 4: Звук запущен")
+            mediaPlayer?.setOnCompletionListener { it.release() }
+        } catch (e: Exception) {
+            android.util.Log.e("StickerSystem", "💣 ОШИБКА ЗВУКА: ${e.message}")
+        }
+        android.util.Log.e("StickerSystem", "💣 ШАГ 5: Получаем время")
+        val currentTime = System.currentTimeMillis()
+        val explosionTime = currentTime + bombExplosionDelay
+        android.util.Log.e("StickerSystem", "💣 ШАГ 6: Время получено: $currentTime")
+        
+        // Создаем бомбу на текущей позиции игрока
+        android.util.Log.e("StickerSystem", "💣 ШАГ 7: Создаём BombData")
+        val bombData = BombData(
+            row = playerRow,
+            col = playerCol,
+            activationTime = currentTime,
+            explosionTime = explosionTime
+        )
+        android.util.Log.e("StickerSystem", "💣 ШАГ 8: BombData создан")
+        
+        activeBombs.add(bombData)
+        android.util.Log.e("StickerSystem", "💣 ШАГ 9: БОМБА ДОБАВЛЕНА В СПИСОК! Позиция [$playerRow, $playerCol], взрыв через ${bombExplosionDelay}мс!")
+    }
+    
+    private fun updateBombs() {
+        if (activeBombs.isNotEmpty()) {
+            android.util.Log.e("StickerSystem", "💣 updateBombs: проверяем ${activeBombs.size} бомб")
+        }
+        val currentTime = System.currentTimeMillis()
+        val bombsToRemove = mutableListOf<BombData>()
+        
+        for (bomb in activeBombs) {
+            val timeLeft = bomb.explosionTime - currentTime
+            android.util.Log.e("StickerSystem", "💣 Бомба [${bomb.row}, ${bomb.col}]: осталось ${timeLeft}мс, isActive=${bomb.isActive}")
+            
+            if (currentTime >= bomb.explosionTime && bomb.isActive) {
+                // Время взрыва наступило
+                android.util.Log.e("StickerSystem", "💣 ВРЕМЯ ВЗРЫВА! Взрываем бомбу [${bomb.row}, ${bomb.col}]")
+                explodeBomb(bomb)
+                bombsToRemove.add(bomb)
+            }
+        }
+        
+        // Удаляем взорвавшиеся бомбы
+        if (bombsToRemove.isNotEmpty()) {
+            android.util.Log.e("StickerSystem", "💣 Удаляем ${bombsToRemove.size} взорвавшихся бомб")
+        }
+        activeBombs.removeAll(bombsToRemove)
+    }
+    
+    private fun explodeBomb(bomb: BombData) {
+        bomb.isActive = false
+        android.util.Log.d("StickerSystem", "💥 БОМБА ВЗОРВАЛАСЬ на позиции [${bomb.row}, ${bomb.col}]!")
+        
+        // Уведомляем GameView о взрыве
+        bombExplosionListener?.onBombExploded(bomb.row, bomb.col, false) // GameView сам проверит игрока
+    }
+    
     fun stopZoomMode() {
         if (isZoomModeActive) {
             isZoomReturningFromDeath = true
@@ -712,10 +926,16 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     fun isBioActive(): Boolean = isBioEffectActive
     
     fun getZoomScale(): Float = zoomScale
+    fun getZoomPhase(): Int = zoomPhase
     fun getPsiloIntensity(): Float = psiloIntensity
     fun getAlcoIntensity(): Float = alcoIntensity
     fun getWeedOverlayAlpha(): Float = weedOverlayAlpha
     fun getWeedRotationAngle(): Float = weedRotationAngle
+    fun getActiveBombs(): List<BombData> = activeBombs
+    fun clearBombs() {
+        activeBombs.clear()
+        android.util.Log.d("StickerSystem", "💣 Все активные бомбы очищены")
+    }
     
     override fun pause() {
         super.pause()
@@ -849,5 +1069,86 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         bombExplosionParticles.clear()
         
         android.util.Log.d("StickerSystem", "Все стикер эффекты сброшены")
+    }
+    
+    /**
+     * Сохраняет состояние PSILO музыки при паузе
+     */
+    fun savePsiloMusicState() {
+        wasPsiloMusicPlaying = psiloMusicPlayer?.isPlaying == true
+        if (wasPsiloMusicPlaying) {
+            psiloMusicPosition = psiloMusicPlayer?.currentPosition ?: 0
+            android.util.Log.d("StickerSystem", "🎵 Сохранена позиция музыки PSILO: ${psiloMusicPosition}мс")
+        }
+    }
+    
+    /**
+     * Восстанавливает состояние PSILO музыки после паузы
+     */
+    fun restorePsiloMusicState() {
+        if (wasPsiloMusicPlaying) {
+            try {
+                if (psiloMusicPlayer == null) {
+                    psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
+                    psiloMusicPlayer?.apply {
+                        isLooping = true
+                        seekTo(psiloMusicPosition)
+                    }
+                }
+                psiloMusicPlayer?.start()
+                android.util.Log.d("StickerSystem", "🎵 Восстановлена музыка PSILO с позиции ${psiloMusicPosition}мс")
+            } catch (e: Exception) {
+                android.util.Log.e("StickerSystem", "Ошибка восстановления музыки PSILO: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Ищет платформу для приземления из FLY по координатам x, y
+     * Возвращает пару (row, col) для приземления
+     */
+    fun landFromFlyMode(
+        x: Float,
+        y: Float,
+        board: Array<Array<Cell>>,
+        rows: Int,
+        cols: Int,
+        leftOffset: Float,
+        offsetY: Float,
+        cellSize: Float
+    ): Pair<Int, Int> {
+        val col = ((x - leftOffset) / cellSize).toInt().coerceIn(0, cols - 1)
+        val row = ((y - offsetY) / cellSize).toInt()
+        var targetRow = row
+        var foundPlatform = false
+        for (r in row until rows) {
+            val cell = board.getOrNull(r)?.getOrNull(col)
+            if (cell?.isPlatform == true) {
+                targetRow = r
+                foundPlatform = true
+                break
+            }
+        }
+        if (!foundPlatform) {
+            for (searchRadius in 1..2) {
+                val searchCols = listOf(col - searchRadius, col + searchRadius).filter { it in 0 until cols }
+                for (searchCol in searchCols) {
+                    for (r in row until rows) {
+                        val cell = board.getOrNull(r)?.getOrNull(searchCol)
+                        if (cell?.isPlatform == true) {
+                            targetRow = r
+                            foundPlatform = true
+                            return targetRow to searchCol
+                        }
+                    }
+                    if (foundPlatform) break
+                }
+                if (foundPlatform) break
+            }
+        } else {
+            return targetRow to col
+        }
+        // Если не нашли — ставим на последнюю строку
+        return (rows - 1) to col.coerceIn(0, cols - 1)
     }
 } 

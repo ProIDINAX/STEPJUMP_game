@@ -131,7 +131,7 @@ class GameView @JvmOverloads constructor(
     private var bombExplosionCenterY = 0f // Центр взрыва Y
     
     // Переменные для стикера FLY
-    private var isFlyModeActive = false // Флаг режима левитации
+    // isFlyModeActive убран - используем stickerSystem.isFlyActive()
     private var flyMusicPlayer: MediaPlayer? = null // Плеер для музыки полета
     private var bossMusicPlayer: MediaPlayer? = null // Плеер для музыки босса
     private var bossMusicPosition: Int = 0 // Позиция воспроизведения музыки босса
@@ -150,6 +150,9 @@ class GameView @JvmOverloads constructor(
     private lateinit var gameRenderer: GameRenderer
     private lateinit var inputHandler: InputHandler
     
+    // === ОТЛАДОЧНЫЕ ПЕРЕМЕННЫЕ ===
+    private var debugStickerCount = 0 // Счётчик активации стикеров
+    
     // Переменные для эффекта масштабирования (ZOOM стикер)
     private var isZoomModeActive = false // Флаг режима масштабирования
     private var zoomStartTime = 0L // Время начала масштабирования
@@ -164,11 +167,11 @@ class GameView @JvmOverloads constructor(
     // Переменные для PSILO эффекта (анаглиф)
     // isPsiloModeActive перенесено в StickerSystem
     // psiloStartTime перенесено в StickerSystem
-    private val psiloDuration = 8000L // Длительность PSILO эффекта (8 секунд основного + 2 секунды fade = 10 секунд общей)
-    private val psiloFadeInDuration = 1000L // Длительность плавного входа (1 секунда)
-    private val psiloFadeOutDuration = 1000L // Длительность плавного выхода (1 секунда)
+    // psiloDuration перенесено в StickerSystem
+    // psiloFadeInDuration перенесено в StickerSystem
+    // psiloFadeOutDuration перенесено в StickerSystem
     // psiloIntensity перенесено в StickerSystem
-    private var psiloMusicPlayer: MediaPlayer? = null // Плеер для музыки PSILO
+    // psiloMusicPlayer перенесено в StickerSystem
     
     // Переменные для ALCO эффекта (неуязвимость)
     // isAlcoModeActive перенесено в StickerSystem
@@ -197,13 +200,13 @@ class GameView @JvmOverloads constructor(
     // Переменные для отслеживания состояния музыки при паузе
     private var wasFlyMusicPlaying = false // Музыка FLY играла до паузы
     private var wasWeedMusicPlaying = false // Музыка WEED играла до паузы
-    private var wasPsiloMusicPlaying = false // Музыка PSILO играла до паузы
+    // wasPsiloMusicPlaying перенесено в StickerSystem
     private var wasAlcoMusicPlaying = false // Музыка ALCO играла до паузы
     
     // Переменные для сохранения позиций музыки при паузе
     private var flyMusicPosition = 0 // Позиция музыки FLY в миллисекундах
     private var weedMusicPosition = 0 // Позиция музыки WEED в миллисекундах
-    private var psiloMusicPosition = 0 // Позиция музыки PSILO в миллисекундах
+    // psiloMusicPosition перенесено в StickerSystem
     private var alcoMusicPosition = 0 // Позиция музыки ALCO в миллисекундах
     
 
@@ -639,6 +642,7 @@ class GameView @JvmOverloads constructor(
 
     // --- Переменные для эффекта WEED (новый overlay-подход) ---
     private var isWeedModeActive = false // Флаг активного эффекта травы
+    private var isLandingFromFly = false // Флаг приземления из FLY режима
     private var weedStartTime = 0L // Время начала эффекта
     private var weedDuration = 0L // Длительность эффекта (определяется длительностью музыки)
     private var weedOverlayBitmap: Bitmap? = null // WEED фон как оверлей
@@ -1405,8 +1409,51 @@ class GameView @JvmOverloads constructor(
             gameRenderer = GameRenderer(context)
             inputHandler = InputHandler(context)
             
+            // Устанавливаем listener для взрывов бомб
+                    stickerSystem.setBombExplosionListener(object : BombExplosionListener {
+            override fun onBombExploded(row: Int, col: Int, isPlayerOnBomb: Boolean) {
+                explodeBomb(BombData(row, col, 0L, 0L))
+            }
+        })
+        
+        stickerSystem.setBioEffectListener(object : BioEffectListener {
+            override fun onBioEffectActivated() {
+                // Убиваем всех активных врагов
+                val activeEnemies = enemyManager.getActiveEnemies()
+                for (enemy in activeEnemies) {
+                    // Создаем частицы пара вокруг каждого врага
+                    stickerSystem.createBioParticlesAroundEnemy(enemy.x, enemy.y + offsetY)
+                    // Деактивируем врага
+                    enemy.isActive = false
+                }
+            }
+        })
+        
+        stickerSystem.setWeedEffectListener(object : WeedEffectListener {
+            override fun onWeedEffectActivated() {
+                // Создаем WEED оверлей, если еще не создан
+                if (weedOverlayBitmap == null && width > 0 && height > 0) {
+                    weedOverlayBitmap = loadWeedPngBackground()
+                }
+            }
+        })
+        
+        stickerSystem.setFlyEffectListener(object : FlyEffectListener {
+            override fun onFlyEffectActivated() {
+                // Вызываем метод активации FLY из GameView (который устанавливает позицию)
+                activateFlyMode()
+            }
+            
+            override fun onFlyEffectStopped() {
+                // Вызываем метод остановки FLY из GameView (который ищет платформу для приземления)
+                stopFlyMode()
+            }
+        })
+            
             // Запускаем инициализацию систем
             stickerSystem.initialize()
+        stickerSystem.activate()
+        android.util.Log.e("GameView", "🔥 STICKEYSYSTEM АКТИВИРОВАН!")
             gameRenderer.initialize(width, height)
             inputHandler.initialize()
             
@@ -1553,6 +1600,9 @@ class GameView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        
+        // 0. ПРИНУДИТЕЛЬНАЯ ОЧИСТКА CANVAS для устранения артефактов
+        canvas.drawColor(Color.BLACK) // Заливаем весь Canvas черным цветом
         
         // 1. Фон (НЕ масштабиру)
         drawBackground(canvas)
@@ -1841,8 +1891,9 @@ class GameView @JvmOverloads constructor(
                 tapCount++
                 if (tapCount >= 3) {
                     // ТРОЙНОЙ ТАП ОБНАРУЖЕН - ОСТАНАВЛИВАЕМ FLY!
-                    android.util.Log.d("GameView", "🚫 ТРОЙНОЙ ТАП В КНОПКАХ ОБНАРУЖЕН - ОСТАНАВЛИВАЕМ FLY!")
-                    stopFlyMode()
+                    android.util.Log.d("GameView", "🔥 ТРОЙНОЙ ТАП: player.x=${player.x}, player.y=${player.y}, playerRow=$playerRow, playerCol=$playerCol")
+                    stopFlyMode() // Вызываем старый метод напрямую
+                    android.util.Log.d("GameView", "🔥 ПОСЛЕ stopFlyMode: player.x=${player.x}, player.y=${player.y}, playerRow=$playerRow, playerCol=$playerCol")
                     tapCount = 0 // Сбрасываем счетчик
                     return // Блокируем дальнейшую обработку
                 }
@@ -1872,11 +1923,13 @@ class GameView @JvmOverloads constructor(
             when {
                 distanceUp <= controlRadius -> {
                     if (lastTappedDirection == Player.Direction.UP && !isFirstTap) {
-                        // Движение вверх по платформе
+                        // Движение вверх по платформе (БЛОКИРОВАНО в FLY режиме)
+                        if (!stickerSystem.isFlyActive()) {
                         val newRow = playerRow - 1
                         if (newRow >= 0 && board.getOrNull(newRow)?.getOrNull(playerCol)?.isPlatform == true) {
                             playerRow = newRow
                             updatePlayerPosition()
+                            }
                         }
                     } else {
                         player.turnUp()
@@ -1886,11 +1939,13 @@ class GameView @JvmOverloads constructor(
                 }
                 distanceDown <= controlRadius -> {
                     if (lastTappedDirection == Player.Direction.DOWN && !isFirstTap) {
-                        // Движение вниз по платформе
+                        // Движение вниз по платформе (БЛОКИРОВАНО в FLY режиме)
+                        if (!stickerSystem.isFlyActive()) {
                         val newRow = playerRow + 1
                         if (newRow < rows && board.getOrNull(newRow)?.getOrNull(playerCol)?.isPlatform == true) {
                             playerRow = newRow
                             updatePlayerPosition()
+                            }
                         }
                     } else {
                         player.turnDown()
@@ -1900,11 +1955,13 @@ class GameView @JvmOverloads constructor(
                 }
                 distanceLeft <= controlRadius -> {
                     if (lastTappedDirection == Player.Direction.LEFT && !isFirstTap) {
-                        // Движение влево по платформе
+                        // Движение влево по платформе (БЛОКИРОВАНО в FLY режиме)
+                        if (!stickerSystem.isFlyActive()) {
                         val newCol = playerCol - 1
                         if (newCol >= 0 && board.getOrNull(playerRow)?.getOrNull(newCol)?.isPlatform == true) {
                             playerCol = newCol
                             updatePlayerPosition()
+                            }
                         }
                     } else {
                         player.turnLeft()
@@ -1914,11 +1971,13 @@ class GameView @JvmOverloads constructor(
                 }
                 distanceRight <= controlRadius -> {
                     if (lastTappedDirection == Player.Direction.RIGHT && !isFirstTap) {
-                        // Движение вправо по платформе
+                        // Движение вправо по платформе (БЛОКИРОВАНО в FLY режиме)
+                        if (!stickerSystem.isFlyActive()) {
                         val newCol = playerCol + 1
                         if (newCol < cols && board.getOrNull(playerRow)?.getOrNull(newCol)?.isPlatform == true) {
                             playerCol = newCol
                             updatePlayerPosition()
+                            }
                         }
                     } else {
                         player.turnRight()
@@ -1927,7 +1986,8 @@ class GameView @JvmOverloads constructor(
                     }
                 }
                 distanceJump <= controlRadius * 1.5f -> { // Увеличиваем радиус проверки для кнопки прыжка
-                    // Прыжок на 2 клетки по направлению взгляда
+                    // Прыжок на 2 клетки по направлению взгляда (БЛОКИРОВАН в FLY режиме)
+                    if (!stickerSystem.isFlyActive()) {
                     var jumpRow = playerRow
                     var jumpCol = playerCol
                     when (player.direction) {
@@ -1943,6 +2003,7 @@ class GameView @JvmOverloads constructor(
                         player.isWalking = false // Отключаем анимацию после прыжка
                         player.walkFrame = 0
                         updatePlayerPosition()
+                        }
                     }
                 }
             }
@@ -2049,7 +2110,7 @@ class GameView @JvmOverloads constructor(
         // Обновляем эффекты стикеров и проверяем столкновения (БЛОКИРОВАНО во время автозавершения)
         if (!isAutoCompleteActive) {
             stickerSystem.update(currentTime - lastUpdateTime) // Обновляем все эффекты стикеров
-            updateBombs() // Обновляем бомбы
+            // updateBombs() // Обновляем бомбы - перенесено в stickerSystem.update()
         
 
             // Старая updateDissolveTransition больше не используется
@@ -2205,7 +2266,6 @@ class GameView @JvmOverloads constructor(
             } else {
                 // В режиме полета персонаж "поднимается" относительно уровня, но его визуальная позиция остается фиксированной
                 playerRow--
-                android.util.Log.d("GameView", "FLY: логическая позиция поднялась на строку $playerRow (визуально персонаж остается на месте)")
                 
                 // В режиме FLY НЕ корректируем flyFixedY - персонаж должен зависать на месте!
                 // flyFixedY остается неизменной до момента активации автозавершения
@@ -2231,7 +2291,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // В режиме полета фиксируем позицию персонажа (зависание)
-        if (stickerSystem.isFlyActive()) {
+        if (stickerSystem.isFlyActive() && !isLandingFromFly) {
             player.x = flyFixedX
             player.y = flyFixedY
         }
@@ -2323,7 +2383,7 @@ class GameView @JvmOverloads constructor(
                     var found = false
                     
                     // Увеличиваем радиус поиска во время фазы возврата (отката камеры)
-                    val searchRadius = if (zoomPhase == 1) 8 else 5
+                    val searchRadius = if (stickerSystem.getZoomPhase() == 1) 8 else 5
                     
                     // Ищем платформу в увеличенном радиусе во время ZOOM
                     for (rowOffset in -searchRadius..searchRadius) {
@@ -2345,7 +2405,7 @@ class GameView @JvmOverloads constructor(
                         playerRow = safeRow
                         playerCol = safeCol
                         updatePlayerPosition()
-                        android.util.Log.d("GameView", "🔍 ZOOM: Игрок спасен от падения, перемещен на ($safeCol, $safeRow), фаза: $zoomPhase")
+                        android.util.Log.d("GameView", "🔍 ZOOM: Игрок спасен от падения, перемещен на ($safeCol, $safeRow), фаза: ${stickerSystem.getZoomPhase()}")
                         return
                     }
                 }
@@ -2737,7 +2797,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // Останавливаем музыку PSILO при смерти
-            stopPsiloMusic()
+        stickerSystem.stopPsiloMode()
             
             // Останавливаем музыку FLY при смерти
             stopFlyMusic()
@@ -2816,7 +2876,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // Останавливаем музыку PSILO при game over
-            stopPsiloMusic()
+        stickerSystem.stopPsiloMode()
             android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при game over")
             
             // Останавливаем музыку FLY при game over
@@ -2954,7 +3014,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // Останавливаем музыку PSILO при респауне
-        stopPsiloMusic()
+        stickerSystem.stopPsiloMode()
         android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при респауне")
         
         // Сбрасываем экраны смерти
@@ -3000,7 +3060,7 @@ class GameView @JvmOverloads constructor(
         isProcessingTap = false
         respawnProtectionFrames = 0 // Сбрасываем защиту
         enemyManager.clear()
-        activeBombs.clear() // Очищаем активные бомбы при перезапуске
+        stickerSystem.clearBombs() // Очищаем активные бомбы при перезапуске
         bombExplosionParticles.clear() // Очищаем частицы взрыва
         isBombExplosionActive = false
         lastUpdateTime = System.currentTimeMillis()
@@ -3136,7 +3196,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // Останавливаем музыку PSILO при сбросе игры
-        stopPsiloMusic()
+        stickerSystem.stopPsiloMode()
         
         // Останавливаем музыку FLY при сбросе игры
         stopFlyMusic()
@@ -3246,7 +3306,7 @@ class GameView @JvmOverloads constructor(
         }
         
         // Останавливаем музыку PSILO в startGameIntro
-        stopPsiloMusic()
+        stickerSystem.stopPsiloMode()
         
         // Останавливаем музыку FLY в startGameIntro
         stopFlyMusic()
@@ -3823,8 +3883,17 @@ class GameView @JvmOverloads constructor(
         board = Array(rows) { row ->
             Array(cols) { col ->
                 when {
-                    // Финальная область (строки 0-13) - все клетки заполнены фиолетовыми платформами БЕЗ дыр
-                    row in 0..13 -> Cell(true, row * cellSize, isFinalPlatform = true, platformType = 0)
+                    // Финальная область (строки 0-13) - чередующиеся платформы: 2 фиолетовые, 2 зеленые, 2 красные
+                    row in 0..13 -> {
+                        val platformType = when (row / 2) {
+                            0, 1 -> 0 // Фиолетовые (строки 0-3)
+                            2, 3 -> 2 // Зеленые (строки 4-7) 
+                            4, 5 -> 1 // Красные (строки 8-11)
+                            6 -> 0    // Фиолетовые (строки 12-13)
+                            else -> 0 // На всякий случай
+                        }
+                        Cell(true, row * cellSize, isFinalPlatform = true, platformType = platformType)
+                    }
                     // Уровень с боссом - сплошные зеленые платформы
                     isBossLevelNow -> Cell(true, row * cellSize, platformType = 2) // 2 = green
                     // Остальные платформы
@@ -4377,6 +4446,7 @@ class GameView @JvmOverloads constructor(
                  
                  // Применяем эффект стикера
                  val effect = sticker.applyEffect()
+         
                  applyStickerEffect(effect)
                  
                  // Помечаем стикер как собранный
@@ -4397,13 +4467,13 @@ class GameView @JvmOverloads constructor(
          val checkRow: Int
          val checkCol: Int
          
-         if (isFlyModeActive) {
+         if (stickerSystem.isFlyActive()) {
              // В FLY режиме определяем клетку под центром персонажа
              val playerCenterX = player.x + player.size / 2
              val playerCenterY = player.y + player.size / 2
              checkRow = ((playerCenterY - offsetY) / cellSize).toInt()
              checkCol = ((playerCenterX - leftOffset) / cellSize).toInt()
-             android.util.Log.d("GameView", "FLY позиция: player.x=${player.x}, player.y=${player.y}, center=($playerCenterX, $playerCenterY)")
+     
          } else {
              // В обычном режиме используем логическую позицию
              checkRow = playerRow
@@ -4417,7 +4487,7 @@ class GameView @JvmOverloads constructor(
          }
          
          val currentCell = board.getOrNull(checkRow)?.getOrNull(checkCol)
-         android.util.Log.d("GameView", "Проверка STAGE END: checkRow=$checkRow, checkCol=$checkCol, isFinalPlatform=${currentCell?.isFinalPlatform}, FLY=$isFlyModeActive")
+ 
          
          if (currentCell?.isFinalPlatform == true) {
              android.util.Log.d("GameView", "🎯 ОБНАРУЖЕНА STAGE END ПЛАТФОРМА! Запускаем автозавершение")
@@ -4441,6 +4511,9 @@ class GameView @JvmOverloads constructor(
       * Применяет эффект стикера к игре
       */
      private fun applyStickerEffect(effect: com.example.myappy2.model.StickerEffect) {
+         debugStickerCount++
+         android.util.Log.e("GameView", "🎯 ПРИМЕНЯЕТСЯ ЭФФЕКТ СТИКЕРА #$debugStickerCount: enableWeedMode=${effect.enableWeedMode}, enableZoomMode=${effect.enableZoomMode}, enableBombMode=${effect.enableBombMode}, disableEnemySpawn=${effect.disableEnemySpawn}, enableAlcoMode=${effect.enableAlcoMode}")
+         
          // Изменение очков
          if (effect.scoreChange != 0) {
              score = maxOf(0, score + effect.scoreChange)
@@ -4507,7 +4580,7 @@ class GameView @JvmOverloads constructor(
          
          // Активация режима WEED
          if (effect.enableWeedMode) {
-             stickerSystem.activateWeedMode()
+            stickerSystem.activateWeedMode()
          }
          
                  // Активация режима масштабирования (ZOOM)
@@ -4541,13 +4614,12 @@ class GameView @JvmOverloads constructor(
                  // Отключение генерации врагов и активация эффекта BIO
         if (effect.disableEnemySpawn) {
             enemyManager.disableSpawning(effect.duration)
-            activateBioEffect() // Активируем эффект зеленого пара
-            android.util.Log.d("GameView", "🛡 BIO стикер: отключена генерация врагов на ${effect.duration}мс и активирован эффект зеленого пара")
+            stickerSystem.activateBioEffect() // Активируем эффект зеленого пара
         }
         
         // Активация режима БОМБА
         if (effect.enableBombMode) {
-            activateBombMode()
+            stickerSystem.activateBombMode(playerRow, playerCol)
         }
      }
 
@@ -4564,7 +4636,7 @@ class GameView @JvmOverloads constructor(
       * Активирует режим левитации
       */
      private fun activateFlyMode() {
-         isFlyModeActive = true
+        // Убрали isFlyModeActive - теперь используем stickerSystem.isFlyActive()
          flyStartTime = System.currentTimeMillis()
          
          // Фиксируем текущую позицию персонажа для зависания
@@ -4587,8 +4659,8 @@ class GameView @JvmOverloads constructor(
              flyAnimationStartTime = System.currentTimeMillis()
          )
          
-         android.util.Log.d("GameView", "Активирован стикер FLY - зависание на позиции ($flyFixedX, $flyFixedY)!")
-         startFlyMusic()
+ 
+         // Музыка полета запускается в StickerSystem автоматически
      }
 
          /**
@@ -4747,11 +4819,14 @@ class GameView @JvmOverloads constructor(
       * Останавливает режим левитации (по тройному тапу)
       */
      private fun stopFlyMode() {
-         if (!isFlyModeActive) return
+        if (!stickerSystem.isFlyActive()) return
          
-         android.util.Log.d("GameView", "🚫 ОСТАНОВКА FLY РЕЖИМА! Ищем ближайшую платформу для приземления")
+        android.util.Log.d("GameView", "🔥 stopFlyMode НАЧАЛО: player.x=${player.x}, player.y=${player.y}, playerRow=$playerRow, playerCol=$playerCol")
+        
+        // Флаг для предотвращения перезаписи позиции в updatePlayerPosition
+        isLandingFromFly = true
          
-         // Определяем текущую позицию игрока в сетке
+         // Определяем текущую позицию игрока в сетке (используем текущие координаты, а не место взлёта)
          val currentCol = ((player.x - leftOffset) / cellSize).toInt().coerceIn(0, cols - 1)
          val currentRow = ((player.y - offsetY) / cellSize).toInt()
          
@@ -4810,11 +4885,9 @@ class GameView @JvmOverloads constructor(
          playerRow = targetRow
          android.util.Log.d("GameView", "🎯 ПРИЗЕМЛЕНИЕ: playerRow=$playerRow, playerCol=$playerCol")
          
-         // Отключаем режим полета
-         isFlyModeActive = false
+                 // Режим полета отключен в StickerSystem через callback
          
-         // Останавливаем музыку полета
-         stopFlyMusic()
+         // Музыка полета останавливается в StickerSystem автоматически
          
          // Восстанавливаем обычную скорость скроллинга
          targetScrollSpeed = baseScrollSpeed
@@ -4840,7 +4913,15 @@ class GameView @JvmOverloads constructor(
          // Очищаем частицы реактивной струи
          jetParticles.clear()
          
-         android.util.Log.d("GameView", "✅ FLY ОСТАНОВЛЕН! Игрок приземлился на позицию ($playerCol, $playerRow) координаты (${player.x}, ${player.y})")
+         // Сбрасываем флаг приземления
+         isLandingFromFly = false
+         
+         // Останавливаем FLY режим в StickerSystem без callback
+         stickerSystem.stopFlyModeDirect()
+         
+         android.util.Log.d("GameView", "🔥 stopFlyMode КОНЕЦ: player.x=${player.x}, player.y=${player.y}, playerRow=$playerRow, playerCol=$playerCol")
+         
+
      }
 
      /**
@@ -4884,46 +4965,7 @@ class GameView @JvmOverloads constructor(
         }
     }
      
-     /**
-      * Запускает музыку PSILO
-      */
-         private fun startPsiloMusic() {
-        try {
-            // Останавливаем предыдущую музыку PSILO
-            stopPsiloMusic()
-            
-            // Сбрасываем позицию при новом запуске
-            psiloMusicPosition = 0
-            
-            psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
-            psiloMusicPlayer?.apply {
-                isLooping = true // Зацикливаем музыку до конца эффекта
-                start()
-                android.util.Log.d("GameView", "Музыка PSILO запущена с начала")
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка запуска музыки PSILO: ${e.message}")
-        }
-    }
      
-     /**
-      * Останавливает музыку PSILO
-      */
-         private fun stopPsiloMusic() {
-        try {
-            psiloMusicPlayer?.apply {
-                if (isPlaying) {
-                    stop()
-                }
-                release()
-            }
-            psiloMusicPlayer = null
-            // НЕ сбрасываем позицию при остановке - она нужна для возобновления
-            android.util.Log.d("GameView", "Музыка PSILO остановлена")
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка остановки музыки PSILO: ${e.message}")
-        }
-    }
     
     /**
      * Запускает музыку ALCO
@@ -5841,7 +5883,7 @@ class GameView @JvmOverloads constructor(
          var baseSpeed = baseScrollSpeed
          
          // В режиме полета увеличиваем базовую скорость в 5 раз
-         if (isFlyModeActive) {
+        if (stickerSystem.isFlyActive()) {
              baseSpeed = flyScrollSpeedMultiplier
          }
          
@@ -5872,8 +5914,8 @@ class GameView @JvmOverloads constructor(
             playerCol = minOf(maxOf(0, playerCol), cols - 1)
         }
         
-        // Проверяем наличие платформы
-        if (!board[playerRow][playerCol].isPlatform) {
+        // Проверяем наличие платформы (пропускаем проверку при приземлении из FLY)
+        if (!board[playerRow][playerCol].isPlatform && !isLandingFromFly) {
             // Если позиция небезопасна, ищем ближайшую безопасную позицию
             var safeRow = playerRow
             var safeCol = playerCol
@@ -6007,7 +6049,7 @@ class GameView @JvmOverloads constructor(
                     val currentTime = System.currentTimeMillis()
                     
                     // Логика тройного тапа для остановки FLY
-                    if (isFlyModeActive) {
+                    if (stickerSystem.isFlyActive()) {
                         if (tapCount == 0 || currentTime - firstTapTime > tripleTapTimeout) {
                             // Первый тап или тайм-аут
                             tapCount = 1
@@ -6016,8 +6058,7 @@ class GameView @JvmOverloads constructor(
                             tapCount++
                             if (tapCount >= 3) {
                                 // ТРОЙНОЙ ТАП ОБНАРУЖЕН - ОСТАНАВЛИВАЕМ FLY!
-                                android.util.Log.d("GameView", "🚫 ТРОЙНОЙ ТАП ОБНАРУЖЕН - ОСТАНАВЛИВАЕМ FLY!")
-                                stopFlyMode()
+                                stopFlyMode() // Вызываем старый метод напрямую
                                 tapCount = 0 // Сбрасываем счетчик
                                 return true // Блокируем дальнейшую обработку
                             }
@@ -6025,7 +6066,7 @@ class GameView @JvmOverloads constructor(
                     }
                     
                     // Проверяем дабл-тап для прыжка ПЕРЕД обработкой свайпов (только если не в FLY)
-                    if (!isFlyModeActive) {
+                    if (!stickerSystem.isFlyActive()) {
                         android.util.Log.d("GameView", "ACTION_DOWN, время с последнего тапа: ${currentTime - lastTapTimeForJump}ms")
                         
                         if (currentTime - lastTapTimeForJump < doubleTapTimeout && lastTapTimeForJump > 0) {
@@ -6134,7 +6175,7 @@ class GameView @JvmOverloads constructor(
             }
             
             // Останавливаем музыку PSILO при завершении уровня
-            stopPsiloMusic()
+        stickerSystem.stopPsiloMode()
             
             // Останавливаем скроллинг для стабильности
             scrollSpeed = 0f
@@ -6348,13 +6389,9 @@ class GameView @JvmOverloads constructor(
             
             stopAllSounds() // Останавливаем звуки при паузе
             
-            // Сохраняем состояние музыки PSILO и останавливаем её
-            wasPsiloMusicPlaying = psiloMusicPlayer?.isPlaying == true
-            if (wasPsiloMusicPlaying) {
-                psiloMusicPosition = psiloMusicPlayer?.currentPosition ?: 0
-                android.util.Log.d("GameView", "🎵 Сохранена позиция музыки PSILO: ${psiloMusicPosition}мс")
-            }
-            stopPsiloMusic()
+                    // Сохраняем состояние музыки PSILO
+        stickerSystem.savePsiloMusicState()
+        stickerSystem.stopPsiloMode()
             
             // Сохраняем состояние музыки FLY и останавливаем её
             wasFlyMusicPlaying = flyMusicPlayer?.isPlaying == true
@@ -6472,23 +6509,8 @@ class GameView @JvmOverloads constructor(
             }
         }
         
-        // Восстанавливаем музыку PSILO если она играла до паузы
-        if (wasPsiloMusicPlaying) {
-            try {
-                if (psiloMusicPlayer == null) {
-                    // Пересоздаем плеер если он был уничтожен
-                    psiloMusicPlayer = MediaPlayer.create(context, R.raw.psilo_music)
-                    psiloMusicPlayer?.apply {
-                        isLooping = true
-                        seekTo(psiloMusicPosition) // Устанавливаем сохраненную позицию
-                    }
-                }
-                psiloMusicPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка PSILO возобновлена после паузы с позиции ${psiloMusicPosition}мс")
-            } catch (e: Exception) {
-                android.util.Log.e("GameView", "Ошибка возобновления музыки PSILO: ${e.message}")
-            }
-        }
+        // Восстанавливаем музыку PSILO
+        stickerSystem.restorePsiloMusicState()
         
         // Восстанавливаем музыку ALCO если она играла до паузы
         if (wasAlcoMusicPlaying) {
@@ -6567,7 +6589,7 @@ class GameView @JvmOverloads constructor(
         
         stopAllSounds()
         stopBossMusic()
-        stopPsiloMusic() // Останавливаем музыку PSILO при выходе в меню
+        stickerSystem.stopPsiloMode() // Останавливаем музыку PSILO при выходе в меню
         stopFlyMusic() // Останавливаем музыку FLY при выходе в меню
         stopWeedSound() // Останавливаем музыку WEED при выходе в меню
         stopAlcoMusic() // Останавливаем музыку ALCO при выходе в меню
@@ -6611,7 +6633,7 @@ class GameView @JvmOverloads constructor(
                         } catch (_: Exception) {}
                         stopAllSounds()
                         stopBossMusic()
-                        stopPsiloMusic() // Останавливаем музыку PSILO при выходе
+                        stickerSystem.stopPsiloMode() // Останавливаем музыку PSILO при выходе
                         stopFlyMusic() // Останавливаем музыку FLY при выходе
                         stopWeedSound() // Останавливаем музыку WEED при выходе
                         stopAlcoMusic() // Останавливаем музыку ALCO при выходе

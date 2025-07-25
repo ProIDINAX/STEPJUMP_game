@@ -70,9 +70,9 @@ data class Sticker(
                 in 74..77 -> StickerType.PSILO           // 4% шанс
                 in 78..80 -> StickerType.ALCO            // 3% шанс
                 in 81..83 -> StickerType.DICE            // 3% шанс
-                in 84..93 -> StickerType.BOMB            // 10% шанс
-                in 94..94 -> StickerType.CAT             // 1% шанс
-                in 95..99 -> if (canGenerateCash) StickerType.CASH else StickerType.JUMP  // 5% шанс CASH (с ограничениями)
+                in 84..94 -> StickerType.BOMB            // 11% шанс
+                in 95..95 -> StickerType.CAT             // 1% шанс
+                in 96..99 -> if (canGenerateCash) StickerType.CASH else StickerType.JUMP  // 4% шанс CASH (с ограничениями)
                 else -> StickerType.JUMP                 // 0% шанс (fallback)
             }.also { stickerType ->
                 // Обновляем счетчики и позиции для редких стикеров
@@ -112,9 +112,9 @@ data class Sticker(
                 in 78..80 -> StickerType.ALCO            // 3% шанс
                 in 81..83 -> StickerType.DICE            // 3% шанс
                 in 84..85 -> StickerType.EXTRA_LIFE      // 2% шанс
-                in 86..95 -> StickerType.BOMB            // 10% шанс
-                in 96..96 -> StickerType.CAT             // 1% шанс
-                in 97..99 -> if (canGenerateCash) StickerType.CASH else StickerType.WEED  // 3% шанс CASH (с ограничениями)
+                in 86..96 -> StickerType.BOMB            // 11% шанс
+                in 97..97 -> StickerType.CAT             // 1% шанс
+                in 98..99 -> if (canGenerateCash) StickerType.CASH else StickerType.WEED  // 2% шанс CASH (с ограничениями)
                 else -> StickerType.WEED                 // 0% шанс (fallback)
             }.also { stickerType ->
                 // Обновляем счетчики и позиции для редких стикеров
