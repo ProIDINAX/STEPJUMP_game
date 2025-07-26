@@ -2910,6 +2910,8 @@ class GameView @JvmOverloads constructor(
 
     // 🎮 НОВАЯ ФУНКЦИЯ: Мини-интро при респауне
     private fun startRespawnIntro() {
+        stickerSystem.reset() // Централизованный сброс всех эффектов
+        
         // Определяем безопасную позицию для респауна
         var safeRow = deathRow
         var safeCol = deathCol
@@ -3002,21 +3004,6 @@ class GameView @JvmOverloads constructor(
         targetScrollSpeed = baseScrollSpeed
         scrollSpeed = baseScrollSpeed
         
-        // Очищаем эффект WEED при респауне
-        if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
-            isWeedModeActive = false
-            isWeedFadingIn = false
-            isWeedFadingOut = false
-            weedOverlayAlpha = 0f
-            weedRotationAngle = 0f
-            stopWeedSound()
-            android.util.Log.d("GameView", "🌿 Режим WEED очищен при респауне")
-        }
-        
-        // Останавливаем музыку PSILO при респауне
-        stickerSystem.stopPsiloMode()
-        android.util.Log.d("GameView", "🎵 Музыка PSILO остановлена при респауне")
-        
         // Сбрасываем экраны смерти
         isDeathCurtainActive = false
         deathCurtainProgress = 0f
@@ -3051,6 +3038,7 @@ class GameView @JvmOverloads constructor(
     }
 
     fun restart() {
+        stickerSystem.reset() // Централизованный сброс всех эффектов
         isGameOver = false
         score = 0
         lastLifeBonusScore = 0 // Сбрасываем счётчик бонусных жизней
@@ -3064,27 +3052,6 @@ class GameView @JvmOverloads constructor(
         bombExplosionParticles.clear() // Очищаем частицы взрыва
         isBombExplosionActive = false
         lastUpdateTime = System.currentTimeMillis()
-        
-        // Очищаем эффект WEED при перезапуске игры
-        if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
-            isWeedModeActive = false
-            isWeedFadingIn = false
-            isWeedFadingOut = false
-            weedOverlayAlpha = 0f
-            weedRotationAngle = 0f
-            stopWeedSound()
-            android.util.Log.d("GameView", "🌿 Режим WEED очищен при перезапуске")
-        }
-        
-        // Очищаем эффект ZOOM при перезапуске игры
-        if (isZoomModeActive || isZoomReturningFromDeath) {
-            isZoomModeActive = false
-            isZoomReturningFromDeath = false
-            zoomScale = 1f
-            zoomPhase = 0
-            zoomEndTime = 0L
-            android.util.Log.d("GameView", "🔍 Режим ZOOM очищен при перезапуске")
-        }
         
         initializeBoard(cellSize)
     }
@@ -3124,6 +3091,7 @@ class GameView @JvmOverloads constructor(
     }
 
     fun resetGame() {
+        stickerSystem.reset() // Централизованный сброс всех эффектов
         score = 0
         lastLifeBonusScore = 0 // Сбрасываем счётчик бонусных жизней
         // minReachedRow удалена
@@ -3154,68 +3122,7 @@ class GameView @JvmOverloads constructor(
         isBombExplosionActive = false
         lastUpdateTime = System.currentTimeMillis()
         
-        // Очищаем эффект WEED при перезапуске игры
-        if (isWeedModeActive || isWeedFadingOut || isWeedFadingIn) {
-            isWeedModeActive = false
-            isWeedFadingIn = false
-            isWeedFadingOut = false
-            weedOverlayAlpha = 0f
-            weedRotationAngle = 0f
-            stopWeedSound()
-            android.util.Log.d("GameView", "🌿 Режим WEED очищен при перезапуске")
-        }
-        
-        // Очищаем эффект ZOOM при сбросе игры
-        if (isZoomModeActive || isZoomReturningFromDeath) {
-            isZoomModeActive = false
-            isZoomReturningFromDeath = false
-            zoomScale = 1f
-            zoomPhase = 0
-            zoomEndTime = 0L
-            android.util.Log.d("GameView", "🔍 Режим ZOOM очищен при сбросе игры")
-        }
-        
-        // ПОЛНАЯ ОЧИСТКА режима полета
-        if (stickerSystem.isFlyActive()) {
-            stickerSystem.stopFlyMode()
-            stopFlyMusic()
-            android.util.Log.d("GameView", "FLY режим принудительно отключен при сбросе игры")
-        }
-        hasFlyGenerated = false
-        shouldActivateFly = false
-        
-        // ПОЛНАЯ ОЧИСТКА эффекта WEED (новый overlay-подход)
-        if (isWeedModeActive || isWeedFadingIn || isWeedFadingOut) {
-            isWeedModeActive = false
-            isWeedFadingIn = false
-            isWeedFadingOut = false
-            weedOverlayAlpha = 0f
-            weedRotationAngle = 0f
-            stopWeedSound()
-            android.util.Log.d("GameView", "WEED эффект принудительно отключен при сбросе игры")
-        }
-        
-        // Останавливаем музыку PSILO при сбросе игры
-        stickerSystem.stopPsiloMode()
-        
-        // Останавливаем музыку FLY при сбросе игры
-        stopFlyMusic()
-        
-        // Очищаем WEED оверлей
-        weedOverlayBitmap?.recycle()
-        weedOverlayBitmap = null
-        
-        // Старый Dissolve больше не используется
-        
-        // Сбрасываем вращение WEED фона
-        weedRotationAngle = 0f
-        
-        // Сбрасываем все флаги анимаций
-        isPlayerTransferActive = false
-        isCurtainActive = false
-        curtainProgress = 0f
-        
-        // 🎮 Сбрасываем экран GAME OVER
+        // Сбрасываем экран GAME OVER
         isGameOverScreenActive = false
         gameOverSoundPlayed = false
         gameOverPlayer?.release()
@@ -3285,57 +3192,17 @@ class GameView @JvmOverloads constructor(
         // Инициализируем SoundPool для игровых звуков
         initGameSoundPool()
         
-        // ПОЛНАЯ ОЧИСТКА режима полета
-        if (stickerSystem.isFlyActive()) {
-            stickerSystem.stopFlyMode()
-            stopFlyMusic()
-            android.util.Log.d("GameView", "FLY режим принудительно отключен в startGameIntro")
-        }
-        hasFlyGenerated = false
-        shouldActivateFly = false
-        
-        // ПОЛНАЯ ОЧИСТКА эффекта WEED (новый overlay-подход)
-        if (isWeedModeActive || isWeedFadingIn || isWeedFadingOut) {
-            isWeedModeActive = false
-            isWeedFadingIn = false
-            isWeedFadingOut = false
-            weedOverlayAlpha = 0f
-            weedRotationAngle = 0f
-            stopWeedSound()
-            android.util.Log.d("GameView", "WEED эффект принудительно отключен в startGameIntro")
-        }
-        
-        // Останавливаем музыку PSILO в startGameIntro
-        stickerSystem.stopPsiloMode()
-        
-        // Останавливаем музыку FLY в startGameIntro
-        stopFlyMusic()
-        
         // Очищаем WEED оверлей
         weedOverlayBitmap?.recycle()
         weedOverlayBitmap = null
         
-        // Старый Dissolve больше не используется
-        
         // Сбрасываем вращение WEED фона
         weedRotationAngle = 0f
-        
-        // Очищаем все активные эффекты стикеров
-        activeStickerEffects.clear()
-        hasJumpSticker = false
-        jumpStickerMessageStartTime = 0L
         
         // Сбрасываем все флаги анимаций
         isPlayerTransferActive = false
         isCurtainActive = false
         curtainProgress = 0f
-        
-        // Сбрасываем автозавершение через STAGE END
-        isAutoCompleteActive = false
-        scoreAnimationActive = false // Сбрасываем анимацию очков
-        visualScore = 0 // Сбрасываем визуальный счетчик
-        scorePlayer?.release()
-        scorePlayer = null
         
         // Сбрасываем состояние игры
         score = 0
@@ -3545,7 +3412,6 @@ class GameView @JvmOverloads constructor(
     fun handleJumpButton() {
         if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
         
-
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
         isProcessingTap = true
@@ -3883,17 +3749,24 @@ class GameView @JvmOverloads constructor(
         board = Array(rows) { row ->
             Array(cols) { col ->
                 when {
-                    // Финальная область (строки 0-13) - чередующиеся платформы: 2 фиолетовые, 2 зеленые, 2 красные (снизу вверх)
+                    // Финальная область (строки 0-13) - чередующиеся платформы: 1 фиолетовая, 1 зеленая, 1 красная (снизу вверх)
                     row in 0..13 -> {
                         val platformType = when (row) {
-                            in 0..1 -> 1   // Красные (строки 0-1) - сверху
-                            in 2..3 -> 2   // Зеленые (строки 2-3) - середина
-                            in 4..5 -> 0   // Фиолетовые (строки 4-5) - снизу
-                            in 6..7 -> 1   // Красные (строки 6-7) - сверху
-                            in 8..9 -> 2   // Зеленые (строки 8-9) - середина
-                            in 10..11 -> 0 // Фиолетовые (строки 10-11) - снизу
-                            in 12..13 -> 0 // Фиолетовые (строки 12-13) - самый низ
-                            else -> 0      // На всякий случай
+                            0 -> 1   // Красная (строка 0) - самый верх
+                            1 -> 2   // Зеленая (строка 1)
+                            2 -> 0   // Фиолетовая (строка 2)
+                            3 -> 1   // Красная (строка 3)
+                            4 -> 2   // Зеленая (строка 4)
+                            5 -> 0   // Фиолетовая (строка 5)
+                            6 -> 1   // Красная (строка 6)
+                            7 -> 2   // Зеленая (строка 7)
+                            8 -> 0   // Фиолетовая (строка 8)
+                            9 -> 1   // Красная (строка 9)
+                            10 -> 2  // Зеленая (строка 10)
+                            11 -> 0  // Фиолетовая (строка 11)
+                            12 -> 1  // Красная (строка 12)
+                            13 -> 0  // Фиолетовая (строка 13) - самый низ
+                            else -> 0 // На всякий случай
                         }
                         Cell(true, row * cellSize, isFinalPlatform = true, platformType = platformType)
                     }
@@ -3930,11 +3803,12 @@ class GameView @JvmOverloads constructor(
                 val platformCount = (2..4).random() // Уменьшаем количество платформ для разряженности
                 val positions = (0 until cols).toMutableList()
                 positions.shuffle()
+                // Определяем цвет для всей линии (чередуем: красная, зеленая, красная, зеленая...)
+                val lineType = if ((row - 14) % 2 == 0) 1 else 2 // 1=red, 2=green
                 for (i in 0 until platformCount) {
                     if (positions.isNotEmpty()) {
                         val col = positions.removeAt(0)
-                        val type = (1..2).random() // 1=red, 2=green
-                        board[row][col] = Cell(true, row * cellSize, platformType = type)
+                        board[row][col] = Cell(true, row * cellSize, platformType = lineType)
                     }
                 }
             }
@@ -5642,7 +5516,7 @@ class GameView @JvmOverloads constructor(
             speedStickerSoundId = gameSoundPool?.load(context, R.raw.speed, 1) ?: 0
             lifeStickerSoundId = gameSoundPool?.load(context, R.raw.life, 1) ?: 0
             catStickerSoundId = gameSoundPool?.load(context, R.raw.cat, 1) ?: 0
-            cashStickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0 // Пока используем стандартный звук
+            cashStickerSoundId = gameSoundPool?.load(context, R.raw.cash, 1) ?: 0
             luckStickerSoundId = gameSoundPool?.load(context, R.raw.sticker, 1) ?: 0 // Пока используем стандартный звук
             diceStickerSoundId = gameSoundPool?.load(context, R.raw.dice, 1) ?: 0
             jumpSoundId = gameSoundPool?.load(context, R.raw.jump, 1) ?: 0
@@ -6392,9 +6266,9 @@ class GameView @JvmOverloads constructor(
             
             stopAllSounds() // Останавливаем звуки при паузе
             
-                    // Сохраняем состояние музыки PSILO
-        stickerSystem.savePsiloMusicState()
-        stickerSystem.stopPsiloMode()
+            // Сохраняем состояние музыки PSILO
+            stickerSystem.savePsiloMusicState()
+            stickerSystem.stopPsiloMode()
             
             // Сохраняем состояние музыки FLY и останавливаем её
             wasFlyMusicPlaying = flyMusicPlayer?.isPlaying == true
@@ -6476,62 +6350,62 @@ class GameView @JvmOverloads constructor(
                 }
             }
             
-                    // Восстанавливаем музыку FLY если она играла до паузы
-        if (wasFlyMusicPlaying) {
-            try {
-                if (flyMusicPlayer == null) {
-                    // Пересоздаем плеер если он был уничтожен
-                    flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
-                    flyMusicPlayer?.apply {
-                        isLooping = true
-                        seekTo(flyMusicPosition) // Устанавливаем сохраненную позицию
+            // Восстанавливаем музыку FLY если она играла до паузы
+            if (wasFlyMusicPlaying) {
+                try {
+                    if (flyMusicPlayer == null) {
+                        // Пересоздаем плеер если он был уничтожен
+                        flyMusicPlayer = MediaPlayer.create(context, R.raw.fly_music)
+                        flyMusicPlayer?.apply {
+                            isLooping = true
+                            seekTo(flyMusicPosition) // Устанавливаем сохраненную позицию
+                        }
                     }
+                    flyMusicPlayer?.start()
+                    android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы с позиции ${flyMusicPosition}мс")
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка возобновления музыки FLY: ${e.message}")
                 }
-                flyMusicPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка FLY возобновлена после паузы с позиции ${flyMusicPosition}мс")
-            } catch (e: Exception) {
-                android.util.Log.e("GameView", "Ошибка возобновления музыки FLY: ${e.message}")
             }
-        }
-        
-        // Восстанавливаем музыку WEED если она играла до паузы
-        if (wasWeedMusicPlaying) {
-            try {
-                if (weedSoundPlayer == null) {
-                    // Пересоздаем плеер если он был уничтожен
-                    weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
-                    weedSoundPlayer?.apply {
-                        isLooping = true
-                        seekTo(weedMusicPosition) // Устанавливаем сохраненную позицию
+            
+            // Восстанавливаем музыку WEED если она играла до паузы
+            if (wasWeedMusicPlaying) {
+                try {
+                    if (weedSoundPlayer == null) {
+                        // Пересоздаем плеер если он был уничтожен
+                        weedSoundPlayer = MediaPlayer.create(context, R.raw.weed_music)
+                        weedSoundPlayer?.apply {
+                            isLooping = true
+                            seekTo(weedMusicPosition) // Устанавливаем сохраненную позицию
+                        }
                     }
+                    weedSoundPlayer?.start()
+                    android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы с позиции ${weedMusicPosition}мс")
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка возобновления музыки WEED: ${e.message}")
                 }
-                weedSoundPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка WEED возобновлена после паузы с позиции ${weedMusicPosition}мс")
-            } catch (e: Exception) {
-                android.util.Log.e("GameView", "Ошибка возобновления музыки WEED: ${e.message}")
             }
-        }
-        
-        // Восстанавливаем музыку PSILO
-        stickerSystem.restorePsiloMusicState()
-        
-        // Восстанавливаем музыку ALCO если она играла до паузы
-        if (wasAlcoMusicPlaying) {
-            try {
-                if (alcoMusicPlayer == null) {
-                    // Пересоздаем плеер если он был уничтожен
-                    alcoMusicPlayer = MediaPlayer.create(context, R.raw.alco_music)
-                    alcoMusicPlayer?.apply {
-                        isLooping = true
-                        seekTo(alcoMusicPosition) // Устанавливаем сохраненную позицию
+            
+            // Восстанавливаем музыку PSILO
+            stickerSystem.restorePsiloMusicState()
+            
+            // Восстанавливаем музыку ALCO если она играла до паузы
+            if (wasAlcoMusicPlaying) {
+                try {
+                    if (alcoMusicPlayer == null) {
+                        // Пересоздаем плеер если он был уничтожен
+                        alcoMusicPlayer = MediaPlayer.create(context, R.raw.alco_music)
+                        alcoMusicPlayer?.apply {
+                            isLooping = true
+                            seekTo(alcoMusicPosition) // Устанавливаем сохраненную позицию
+                        }
                     }
+                    alcoMusicPlayer?.start()
+                    android.util.Log.d("GameView", "🎵 Музыка ALCO возобновлена после паузы с позиции ${alcoMusicPosition}мс")
+                } catch (e: Exception) {
+                    android.util.Log.e("GameView", "Ошибка возобновления музыки ALCO: ${e.message}")
                 }
-                alcoMusicPlayer?.start()
-                android.util.Log.d("GameView", "🎵 Музыка ALCO возобновлена после паузы с позиции ${alcoMusicPosition}мс")
-            } catch (e: Exception) {
-                android.util.Log.e("GameView", "Ошибка возобновления музыки ALCO: ${e.message}")
             }
-        }
             
             // Специальная обработка для паузы во время анимации смерти
             if (isDeathAnimationActive) {
@@ -7379,7 +7253,7 @@ class GameView @JvmOverloads constructor(
                 Color.argb(alpha, 255, 215, 0), // Золотистый в центре
                 Color.argb(alpha, 255, 165, 0), // Оранжевый
                 Color.argb(alpha, 255, 140, 0), // Темно-оранжевый
-                Color.argb(alpha / 2, 255, 100, 0), // Еще темнее
+                Color.argb(alpha, 255, 100, 0), // Еще темнее
                 Color.TRANSPARENT // Прозрачный по краям
             ),
             floatArrayOf(0f, 0.2f, 0.5f, 0.8f, 1f),

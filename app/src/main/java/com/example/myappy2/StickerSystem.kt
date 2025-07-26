@@ -1062,8 +1062,14 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         if (isWeedModeActive) stopWeedMode()
         if (isPsiloModeActive) stopPsiloMode()
         if (isAlcoModeActive) stopAlcoMode()
-        // Zoom эффект пока не в StickerSystem
-        
+        if (isZoomModeActive || isZoomReturningFromDeath) {
+            isZoomModeActive = false
+            isZoomReturningFromDeath = false
+            zoomScale = 1f
+            zoomPhase = 0
+            zoomEndTime = 0L
+            android.util.Log.d("StickerSystem", "🔍 ZOOM эффект сброшен через reset()")
+        }
         // Очищаем все состояния
         bioEffectStartTime = 0L
         bombExplosionParticles.clear()
