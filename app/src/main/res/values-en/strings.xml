@@ -58,4 +58,21 @@
     <string name="confirm_exit_title">Exit to menu?</string>
     <string name="confirm_exit_message">Current progress will be lost. Are you sure you want to exit to the menu?</string>
     <string name="stay">Stay</string>
+    
+    <!-- Sticker names for DICE -->
+    <string name="sticker_bonus">BONUS</string>
+    <string name="sticker_fruit">FRUIT</string>
+    <string name="sticker_life">LIFE</string>
+    <string name="sticker_cat">CAT</string>
+    <string name="sticker_cash">CASH</string>
+    <string name="sticker_luck">LUCK</string>
+    <string name="sticker_speed">SPEED</string>
+    <string name="sticker_weed">WEED</string>
+    <string name="sticker_jump">JUMP</string>
+    <string name="sticker_fly">FLY</string>
+    <string name="sticker_zoom">ZOOM</string>
+    <string name="sticker_psilo">PSILO</string>
+    <string name="sticker_alco">ALCO</string>
+    <string name="sticker_bio">BIO</string>
+    <string name="sticker_bomb">BOMB</string>
 </resources> 

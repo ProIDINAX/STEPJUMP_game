@@ -58,4 +58,21 @@
     <string name="confirm_exit_title">Выйти в меню?</string>
     <string name="confirm_exit_message">Текущий прогресс будет потерян. Вы уверены, что хотите выйти в меню?</string>
     <string name="stay">Остаться</string>
+    
+    <!-- Названия стикеров для DICE -->
+    <string name="sticker_bonus">БОНУС</string>
+    <string name="sticker_fruit">ФРУКТ</string>
+    <string name="sticker_life">ЖИЗНЬ</string>
+    <string name="sticker_cat">КОТ</string>
+    <string name="sticker_cash">ДЕНЬГИ</string>
+    <string name="sticker_luck">УДАЧА</string>
+    <string name="sticker_speed">УСКОРЕНИЕ</string>
+    <string name="sticker_weed">ТРАВА</string>
+    <string name="sticker_jump">ПРЫЖОК</string>
+    <string name="sticker_fly">ПОЛЕТ</string>
+    <string name="sticker_zoom">ЗУМ</string>
+    <string name="sticker_psilo">ПСИЛО</string>
+    <string name="sticker_alco">АЛКО</string>
+    <string name="sticker_bio">БИО</string>
+    <string name="sticker_bomb">БОМБА</string>
 </resources>

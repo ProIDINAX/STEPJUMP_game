@@ -38,8 +38,15 @@ class MainActivity : AppCompatActivity() {
     private var buttonSoundPlayer: MediaPlayer? = null
     private val firebaseManager = FirebaseManager()
     
+    // Переменные для сохранения состояния игры
+    private var wasGameActive = false
+    private var wasGamePaused = false
+    
     companion object {
         private const val SETTINGS_REQUEST_CODE = 1001
+        private const val PREFS_NAME = "game_state"
+        private const val KEY_WAS_GAME_ACTIVE = "was_game_active"
+        private const val KEY_WAS_GAME_PAUSED = "was_game_paused"
     }
     
     // 🔊 Функция для воспроизведения звука нажатия кнопки меню
@@ -120,6 +127,9 @@ class MainActivity : AppCompatActivity() {
             // 🎵 Останавливаем музыку меню при запуске игры
             stopMenuMusic()
             
+            // Очищаем предыдущее состояние игры при начале новой игры
+            clearGameState()
+            
             // Сначала запускаем анимацию шторок поверх меню
             animateStartCurtain {
                 // После шторок скрываем меню, показываем GameView и запускаем интро
@@ -188,6 +198,8 @@ class MainActivity : AppCompatActivity() {
                             gameView.visibility = View.GONE
                             binding.root.findViewById<View>(R.id.menuLayout).visibility = View.VISIBLE
                             binding.root.findViewById<View>(R.id.gameControls).visibility = View.GONE
+                            // Очищаем сохраненное состояние игры
+                            clearGameState()
                             // 🎵 Запускаем музыку меню при возврате
                             startMenuMusic()
                         }
@@ -244,6 +256,9 @@ class MainActivity : AppCompatActivity() {
                 
                 // Сбрасываем игру для следующего запуска
                 gameView.resetGame()
+                
+                // Очищаем сохраненное состояние игры
+                clearGameState()
                 
                 // 🎵 Запускаем музыку меню при возврате после game over
                 startMenuMusic()
@@ -550,6 +565,20 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         // Останавливаем музыку меню при сворачивании приложения
         stopMenuMusic()
+        
+        // Сохраняем состояние игры перед паузой
+        wasGameActive = gameView.visibility == View.VISIBLE
+        wasGamePaused = gameView.isPaused
+        
+        android.util.Log.d("MainActivity", "onPause: wasGameActive=$wasGameActive, wasGamePaused=$wasGamePaused")
+        
+        // Сохраняем состояние в SharedPreferences
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(KEY_WAS_GAME_ACTIVE, wasGameActive)
+            .putBoolean(KEY_WAS_GAME_PAUSED, wasGamePaused)
+            .apply()
+        
         // Автоматически ставим игру на паузу при сворачивании (например, при нажатии кнопки питания)
         if (gameView.visibility == View.VISIBLE) {
             gameView.pauseGame()
@@ -558,9 +587,28 @@ class MainActivity : AppCompatActivity() {
     
     override fun onResume() {
         super.onResume()
-        // Возобновляем музыку меню если мы в меню
-        if (binding.root.findViewById<View>(R.id.menuLayout).visibility == View.VISIBLE) {
-            startMenuMusic()
+        
+        // Восстанавливаем состояние игры из SharedPreferences
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        wasGameActive = prefs.getBoolean(KEY_WAS_GAME_ACTIVE, false)
+        wasGamePaused = prefs.getBoolean(KEY_WAS_GAME_PAUSED, false)
+        
+        android.util.Log.d("MainActivity", "onResume: wasGameActive=$wasGameActive, wasGamePaused=$wasGamePaused")
+        
+        // Если игра была активна, восстанавливаем её состояние
+        if (wasGameActive) {
+            android.util.Log.d("MainActivity", "Восстанавливаем состояние игры")
+            // Показываем игру и скрываем меню
+            binding.root.findViewById<View>(R.id.menuLayout).visibility = View.GONE
+            binding.root.findViewById<View>(R.id.gameView).visibility = View.VISIBLE
+            
+            // Игра была поставлена на паузу в onPause, поэтому всегда возобновляем её
+            gameView.resumeGame()
+        } else {
+            // Возобновляем музыку меню если мы в меню
+            if (binding.root.findViewById<View>(R.id.menuLayout).visibility == View.VISIBLE) {
+                startMenuMusic()
+            }
         }
         
         // Обновляем тексты кнопок при возвращении в приложение (например, после смены языка)
@@ -582,6 +630,20 @@ class MainActivity : AppCompatActivity() {
         buttonSoundPlayer?.release()
         buttonSoundPlayer = null
         gameView.stopAllSounds()
+    }
+
+    /**
+     * Очищает сохраненное состояние игры
+     */
+    private fun clearGameState() {
+        android.util.Log.d("MainActivity", "Очищаем сохраненное состояние игры")
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(KEY_WAS_GAME_ACTIVE, false)
+            .putBoolean(KEY_WAS_GAME_PAUSED, false)
+            .apply()
+        wasGameActive = false
+        wasGamePaused = false
     }
 
     /**

@@ -94,7 +94,8 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     private var zoomReturnScale = 0.7f
     private var isZoomReturningFromDeath = false
     private var zoomDeathReturnStartTime = 0L
-    private val zoomDeathReturnDuration = 1000L
+    private var zoomDeathReturnStartScale = 1f // Добавляем начальный масштаб для возврата
+    private val zoomDeathReturnDuration = 500L // Быстрый возврат за 500мс
     
     // === PSILO ЭФФЕКТ ===
     private var isPsiloModeActive = false
@@ -179,7 +180,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     )
     
     /**
-     * Частица взрыва бомбы
+     * Частица взрыва бомбы (огненная)
      */
     data class BombExplosionParticle(
         var x: Float,
@@ -190,27 +191,40 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         var scale: Float = 1f,
         var color: Int = Color.rgb(255, 165, 0),
         var lifeTime: Float = 0f,
-        var maxLifeTime: Float = (1.5f + Math.random() * 1.5f).toFloat(),
-        var gravity: Float = 30f
+        var maxLifeTime: Float = (0.8f + Math.random() * 0.8f).toFloat(), // Уменьшили время жизни
+        var gravity: Float = -50f, // Отрицательная гравитация - частицы поднимаются вверх
+        var flickerPhase: Float = 0f // Фаза мерцания для огненного эффекта
     ) {
         fun update(deltaTime: Float) {
+            // Огненные частицы разлетаются во все стороны
             velocityY += gravity * deltaTime
+            velocityX += (kotlin.random.Random.nextFloat() - 0.5f) * 15f * deltaTime // Небольшое случайное движение
+            
             x += velocityX * deltaTime
             y += velocityY * deltaTime
             lifeTime += deltaTime
             
+            // Мерцание огня
+            flickerPhase += deltaTime * 15f
+            val flicker = 0.7f + 0.3f * kotlin.math.sin(flickerPhase)
+            
             val lifeProgress = lifeTime / maxLifeTime
-            if (lifeProgress > 0.7f) {
-                val fadeProgress = (lifeProgress - 0.7f) / 0.3f
-                alpha = (1f - fadeProgress).coerceIn(0f, 1f)
+            if (lifeProgress > 0.5f) {
+                val fadeProgress = (lifeProgress - 0.5f) / 0.5f
+                alpha = (1f - fadeProgress).coerceIn(0f, 1f) * flicker
+            } else {
+                alpha = flicker
             }
             
-            scale -= 0.1f * deltaTime
-            velocityX *= 0.99f
-            velocityY *= 0.99f
+            // Постепенное уменьшение размера
+            scale = (1f - lifeProgress * 0.5f).coerceIn(0.1f, 1f)
+            
+            // Замедление движения
+            velocityX *= 0.95f
+            velocityY *= 0.95f
         }
         
-        fun isActive(): Boolean = alpha > 0f && scale > 0f && lifeTime < maxLifeTime
+        fun isActive(): Boolean = alpha > 0f && scale > 0.1f && lifeTime < maxLifeTime
     }
     
     /**
@@ -302,45 +316,54 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         }
     }
     
+    private fun updateZoomReturnAnimation() {
+        val currentTime = System.currentTimeMillis()
+        val elapsed = currentTime - zoomDeathReturnStartTime
+        val progress = (elapsed / zoomDeathReturnDuration.toFloat()).coerceIn(0f, 1f)
+        // Более плавная анимация возврата
+        val easeOut = 1f - (1f - progress) * (1f - progress) * (1f - progress)
+        
+        zoomScale = zoomDeathReturnStartScale + (1f - zoomDeathReturnStartScale) * easeOut
+        
+        if (progress >= 1f) {
+            isZoomReturningFromDeath = false
+            isZoomModeActive = false
+            zoomScale = 1f
+            zoomPhase = 0
+        }
+    }
+    
     private fun updateZoomMode() {
-        if (!isZoomModeActive && !isZoomReturningFromDeath) return
+        if (!isZoomModeActive && !isZoomReturningFromDeath) {
+            return
+        }
         
         val currentTime = System.currentTimeMillis()
         
         if (isZoomReturningFromDeath) {
-            val elapsed = currentTime - zoomDeathReturnStartTime
-            val progress = (elapsed / zoomDeathReturnDuration.toFloat()).coerceIn(0f, 1f)
-            val easeOut = 1f - (1f - progress) * (1f - progress)
-            
-            val startScale = zoomScale
-            zoomScale = startScale + (1f - startScale) * easeOut
-            
-            if (progress >= 1f) {
-                isZoomReturningFromDeath = false
-                isZoomModeActive = false
-                zoomScale = 1f
-                zoomPhase = 0
-            }
-        } else {
-            val totalElapsedTime = currentTime - zoomStartTime
-            val progress = (totalElapsedTime / zoomDuration.toFloat()).coerceIn(0f, 1f)
-            
-            if (progress < 0.4f && zoomPhase == 0) {
-                val zoomProgress = progress / 0.4f
-                val easeIn = 1f - (1f - zoomProgress) * (1f - zoomProgress)
-                val targetScale = zoomMinScale
-                val startScale = if (zoomScale > 1f) 1f else zoomScale
-                zoomScale = startScale - (startScale - targetScale) * easeIn
-            } else if (progress >= 0.4f && progress < 1f) {
-                zoomPhase = 1
-                val zoomProgress = (progress - 0.4f) / 0.6f
-                val easeOut = zoomProgress * zoomProgress
-                zoomScale = zoomMinScale + (1.0f - zoomMinScale) * easeOut
-            } else if (progress >= 1f) {
-                isZoomModeActive = false
-                zoomScale = 1f
-                zoomPhase = 0
-            }
+            updateZoomReturnAnimation()
+            return // ВАЖНО: выходим здесь, не выполняем обычную логику ZOOM
+        }
+        
+        // Обычная логика ZOOM (только если НЕ возвращаемся от смерти)
+        val totalElapsedTime = currentTime - zoomStartTime
+        val progress = (totalElapsedTime / zoomDuration.toFloat()).coerceIn(0f, 1f)
+        
+        if (progress < 0.4f && zoomPhase == 0) {
+            val zoomProgress = progress / 0.4f
+            val easeIn = 1f - (1f - zoomProgress) * (1f - zoomProgress)
+            val targetScale = zoomMinScale
+            val startScale = if (zoomScale > 1f) 1f else zoomScale
+            zoomScale = startScale - (startScale - targetScale) * easeIn
+        } else if (progress >= 0.4f && progress < 1f) {
+            zoomPhase = 1
+            val zoomProgress = (progress - 0.4f) / 0.6f
+            val easeOut = zoomProgress * zoomProgress
+            zoomScale = zoomMinScale + (1.0f - zoomMinScale) * easeOut
+        } else if (progress >= 1f) {
+            isZoomModeActive = false
+            zoomScale = 1f
+            zoomPhase = 0
         }
     }
     
@@ -472,14 +495,14 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             return
         }
         
-
-        
-        val paint = Paint()
+        val paint = Paint().apply {
+            isAntiAlias = true
+        }
         
         bombExplosionParticles.forEach { particle ->
             paint.color = particle.color
             paint.alpha = (particle.alpha * 255).toInt()
-            val size = particle.scale * 8f
+            val size = particle.scale * 6f // Уменьшили размер для более мелких частиц
             canvas.drawCircle(particle.x, particle.y, size, paint)
         }
     }
@@ -751,7 +774,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         if (isZoomModeActive && zoomPhase == 0 && zoomScale <= zoomMinScale + 0.01f) {
             // Если эффект уже активен и находится в фазе отдаления, продлеваем время
             zoomStartTime = currentTime
-            android.util.Log.d("StickerSystem", "🔍 Продлен стикер ZOOM - время эффекта увеличено!")
+    
             return
         }
         
@@ -762,8 +785,6 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         zoomScale = 1f
         zoomPhase = 0
         isZoomReturningFromDeath = false
-        
-        android.util.Log.d("StickerSystem", "🔍 Активирован стикер ZOOM - масштабирование на 18 секунд!")
     }
     
     fun activateBioEffect() {
@@ -910,9 +931,13 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     
     fun stopZoomMode() {
         if (isZoomModeActive) {
-            isZoomReturningFromDeath = true
-            zoomDeathReturnStartTime = System.currentTimeMillis()
-            android.util.Log.d("StickerSystem", "🔍 ZOOM быстрый возврат при смерти")
+            // Немедленный возврат без анимации
+            isZoomModeActive = false
+            isZoomReturningFromDeath = false
+            zoomScale = 1f
+            zoomPhase = 0
+            zoomEndTime = 0L
+            zoomDeathReturnStartScale = 1f
         }
     }
     
@@ -992,24 +1017,31 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         // Очищаем старые частицы
         bombExplosionParticles.clear()
         
-        // Создаем частицы взрыва - более компактное огненное облачко
-        val particleCount = 25 // Уменьшили количество частиц
-        val explosionRadius = cellSize * 0.4f // Уменьшили радиус взрыва (40% от размера клетки)
+        // Создаем частицы взрыва - огненный эффект
+        val particleCount = 80 // Еще больше мелких частиц
+        val explosionRadius = cellSize * 0.6f // Увеличили радиус взрыва
         
         for (i in 0 until particleCount) {
-            val angle = (i * 360f / particleCount) * (Math.PI / 180f)
+            // Случайная позиция в компактной области
+            val randomAngle = kotlin.random.Random.nextFloat() * 2f * kotlin.math.PI.toFloat()
             val distance = kotlin.random.Random.nextFloat() * explosionRadius
             
-            val particleX = bombExplosionCenterX + (distance * kotlin.math.cos(angle)).toFloat()
-            val particleY = bombExplosionCenterY + (distance * kotlin.math.sin(angle)).toFloat()
+            val particleX = bombExplosionCenterX + (distance * kotlin.math.cos(randomAngle)).toFloat()
+            val particleY = bombExplosionCenterY + (distance * kotlin.math.sin(randomAngle)).toFloat()
             
-            // Уменьшили скорость разлета частиц для более компактного облачка
-            val speed = 50f + kotlin.random.Random.nextFloat() * 100f // 50-150 пикселей в секунду
-            val velocityX = (kotlin.math.cos(angle) * speed).toFloat()
-            val velocityY = (kotlin.math.sin(angle) * speed).toFloat()
+            // Огненные частицы разлетаются во все стороны
+            val speed = 60f + kotlin.random.Random.nextFloat() * 100f // 60-160 пикселей в секунду
+            val velocityX = (kotlin.math.cos(randomAngle) * speed).toFloat()
+            val velocityY = (kotlin.math.sin(randomAngle) * speed).toFloat()
             
-            // Случайный цвет частицы (оранжевый, красный, желтый)
-            val colors = listOf(Color.rgb(255, 165, 0), Color.RED, Color.YELLOW)
+            // Огненные цвета (красный, оранжевый, желтый, белый)
+            val colors = listOf(
+                Color.rgb(255, 50, 50),   // Ярко-красный
+                Color.rgb(255, 100, 50),  // Красно-оранжевый
+                Color.rgb(255, 165, 0),   // Оранжевый
+                Color.rgb(255, 200, 100), // Светло-оранжевый
+                Color.rgb(255, 255, 150)  // Светло-желтый
+            )
             val color = colors[kotlin.random.Random.nextInt(colors.size)]
             
             val particle = BombExplosionParticle(
@@ -1018,11 +1050,12 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
                 velocityX = velocityX,
                 velocityY = velocityY,
                 alpha = 1f,
-                scale = 1f + kotlin.random.Random.nextFloat() * 0.3f, // 1.0-1.3 (уменьшили размер)
+                scale = 0.2f + kotlin.random.Random.nextFloat() * 0.4f, // Еще мельче частицы 0.2-0.6
                 color = color,
                 lifeTime = 0f,
-                maxLifeTime = (1.0f + kotlin.random.Random.nextFloat() * 1.0f).toFloat(), // 1.0-2.0 секунды (уменьшили время жизни)
-                gravity = 20f + kotlin.random.Random.nextFloat() * 15f // 20-35 (уменьшили гравитацию)
+                maxLifeTime = (0.6f + kotlin.random.Random.nextFloat() * 0.6f).toFloat(), // 0.6-1.2 секунды
+                gravity = 15f + kotlin.random.Random.nextFloat() * 10f, // Слабая гравитация - частицы медленно падают вниз по экрану
+                flickerPhase = kotlin.random.Random.nextFloat() * kotlin.math.PI.toFloat() * 2f // Случайная фаза мерцания
             )
             
             bombExplosionParticles.add(particle)
@@ -1063,12 +1096,15 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         if (isPsiloModeActive) stopPsiloMode()
         if (isAlcoModeActive) stopAlcoMode()
         if (isZoomModeActive || isZoomReturningFromDeath) {
-            isZoomModeActive = false
-            isZoomReturningFromDeath = false
-            zoomScale = 1f
-            zoomPhase = 0
-            zoomEndTime = 0L
-            android.util.Log.d("StickerSystem", "🔍 ZOOM эффект сброшен через reset()")
+            // НЕ сбрасываем ZOOM если идет возврат от смерти
+            if (!isZoomReturningFromDeath) {
+                isZoomModeActive = false
+                isZoomReturningFromDeath = false
+                zoomScale = 1f
+                zoomPhase = 0
+                zoomEndTime = 0L
+                zoomDeathReturnStartScale = 1f
+            }
         }
         // Очищаем все состояния
         bioEffectStartTime = 0L
