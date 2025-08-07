@@ -105,6 +105,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     private val psiloFadeOutDuration = 1000L
     private var psiloIntensity = 0f
     private var psiloMusicPlayer: MediaPlayer? = null
+    private var psiloInvulnerabilityActive = false // Флаг неуязвимости
     
     // === ALCO ЭФФЕКТ ===
     private var isAlcoModeActive = false
@@ -653,7 +654,8 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
             isPsiloModeActive = true
             psiloStartTime = currentTime
             psiloIntensity = 0f
-            android.util.Log.d("StickerSystem", "🍄 Активирован стикер PSILO - анаглиф эффект запущен!")
+            psiloInvulnerabilityActive = true
+            android.util.Log.d("StickerSystem", "🍄 Активирован стикер PSILO - анаглиф эффект + неуязвимость + бомбермен!")
         }
         
         // Останавливаем предыдущий проигрыватель если есть
@@ -735,6 +737,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     fun stopPsiloMode() {
         isPsiloModeActive = false
         psiloIntensity = 0f
+        psiloInvulnerabilityActive = false
         
         psiloMusicPlayer?.let {
             try {
@@ -746,7 +749,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         }
         psiloMusicPlayer = null
         
-        android.util.Log.d("StickerSystem", "PSILO режим остановлен")
+        android.util.Log.d("StickerSystem", "PSILO режим остановлен - неуязвимость деактивирована")
     }
     
     private fun stopAlcoMode() {
@@ -947,6 +950,7 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
     fun isWeedActive(): Boolean = isWeedModeActive
     fun isZoomActive(): Boolean = isZoomModeActive || isZoomReturningFromDeath
     fun isPsiloActive(): Boolean = isPsiloModeActive
+    fun isPsiloInvulnerabilityActive(): Boolean = psiloInvulnerabilityActive
     fun isAlcoActive(): Boolean = isAlcoModeActive
     fun isBioActive(): Boolean = isBioEffectActive
     
@@ -1192,5 +1196,21 @@ class StickerSystem(context: Context, private val handler: Handler) : SystemMana
         }
         // Если не нашли — ставим на последнюю строку
         return (rows - 1) to col.coerceIn(0, cols - 1)
+    }
+    
+    /**
+     * Активирует неуязвимость PSILO
+     */
+    fun activatePsiloInvulnerability() {
+        psiloInvulnerabilityActive = true
+        android.util.Log.d("StickerSystem", "🍄 Активирована неуязвимость PSILO")
+    }
+    
+    /**
+     * Деактивирует неуязвимость PSILO
+     */
+    fun deactivatePsiloInvulnerability() {
+        psiloInvulnerabilityActive = false
+        android.util.Log.d("StickerSystem", "🍄 Деактивирована неуязвимость PSILO")
     }
 } 

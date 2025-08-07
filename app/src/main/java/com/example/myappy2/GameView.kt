@@ -293,7 +293,9 @@ class GameView @JvmOverloads constructor(
         val bossStartY = player.y - height.toFloat() // Начинаем за верхним краем экрана относительно игрока
         val bossTargetY = player.y - height * 0.3f // Целевая позиция в верхней части экрана
         
-
+        // Фиксируем позиции для плавной анимации
+        bossIntroStartY = bossStartY
+        bossIntroTargetY = bossTargetY
         
         boss = Boss(
             id = 1,
@@ -308,8 +310,6 @@ class GameView @JvmOverloads constructor(
         // Запускаем анимацию появления
         isBossIntroActive = true
         bossIntroStartTime = System.currentTimeMillis()
-        
-
     }
     
     /**
@@ -324,6 +324,11 @@ class GameView @JvmOverloads constructor(
             // Позиционируем босса относительно игрока
             val bossTargetX = player.x - Boss.SIZE / 2f // Центрируем относительно игрока по X
             val bossStartY = player.y - height.toFloat() // Начинаем за верхним краем экрана относительно игрока
+            val bossTargetY = player.y - height * 0.3f // Целевая позиция в верхней части экрана
+            
+            // Фиксируем позиции для плавной анимации
+            bossIntroStartY = bossStartY
+            bossIntroTargetY = bossTargetY
             
             // Сбрасываем позицию босса
             currentBoss.x = bossTargetX
@@ -342,8 +347,6 @@ class GameView @JvmOverloads constructor(
             // Запускаем анимацию появления
             isBossIntroActive = true
             bossIntroStartTime = System.currentTimeMillis()
-            
-    
         }
     }
     
@@ -356,6 +359,8 @@ class GameView @JvmOverloads constructor(
     private var isBossIntroActive = false
     private var bossIntroStartTime = 0L
     private val bossIntroDuration = 2000L // 2 секунды на появление
+    private var bossIntroStartY = 0f // Фиксированная начальная позиция Y
+    private var bossIntroTargetY = 0f // Фиксированная конечная позиция Y
     
     // Анимация смерти босса
     private var isBossDeathActive = false
@@ -2119,6 +2124,8 @@ class GameView @JvmOverloads constructor(
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
                 if (stickerSystem.isAlcoActive()) {
                     android.util.Log.d("GameView", "🍺 ALCO активен — столкновение с врагом проигнорировано!")
+                } else if (stickerSystem.isPsiloInvulnerabilityActive()) {
+                    android.util.Log.d("GameView", "🍄 PSILO неуязвимость активна — столкновение с врагом проигнорировано!")
                 } else {
                     android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
                     if (!isLevelComplete) {
@@ -4427,6 +4434,9 @@ class GameView @JvmOverloads constructor(
              if (stickerSystem.isAlcoActive()) {
                  android.util.Log.d("GameView", "🍺 ALCO активен — мгновенная смерть проигнорирована!")
                  return
+             } else if (stickerSystem.isPsiloInvulnerabilityActive()) {
+                 android.util.Log.d("GameView", "🍄 PSILO неуязвимость активна — мгновенная смерть проигнорирована!")
+                 return
              }
              activeBombs.clear() // Очищаем активные бомбы при мгновенной смерти
              bombExplosionParticles.clear() // Очищаем частицы взрыва
@@ -5809,14 +5819,26 @@ class GameView @JvmOverloads constructor(
                 score += 1 // Начисляем 1 очко за каждую закрашенную платформу
                 android.util.Log.d("GameView", "💎 Платформа закрашена! Очки: +1, общий счёт: $score")
                 
-                                 // Если это уровень с боссом, наносим урон боссу
-                 if (isBossLevel) {
-                     boss?.let { currentBoss ->
-                         currentBoss.takeDamage(1) // 1 урон за платформу
-                         // НЕ воспроизводим звук для урона 1 очко
-                         android.util.Log.d("GameView", "💥 Урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
-                     }
-                 }
+                // PSILO бомбермен эффект - создаем стикер BOMB на платформе
+                if (stickerSystem.isPsiloActive()) {
+                    val bombSticker = Sticker(
+                        type = Sticker.StickerType.BOMB,
+                        x = leftOffset + playerCol * cellSize + cellSize / 2,
+                        y = playerRow * cellSize + offsetY + cellSize / 2,
+                        isCollected = false
+                    )
+                    board[playerRow][playerCol] = board[playerRow][playerCol].copy(sticker = bombSticker)
+                    android.util.Log.d("GameView", "💣 PSILO бомбермен: создан стикер BOMB на платформе [$playerRow, $playerCol]!")
+                }
+                
+                // Если это уровень с боссом, наносим урон боссу
+                if (isBossLevel) {
+                    boss?.let { currentBoss ->
+                        currentBoss.takeDamage(1) // 1 урон за платформу
+                        // НЕ воспроизводим звук для урона 1 очко
+                        android.util.Log.d("GameView", "💥 Урон боссу! Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
+                    }
+                }
                 
                 checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
             }
@@ -6493,14 +6515,12 @@ class GameView @JvmOverloads constructor(
                 val elapsed = currentTime - bossIntroStartTime
                 val progress = min(1f, elapsed.toFloat() / bossIntroDuration)
                 
-                // Вычисляем позиции относительно текущей позиции игрока
-                val bossTargetX = player.x - Boss.SIZE / 2f
-                val bossStartY = player.y - height.toFloat()
-                val bossTargetY = player.y - height * 0.3f
+                // Используем фиксированные позиции для плавной анимации
+                val bossTargetX = player.x - Boss.SIZE / 2f // X позиция всегда центрирована относительно игрока
                 
                 // Плавно перемещаем босса сверху вниз
-                boss.x = bossTargetX // X позиция всегда центрирована относительно игрока
-                boss.y = lerp(bossStartY, bossTargetY, progress)
+                boss.x = bossTargetX
+                boss.y = lerp(bossIntroStartY, bossIntroTargetY, progress)
                 
                 // Логируем каждые 500мс для отладки
                 if (elapsed % 500 < 16) { // Примерно каждые 500мс
@@ -7405,4 +7425,6 @@ class GameView @JvmOverloads constructor(
         
         return multiplier
     }
+    
+
 }
