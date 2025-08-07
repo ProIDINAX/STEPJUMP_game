@@ -1638,7 +1638,7 @@ class GameView @JvmOverloads constructor(
                         if (j in 0..13) {
                             val stageEndPaint = Paint().apply {
                                 color = Color.BLACK
-                                textSize = cellSize * 0.25f // Уменьшаем размер текста
+                                textSize = cellSize * 0.22f // Установили размер текста 0.22f
                                 textAlign = Paint.Align.CENTER
                                 isFakeBoldText = true
                                 typeface = customTypefaceEn // Всегда английский шрифт для STAGE END
@@ -2608,6 +2608,19 @@ class GameView @JvmOverloads constructor(
                 
                 // Отрисовываем текст "ПОБЕДА!" в фазах VICTORY и FINISHED
                 if ((bossDeathPhase == BossDeathPhase.VICTORY || bossDeathPhase == BossDeathPhase.FINISHED) && bossVictoryTextAlpha > 0f) {
+                    // Краска для черной тени
+                    val victoryShadowPaint = Paint().apply {
+                        color = Color.BLACK
+                        alpha = (bossVictoryTextAlpha * 255).toInt()
+                        textSize = localizationManager.getTextSize(90f)
+                        textAlign = Paint.Align.CENTER
+                        isFakeBoldText = true
+                        isAntiAlias = true
+                        typeface = localizationManager.getTypeface() ?: customTypefaceEn
+                        setShadowLayer(4f, 2f, 2f, Color.BLACK) // Черная тень с размытием
+                    }
+                    
+                    // Краска для основного текста
                     val victoryPaint = Paint().apply {
                         color = Color.YELLOW
                         alpha = (bossVictoryTextAlpha * 255).toInt()
@@ -2617,6 +2630,10 @@ class GameView @JvmOverloads constructor(
                         isAntiAlias = true
                         typeface = localizationManager.getTypeface() ?: customTypefaceEn
                     }
+                    
+                    // Рисуем тень
+                    canvas.drawText(localizationManager.getString("victory"), width / 2f, height / 2f, victoryShadowPaint)
+                    // Рисуем основной текст поверх тени
                     canvas.drawText(localizationManager.getString("victory"), width / 2f, height / 2f, victoryPaint)
                 }
             }
@@ -4393,10 +4410,6 @@ class GameView @JvmOverloads constructor(
                         1 // Остальные стикеры наносят 1 урон
                     }
                     currentBoss.takeDamage(damage)
-                    // Воспроизводим звук попадания по боссу только при уроне 10 (BIO стикер)
-                    if (damage == 10) {
-                        playBossHitSound()
-                    }
                     android.util.Log.d("GameView", "💥 Стикер нанес урон боссу! Урон: $damage, Здоровье: ${currentBoss.health}/${currentBoss.maxHealth}")
                 }
             }
@@ -4480,6 +4493,11 @@ class GameView @JvmOverloads constructor(
         if (effect.disableEnemySpawn) {
             enemyManager.disableSpawning(effect.duration)
             stickerSystem.activateBioEffect() // Активируем эффект зеленого пара
+            
+            // Воспроизводим звук попадания по боссу для BIO стикера
+            if (isBossLevel && boss != null) {
+                playBossHitSound()
+            }
         }
         
         // Активация режима БОМБА
@@ -4884,8 +4902,6 @@ class GameView @JvmOverloads constructor(
      * Воспроизводит звук попадания по боссу
      */
     private fun playBossHitSound() {
-        if (isPaused || !isGameActive || isGameOver) return
-        
         try {
             bossHitPlayer?.release()
             bossHitPlayer = MediaPlayer.create(context, R.raw.hit_boss).apply {
