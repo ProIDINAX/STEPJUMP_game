@@ -17,6 +17,8 @@
 
     <string name="static_backgrounds">Статические фоны</string>
     <string name="static_backgrounds_desc">Использовать PNG изображения вместо генерируемых фонов</string>
+    <string name="glow_particles">Glow частиц</string>
+    <string name="glow_particles_desc">Подсветка реактивных частиц игрока</string>
     <string name="parallax_speed">Скорость параллакса</string>
     <string name="scroll_speed">Скорость скролла</string>
     <string name="language">Язык интерфейса</string>

@@ -117,7 +117,35 @@
                 android:layout_marginTop="4dp"/>
         </LinearLayout>
 
-        <!-- 4. Скорость параллакса -->
+        <!-- 4. Glow частиц -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginBottom="24dp">
+
+            <Switch
+                android:id="@+id/switchGlow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Glow частиц"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:padding="16dp"
+                android:background="@android:color/transparent"/>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Подсветка реактивных частиц игрока"
+                android:textColor="#AAAAAA"
+                android:textSize="14sp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="4dp"/>
+        </LinearLayout>
+
+        <!-- 5. Скорость параллакса -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

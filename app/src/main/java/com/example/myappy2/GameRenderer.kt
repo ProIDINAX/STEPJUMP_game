@@ -25,6 +25,16 @@ class GameRenderer(private val context: Context) {
     private lateinit var stickerPaint: Paint
     private lateinit var iconPaint: Paint
     private lateinit var labelPaint: Paint
+    // Кеши для частиц реактивной струи и матрицы игрока
+    private val jetParticlePaint: Paint = Paint().apply { isAntiAlias = true }
+    private val jetGlowPaint: Paint = Paint().apply { isAntiAlias = true }
+    private val playerMatrix: Matrix = Matrix()
+    private val hitboxDebugPaint: Paint = Paint().apply {
+        color = Color.argb(120, 0, 120, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = 4f
+    }
+    private var enableJetGlow: Boolean = true
     
     // Bitmap ресурсы (будут переданы из GameView)
     private var playerBitmap: Bitmap? = null
@@ -306,11 +316,11 @@ class GameRenderer(private val context: Context) {
         // 🎮 НЕ РИСУЕМ игрока если он скрыт!
         if (!isPlayerVisible) return
 
-        val matrix = Matrix()
-        matrix.postTranslate(-playerBmp.width / 2f, -playerBmp.height / 2f)
+        playerMatrix.reset()
+        playerMatrix.postTranslate(-playerBmp.width / 2f, -playerBmp.height / 2f)
         // Добавляем масштабирование для анимации прыжка и FLY
         val totalScale = player.jumpScale * player.flyScale
-        matrix.postScale(totalScale, totalScale)
+        playerMatrix.postScale(totalScale, totalScale)
         
         canvas.save()
         canvas.translate(player.x + player.size / 2, player.y + player.size / 2)
@@ -325,25 +335,22 @@ class GameRenderer(private val context: Context) {
             player.walkFrame == 2 -> playerWalkBitmap2 ?: playerBmp
             else -> playerBmp
         }
-        canvas.drawBitmap(currentSprite, matrix, null)
+        canvas.drawBitmap(currentSprite, playerMatrix, null)
         canvas.restore()
 
         // Отрисовываем частицы реактивной струи
         jetParticles.forEach { particle ->
-            val particlePaint = Paint().apply {
-                color = Color.argb((particle.alpha * 255).toInt(), 255, 200, 0) // Оранжево-желтый цвет
-                style = Paint.Style.FILL
-            }
             val radius = 8f * particle.scale
-            canvas.drawCircle(particle.x, particle.y, radius, particlePaint)
-            
-            // Светящийся ореол
-            val glowPaint = Paint().apply {
-                color = Color.argb((particle.alpha * 100).toInt(), 255, 150, 0)
-                style = Paint.Style.FILL
-                maskFilter = BlurMaskFilter(radius * 1.5f, BlurMaskFilter.Blur.NORMAL)
+            // Основная частица
+            jetParticlePaint.color = Color.argb((particle.alpha * 255).toInt(), 255, 200, 0)
+            jetParticlePaint.style = Paint.Style.FILL
+            canvas.drawCircle(particle.x, particle.y, radius, jetParticlePaint)
+            // Светящийся ореол (фиксированный blur для избежания аллокаций)
+            if (enableJetGlow) {
+                jetGlowPaint.color = Color.argb((particle.alpha * 100).toInt(), 255, 150, 0)
+                jetGlowPaint.style = Paint.Style.FILL
+                canvas.drawCircle(particle.x, particle.y, radius * 2f, jetGlowPaint)
             }
-            canvas.drawCircle(particle.x, particle.y, radius * 2f, glowPaint)
         }
         
         // DEBUG: рисуем хитбокс игрока (с учетом масштаба прыжка)
@@ -358,12 +365,7 @@ class GameRenderer(private val context: Context) {
                 player.x + playerHitboxOffsetX + PLAYER_HITBOX_WIDTH,
                 player.y + playerHitboxOffsetY + PLAYER_HITBOX_HEIGHT
             )
-            val debugPaint = Paint().apply {
-                color = Color.argb(120, 0, 120, 255)
-                style = Paint.Style.STROKE
-                strokeWidth = 4f
-            }
-            canvas.drawRect(hitboxRect, debugPaint)
+            canvas.drawRect(hitboxRect, hitboxDebugPaint)
         }
     }
 
@@ -372,5 +374,9 @@ class GameRenderer(private val context: Context) {
      */
     fun setDebugHitboxes(show: Boolean) {
         showDebugHitboxes = show
+    }
+
+    fun setJetGlowEnabled(enabled: Boolean) {
+        enableJetGlow = enabled
     }
 } 

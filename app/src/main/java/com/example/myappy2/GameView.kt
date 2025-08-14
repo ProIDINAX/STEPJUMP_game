@@ -134,9 +134,7 @@ class GameView @JvmOverloads constructor(
     // isFlyModeActive убран - используем stickerSystem.isFlyActive()
     private var bossMusicPlayer: MediaPlayer? = null // Плеер для музыки босса
     private var bossMusicPosition: Int = 0 // Позиция воспроизведения музыки босса
-    private var bossHitPlayer: MediaPlayer? = null // Плеер для звука попадания по боссу
-    private var bossDeadPlayer: MediaPlayer? = null // Плеер для звука смерти босса
-    private var bossShootPlayer: MediaPlayer? = null // Плеер для звука стрельбы босса
+    // Используем SoundPool для SFX босса (MediaPlayer оставляем для фоновой музыки)
     private var hasFlyGenerated = false // Флаг, что стикер FLY уже сгенерирован на этом уровне
     private var flyStartTime = 0L // Время начала полета
     private val flyScrollSpeedMultiplier = 6f // Ускорение скроллинга во время полета
@@ -569,6 +567,7 @@ class GameView @JvmOverloads constructor(
     private var deadSoundId: Int = 0 // ID звука смерти
     private var bossBoomSoundId: Int = 0 // ID звука взрыва босса
     private var hitBossSoundId: Int = 0 // ID звука попадания по боссу
+    private var bossShootSoundId: Int = 0 // ID звука стрельбы босса
     private var isBossBoomSoundPlayed = false // Флаг для однократного воспроизведения звука взрыва босса
     private var pauseInSoundId: Int = 0 // ID звука входа в паузу
     private var pauseOutSoundId: Int = 0 // ID звука выхода из паузы
@@ -603,6 +602,21 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerPsiloIcon: Bitmap
     private lateinit var stickerAlcoIcon: Bitmap
     private lateinit var stickerDiceIcon: Bitmap
+
+    // Кешируем часто используемые объекты для отрисовки
+    private val tmpRect = RectF()
+    private val stageEndPaint: Paint by lazy {
+        Paint().apply {
+            color = Color.BLACK
+            textSize = cellSize * 0.22f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+            typeface = customTypefaceEn
+        }
+    }
+    private var stageEndOverlayBitmap: Bitmap? = null
+    private var stageEndOverlayCols: Int = -1
+    private var stageEndOverlayCellSize: Float = -1f
 
     private lateinit var stickerFruitIcons: Array<Bitmap> // Массив иконок фруктов
     private var fruitIconIndex = 0 // Текущий индекс иконки фрукта
@@ -1599,6 +1613,13 @@ class GameView @JvmOverloads constructor(
         android.util.Log.d("GameView", "🔧 Плотность экрана: $density, отступ платформ: $platformSpacing")
         
         initializeBoard(cellSize)
+
+        // Применяем настройку glow частиц из Preferences
+        try {
+            val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
+            val enableGlow = prefs.getBoolean(SettingsActivity.KEY_ENABLE_GLOW, true)
+            gameRenderer.setJetGlowEnabled(enableGlow)
+        } catch (_: Exception) {}
         
         // Инициализируем фон после определения размеров
         initializeBackground()
@@ -1640,55 +1661,61 @@ class GameView @JvmOverloads constructor(
 
         // УБИРАЕМ повторное вычисление leftOffset - используем из onSizeChanged
 
-        // Отрисовка платформ (расширенная область для эффекта ZOOM)
-        val extraRows = if (stickerSystem.isZoomActive()) (height / cellSize).toInt() else 0 // Дополнительные ряды для отрисовки
+        // Отрисовка платформ (расширенная область для эффекта ZOOM) — только видимый диапазон строк
+        val extraRows = if (stickerSystem.isZoomActive()) (height / cellSize).toInt() else 0
+        val firstVisibleRow = max(0, floor((-offsetY - extraRows * cellSize) / cellSize).toInt())
+        val lastVisibleRow = min(rows - 1, ceil(((height - offsetY) + extraRows * cellSize) / cellSize).toInt())
         for (i in 0 until cols) {
-            for (j in 0 until rows) {
+            var j = firstVisibleRow
+            while (j <= lastVisibleRow) {
                 val y = j * cellSize + offsetY
-                // Расширяем область отрисовки при активном ZOOM эффекте
-                if (y + cellSize >= -extraRows * cellSize && y <= height + extraRows * cellSize) {
-                    if (board[j][i].isPlatform) {
-                        val isPlayerHere = (i == playerCol && j == playerRow)
-                        val bmp = if (isPlayerHere) platformBitmap else platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
-                        
-                        // Добавляем отступ и уменьшаем размер для предотвращения наложения на устройствах с высокой DPI
-                        val platformSize = cellSize - platformSpacing * 2
-                        val destRect = RectF(
-                            leftOffset + i * cellSize + platformSpacing,
-                            y + platformSpacing,
-                            leftOffset + i * cellSize + platformSpacing + platformSize,
-                            y + platformSpacing + platformSize
-                        )
-                        canvas.drawBitmap(bmp, null, destRect, null)
-                        
-                        // Отрисовка "STAGE END" в каждой клетке финальной области (расширенная до 14 рядов)
-                        if (j in 0..13) {
-                            val stageEndPaint = Paint().apply {
-                                color = Color.BLACK
-                                textSize = cellSize * 0.22f // Установили размер текста 0.22f
-                                textAlign = Paint.Align.CENTER
-                                isFakeBoldText = true
-                                typeface = customTypefaceEn // Всегда английский шрифт для STAGE END
-                            }
-                            
-                            // Рисуем "STAGE" и "END" с небольшим отступом друг от друга (всегда на английском)
-                            val centerX = leftOffset + i * cellSize + cellSize / 2
-                            val stageY = y + cellSize * 0.4f // Позиция для "STAGE"
-                            val endY = y + cellSize * 0.7f   // Позиция для "END"
-                            
-                            canvas.drawText("STAGE", centerX, stageY, stageEndPaint)
-                            canvas.drawText("END", centerX, endY, stageEndPaint)
-                        }
-
-                        // Отрисовка стикера на платформе
-                        board[j][i].sticker?.let { sticker ->
-                            if (!sticker.isCollected) {
-                                drawSticker(canvas, sticker, leftOffset + i * cellSize, y)
-                            }
+                if (board[j][i].isPlatform) {
+                    val isPlayerHere = (i == playerCol && j == playerRow)
+                    val bmp = if (isPlayerHere) platformBitmap else platformBitmaps[board[j][i].platformType.coerceIn(0, 2)]
+                    val platformSize = cellSize - platformSpacing * 2
+                    tmpRect.set(
+                        leftOffset + i * cellSize + platformSpacing,
+                        y + platformSpacing,
+                        leftOffset + i * cellSize + platformSpacing + platformSize,
+                        y + platformSpacing + platformSize
+                    )
+                    canvas.drawBitmap(bmp, null, tmpRect, null)
+                    // Стикер на платформе
+                    board[j][i].sticker?.let { sticker ->
+                        if (!sticker.isCollected) {
+                            drawSticker(canvas, sticker, leftOffset + i * cellSize, y)
                         }
                     }
                 }
+                j++
             }
+        }
+
+        // Рисуем повторяемый оверлей "STAGE END" в финальной зоне (ряды 0..13)
+        if (stageEndOverlayBitmap == null || stageEndOverlayCols != cols || stageEndOverlayCellSize != cellSize) {
+            stageEndOverlayBitmap?.recycle()
+            val bmpW = (cellSize * cols).toInt()
+            val bmpH = (cellSize * 14).toInt()
+            val overlay = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            val c = Canvas(overlay)
+            for (iCol in 0 until cols) {
+                for (jRow in 0..13) {
+                    val centerX = iCol * cellSize + cellSize / 2f
+                    val stageY = jRow * cellSize + cellSize * 0.4f
+                    val endY = jRow * cellSize + cellSize * 0.7f
+                    c.drawText("STAGE", centerX, stageY, stageEndPaint)
+                    c.drawText("END", centerX, endY, stageEndPaint)
+                }
+            }
+            stageEndOverlayBitmap = overlay
+            stageEndOverlayCols = cols
+            stageEndOverlayCellSize = cellSize
+        }
+        stageEndOverlayBitmap?.let { overlay ->
+            val topY = offsetY
+            tmpRect.set(leftOffset, topY, leftOffset + cols * cellSize, topY + 14 * cellSize)
+            val src = Rect(0, 0, overlay.width, overlay.height)
+            canvas.drawBitmap(overlay, src, tmpRect, null)
         }
 
         // Если интро — рисуем только уровень и надпись, не рисуем игрока и врагов
@@ -1724,10 +1751,7 @@ class GameView @JvmOverloads constructor(
 
         // Отрисовка босса (только на уровне босса)
         if (isBossLevel && boss != null && !isAutoCompleteActive) {
-            android.util.Log.d("GameView", "🎨 Отрисовка босса: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
             drawBoss(canvas)
-        } else {
-            android.util.Log.d("GameView", "🎨 Босс НЕ отрисовывается: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
         }
         
         // Восстанавливаем канвас после отрисовки игрового поля
@@ -1757,8 +1781,8 @@ class GameView @JvmOverloads constructor(
 
         // --- 🔧 ИСПРАВЛЕНО: ПОСТОЯННЫЕ СКРОЛЛЯЩИЕСЯ НАДПИСИ ---
         if (isGameActive && !isLevelComplete) {
-            // Надписи во время игры (НЕ во время завершения уровня!)
-            drawStageLabels(canvas)
+            // Надписи: используем кэшированные битмапы вместо drawText каждый кадр
+            drawStageLabelsBitmap(canvas)
         }
 
         // Отрисовка сообщения о паузе
@@ -1815,7 +1839,7 @@ class GameView @JvmOverloads constructor(
                 }
             }
             // Надписи во время интро
-            drawStageLabels(canvas)
+            drawStageLabelsBitmap(canvas)
         }
         
         // --- ЧЕРНЫЙ ЭКРАН ПОСЛЕ СМЕРТИ ---
@@ -2143,31 +2167,19 @@ class GameView @JvmOverloads constructor(
             val visibleAreaTop = -offsetY
             val visibleAreaBottom = visibleAreaTop + height
             enemyManager.update(deltaTime, width.toFloat(), currentTime, visibleAreaTop, visibleAreaBottom)
-            
             // Проверка столкновения с врагами (только в обычном режиме)
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
-                if (stickerSystem.isAlcoActive()) {
-                    android.util.Log.d("GameView", "🍺 ALCO активен — столкновение с врагом проигнорировано!")
-                } else if (stickerSystem.isPsiloInvulnerabilityActive()) {
-                    android.util.Log.d("GameView", "🍄 PSILO неуязвимость активна — столкновение с врагом проигнорировано!")
-                } else {
-                    android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ ОБНАРУЖЕНО! Игрок: x=${player.x}, y=${player.y}, size=${player.size}, offsetY=$offsetY")
-                    if (!isLevelComplete) {
-                        activeBombs.clear() // Очищаем активные бомбы при столкновении с врагами
-                        // НЕ очищаем частицы взрыва - даем им время отобразиться
-                        gameOver()
-                        return
-                    }
+                if (!isLevelComplete && !stickerSystem.isAlcoActive() && !stickerSystem.isPsiloInvulnerabilityActive()) {
+                    activeBombs.clear()
+                    gameOver()
+                    return
                 }
             }
         }
         
         // Обновляем босса и его снаряды (только на уровне босса)
         if (isBossLevel && boss != null && !isAutoCompleteActive) {
-            android.util.Log.d("GameView", "🎮 Обновляем босса: isBossLevel=$isBossLevel, boss=${boss != null}")
             updateBoss(deltaTime, currentTime)
-        } else {
-            android.util.Log.d("GameView", "🎮 Босс НЕ обновляется: isBossLevel=$isBossLevel, boss=${boss != null}, isAutoCompleteActive=$isAutoCompleteActive")
         }
         
         // Обновляем анимацию смерти босса
@@ -2807,63 +2819,70 @@ class GameView @JvmOverloads constructor(
     // Методы drawBioParticles и drawBombExplosionParticles удалены -
     // теперь используется stickerSystem.render()
 
-    // 🏷️ Отрисовка надписей STAGE и GOOD LUCK
-    private fun drawStageLabels(canvas: Canvas) {
+    // Кэш битмапов для надписей STAGE / GOOD LUCK
+    private var stageBitmap: Bitmap? = null
+    private var luckBitmap: Bitmap? = null
+    private var stageBitmapLevel: Int = -1
+
+    private fun drawStageLabelsBitmap(canvas: Canvas) {
         // 🎯 ИЗМЕНЕНО: Привязываем к концу текущего уровня вместо всего игрового поля
         val actualEndRow = findActualEndRow() // Находим реальную последнюю строку с платформами
         val bottomY = actualEndRow * cellSize + offsetY + cellSize + 120f // +20 пикселей ниже
-        
-        // Основные краски для текста
-        val stagePaint = Paint().apply {
-            color = Color.YELLOW
-            textSize = localizationManager.getTextSize(56f)
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-            isAntiAlias = true
-            typeface = localizationManager.getTypeface() ?: customTypefaceEn
-        }
-        val luckPaint = Paint().apply {
-            color = Color.RED
-            textSize = localizationManager.getTextSize(56f)
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-            isAntiAlias = true
-            typeface = localizationManager.getTypeface() ?: customTypefaceEn
-        }
-        
-        // Краски для черных теней
-        val stageShadowPaint = Paint().apply {
-            color = Color.BLACK
-            textSize = localizationManager.getTextSize(56f)
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-            isAntiAlias = true
-            typeface = localizationManager.getTypeface() ?: customTypefaceEn
-            setShadowLayer(4f, 2f, 2f, Color.BLACK) // Черная тень с размытием
-        }
-        val luckShadowPaint = Paint().apply {
-            color = Color.BLACK
-            textSize = localizationManager.getTextSize(56f)
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-            isAntiAlias = true
-            typeface = localizationManager.getTypeface() ?: customTypefaceEn
-            setShadowLayer(4f, 2f, 2f, Color.BLACK) // Черная тень с размытием
-        }
-        
+
         val stageText = if (isBossLevel) {
             localizationManager.getString("boss")
         } else {
             "${localizationManager.getString("stage")} %03d".format(displayLevel)
         }
-        
-        // Рисуем тени
-        canvas.drawText(stageText, width / 2f, bottomY, stageShadowPaint)
-        canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckShadowPaint)
-        
-        // Рисуем основной текст поверх теней
-        canvas.drawText(stageText, width / 2f, bottomY, stagePaint)
-        canvas.drawText(localizationManager.getString("good_luck"), width / 2f, bottomY + 136f, luckPaint) // Опущено на 80 пикселей ниже (56 + 80 = 136)
+
+        // Подготовка/обновление битмапов при смене уровня/языка/ширины
+        val needRecreate = stageBitmap == null || stageBitmapLevel != displayLevel || stageBitmap?.width != width
+        if (needRecreate) {
+            stageBitmap?.recycle(); luckBitmap?.recycle()
+            val stageTextSize = localizationManager.getTextSize(56f)
+            val padding = 24
+            val paintMain = Paint().apply {
+                color = Color.YELLOW
+                this.textSize = stageTextSize
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                isAntiAlias = true
+                typeface = localizationManager.getTypeface() ?: customTypefaceEn
+            }
+            val paintShadow = Paint(paintMain).apply {
+                color = Color.BLACK
+                setShadowLayer(4f, 2f, 2f, Color.BLACK)
+            }
+            val luckMain = Paint(paintMain).apply { color = Color.RED }
+            val luckShadow = Paint(luckMain).apply {
+                color = Color.BLACK
+                setShadowLayer(4f, 2f, 2f, Color.BLACK)
+            }
+
+            // Stage bitmap
+            val metrics = Paint.FontMetrics()
+            paintMain.getFontMetrics(metrics)
+            val textHeight = (metrics.bottom - metrics.top).toInt()
+            val bmpH = textHeight + padding * 2
+            stageBitmap = Bitmap.createBitmap(width, bmpH, Bitmap.Config.ARGB_8888)
+            Canvas(stageBitmap!!).apply {
+                drawText(stageText, width / 2f, padding - metrics.top, paintShadow)
+                drawText(stageText, width / 2f, padding - metrics.top, paintMain)
+            }
+
+            // Luck bitmap
+            val luckText = localizationManager.getString("good_luck")
+            luckBitmap = Bitmap.createBitmap(width, bmpH, Bitmap.Config.ARGB_8888)
+            Canvas(luckBitmap!!).apply {
+                drawText(luckText, width / 2f, padding - metrics.top, luckShadow)
+                drawText(luckText, width / 2f, padding - metrics.top, luckMain)
+            }
+            stageBitmapLevel = displayLevel
+        }
+
+        // Рисуем битмапы
+        stageBitmap?.let { canvas.drawBitmap(it, 0f, bottomY - it.height, null) }
+        luckBitmap?.let { canvas.drawBitmap(it, 0f, bottomY + 136f - it.height, null) }
     }
 
     // 🔍 Находит реальную последнюю строку с платформами в текущем уровне
@@ -5007,16 +5026,11 @@ class GameView @JvmOverloads constructor(
      */
     private fun playBossHitSound() {
         try {
-            bossHitPlayer?.release()
-            bossHitPlayer = MediaPlayer.create(context, R.raw.hit_boss).apply {
-                setOnCompletionListener { 
-                    it.release() 
-                    bossHitPlayer = null
-                }
-                start()
+            if (gameSoundPool != null && hitBossSoundId > 0) {
+                gameSoundPool?.play(hitBossSoundId, 1f, 1f, 1, 0, 1f)
             }
         } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения звука попадания по боссу: ${e.message}")
+            // Игнорируем ошибку звука
         }
     }
     
@@ -5025,31 +5039,10 @@ class GameView @JvmOverloads constructor(
      */
     private fun playBossDeadSound() {
         try {
-            // Останавливаем предыдущий звук смерти
-            bossDeadPlayer?.apply {
-                if (isPlaying) stop()
-                release()
-            }
-            
-            bossDeadPlayer = MediaPlayer.create(context, R.raw.dead_boss)
-            bossDeadPlayer?.apply {
-                setOnCompletionListener { 
-                    it.release()
-                    bossDeadPlayer = null
-                }
-                start()
-            }
-            android.util.Log.d("GameView", "💀 Звук смерти босса воспроизведен")
-            // Воспроизводим звук взрыва босса через SoundPool
-            try {
+            if (gameSoundPool != null && bossBoomSoundId > 0) {
                 gameSoundPool?.play(bossBoomSoundId, 1f, 1f, 1, 0, 1f)
-                android.util.Log.d("GameView", "💥 Звук взрыва босса воспроизведен через SoundPool")
-            } catch (e: Exception) {
-                android.util.Log.e("GameView", "Ошибка воспроизведения звука взрыва босса: ", e)
             }
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения звука смерти босса: ${e.message}")
-        }
+        } catch (_: Exception) { }
     }
     
     /**
@@ -5057,24 +5050,10 @@ class GameView @JvmOverloads constructor(
      */
     private fun playBossShootSound() {
         try {
-            // Останавливаем предыдущий звук стрельбы
-            bossShootPlayer?.apply {
-                if (isPlaying) stop()
-                release()
+            if (gameSoundPool != null && bossShootSoundId > 0) {
+                gameSoundPool?.play(bossShootSoundId, 1f, 1f, 1, 0, 1f)
             }
-            
-            bossShootPlayer = MediaPlayer.create(context, R.raw.shoot_boss)
-            bossShootPlayer?.apply {
-                setOnCompletionListener { 
-                    it.release()
-                    bossShootPlayer = null
-                }
-                start()
-            }
-            android.util.Log.d("GameView", "🔫 Звук стрельбы босса воспроизведен")
-        } catch (e: Exception) {
-            android.util.Log.e("GameView", "Ошибка воспроизведения звука стрельбы босса: ${e.message}")
-         }
+        } catch (_: Exception) { }
      }
      
      /**
@@ -5581,6 +5560,7 @@ class GameView @JvmOverloads constructor(
             deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
             bossBoomSoundId = gameSoundPool?.load(context, R.raw.boom_boss, 1) ?: 0
             hitBossSoundId = gameSoundPool?.load(context, R.raw.hit_boss, 1) ?: 0
+            bossShootSoundId = gameSoundPool?.load(context, R.raw.shoot_boss, 1) ?: 0
                     pauseInSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_in, 1) ?: 0
         pauseOutSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_out, 1) ?: 0
         bombActiveSoundId = gameSoundPool?.load(context, R.raw.bomb_active, 1) ?: 0
@@ -6099,14 +6079,7 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "💀 Анимация смерти босса остановлена при завершении уровня")
             }
             
-            // Освобождаем звук смерти босса при завершении уровня
-            try {
-                bossDeadPlayer?.apply {
-                    if (isPlaying) stop()
-                    release()
-                    bossDeadPlayer = null
-                }
-            } catch (_: Exception) {}
+            // Ранее освобождали MediaPlayer звука смерти босса. Сейчас SFX через SoundPool — ничего не требуется
             
             // ПОЛНАЯ ОЧИСТКА режима левитации
             if (stickerSystem.isFlyActive()) {
@@ -6733,10 +6706,8 @@ class GameView @JvmOverloads constructor(
             projectile.isActive = false
         }
         
-        // Воспроизводим звук смерти босса ТОЛЬКО ОДИН РАЗ
-        if (bossDeadPlayer == null || !bossDeadPlayer!!.isPlaying) {
-            playBossDeadSound()
-        }
+        // Воспроизводим звук смерти босса (через SoundPool)
+        playBossDeadSound()
         
         android.util.Log.d("GameView", "💀 Анимация смерти босса запущена")
     }
@@ -7033,11 +7004,7 @@ class GameView @JvmOverloads constructor(
             //     bossDeadPlayer = null
             // }
             
-            bossShootPlayer?.apply {
-                if (isPlaying) stop()
-                release()
-                bossShootPlayer = null
-            }
+            // Ранее освобождали MediaPlayer bossShoot — теперь стрельба босса через SoundPool
             
             // НЕ ОСВОБОЖДАЕМ ресурсы фонов в stopAllSounds - только звуки!
             // Фоны должны сохраняться между паузами игры
