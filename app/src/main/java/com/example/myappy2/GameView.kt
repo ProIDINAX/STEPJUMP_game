@@ -696,35 +696,44 @@ class GameView @JvmOverloads constructor(
     private var transitionAlpha = 0f // 0..1, прозрачность нового фона
     
     enum class BackgroundType {
-        EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
-        EARTH_SURFACE2, // земная поверхность 2
-        CLOUDS,         // облака
-        CLOUDS2,        // облака 2
-        SPACE,          // космос 1
-        SPACE2,         // космос 2
-        WEED            // эффект травы
+		EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
+		EARTH_SURFACE2, // земная поверхность 2
+		EARTH_SURFACE3, // земная поверхность 3
+		CLOUDS,         // облака
+		CLOUDS2,        // облака 2
+		CLOUDS3,        // облака 3
+		SPACE,          // космос 1
+		SPACE2,         // космос 2
+		SPACE3,         // космос 3
+		WEED            // эффект травы
     }
     
     // Логика определения фона по уровню
     private fun getBackgroundForLevel(level: Int): BackgroundType {
         return when (level) {
-            1 -> BackgroundType.EARTH_SURFACE  // Уровень 1: background_earth.png
-            2 -> BackgroundType.EARTH_SURFACE2 // Уровень 2: background_earth2.png
-            3 -> BackgroundType.CLOUDS         // Уровень 3: background_clouds.png
-            4 -> BackgroundType.CLOUDS2        // Уровень 4: background_clouds2.png
-            5 -> BackgroundType.SPACE          // Уровень 5: background_space.png
-            6 -> BackgroundType.SPACE2         // Уровень 6: background_space2.png
+			1 -> BackgroundType.EARTH_SURFACE   // Уровень 1: background_earth.png
+			2 -> BackgroundType.EARTH_SURFACE2  // Уровень 2: background_earth2.png
+			3 -> BackgroundType.EARTH_SURFACE3  // Уровень 3: background_earth3.png
+			4 -> BackgroundType.CLOUDS          // Уровень 4: background_clouds.png
+			5 -> BackgroundType.CLOUDS2         // Уровень 5: background_clouds2.png
+			6 -> BackgroundType.CLOUDS3         // Уровень 6: background_clouds3.png
+			7 -> BackgroundType.SPACE           // Уровень 7: background_space.png
+			8 -> BackgroundType.SPACE2          // Уровень 8: background_space2.png
+			9 -> BackgroundType.SPACE3          // Уровень 9: background_space3.png
             else -> {
-                // Уровень 7+ - циклично чередуем все фоны
-                val backgrounds = listOf(
-                    BackgroundType.EARTH_SURFACE, 
-                    BackgroundType.EARTH_SURFACE2,
-                    BackgroundType.CLOUDS, 
-                    BackgroundType.CLOUDS2,
-                    BackgroundType.SPACE, 
-                    BackgroundType.SPACE2
-                )
-                backgrounds[(level - 1) % backgrounds.size]
+				// Уровень 10+ - циклично чередуем все фоны
+				val backgrounds = listOf(
+					BackgroundType.EARTH_SURFACE,
+					BackgroundType.EARTH_SURFACE2,
+					BackgroundType.EARTH_SURFACE3,
+					BackgroundType.CLOUDS,
+					BackgroundType.CLOUDS2,
+					BackgroundType.CLOUDS3,
+					BackgroundType.SPACE,
+					BackgroundType.SPACE2,
+					BackgroundType.SPACE3
+				)
+				backgrounds[(level - 1) % backgrounds.size]
             }
         }
     }
@@ -755,15 +764,18 @@ class GameView @JvmOverloads constructor(
                 else -> {
                     // Для остальных фонов - обычная логика скроллинга
                     val bgHeight = height * 2 // Высота фона для зацикливания
-                    when (type) {
-                        BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
-                        BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
-                        BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
-                        BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
-                        BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
-                        BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
-                        else -> createEarthSurfaceBackground(width, bgHeight) // Fallback
-                    }
+					when (type) {
+						BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+						BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
+						BackgroundType.EARTH_SURFACE3 -> createEarthSurfaceBackground(width, bgHeight)
+						BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+						BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
+						BackgroundType.CLOUDS3 -> createCloudsBackground(width, bgHeight)
+						BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
+						BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+						BackgroundType.SPACE3 -> createSpace2Background(width, bgHeight)
+						else -> createEarthSurfaceBackground(width, bgHeight) // Fallback
+					}
                 }
             }
         }
@@ -773,15 +785,18 @@ class GameView @JvmOverloads constructor(
      * Загружает статический фон из ресурсов PNG
      */
     private fun loadStaticBackground(type: BackgroundType): Bitmap {
-        val resourceId = when (type) {
-            BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
-            BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
-            BackgroundType.CLOUDS -> R.drawable.background_clouds
-            BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
-            BackgroundType.SPACE -> R.drawable.background_space
-            BackgroundType.SPACE2 -> R.drawable.background_space2
-            BackgroundType.WEED -> R.drawable.background_weed
-        }
+		val resourceId = when (type) {
+			BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
+			BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
+			BackgroundType.EARTH_SURFACE3 -> R.drawable.background_earth3
+			BackgroundType.CLOUDS -> R.drawable.background_clouds
+			BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
+			BackgroundType.CLOUDS3 -> R.drawable.background_clouds3
+			BackgroundType.SPACE -> R.drawable.background_space
+			BackgroundType.SPACE2 -> R.drawable.background_space2
+			BackgroundType.SPACE3 -> R.drawable.background_space3
+			BackgroundType.WEED -> R.drawable.background_weed
+		}
         
 
         
@@ -1599,7 +1614,8 @@ class GameView @JvmOverloads constructor(
         drawBackground(canvas)
         
         // 2. PSILO психоделическая вуаль (между фоном и уровнем)
-        if (stickerSystem.isPsiloActive() && stickerSystem.getPsiloIntensity() > 0f) {
+        // Если ZOOM не активен — рисуем оверлей здесь (как раньше)
+        if (!stickerSystem.isZoomActive() && stickerSystem.isPsiloActive() && stickerSystem.getPsiloIntensity() > 0f) {
             drawPsiloOverlay(canvas)
         }
         
@@ -1610,10 +1626,16 @@ class GameView @JvmOverloads constructor(
         
         if (!::board.isInitialized) return
 
-        // 3. Масштабируем только игровое поле (используем StickerSystem)
+        // 4. Масштабируем только игровое поле (используем StickerSystem)
         if (stickerSystem.isZoomActive()) {
             canvas.save()
             canvas.scale(stickerSystem.getZoomScale(), stickerSystem.getZoomScale(), width / 2f, height / 2f)
+
+            // При активном ZOOM — рисуем PSILO оверлей внутри масштабируемого блока,
+            // чтобы визуально эффект ZOOM был заметен одновременно с PSILO
+            if (stickerSystem.isPsiloActive() && stickerSystem.getPsiloIntensity() > 0f) {
+                drawPsiloOverlay(canvas)
+            }
         }
 
         // УБИРАЕМ повторное вычисление leftOffset - используем из onSizeChanged
@@ -2102,7 +2124,9 @@ class GameView @JvmOverloads constructor(
         if (!isAutoCompleteActive) {
             stickerSystem.update(currentTime - lastUpdateTime) // Обновляем все эффекты стикеров
             // updateBombs() // Обновляем бомбы - перенесено в stickerSystem.update()
-        
+            
+            // Обновляем фазу пульсации ALCO эффекта
+            alcoPulsePhase = (currentTime / 1000f) % (2f * kotlin.math.PI.toFloat())
 
             // Старая updateDissolveTransition больше не используется
             checkStickerCollisions()
@@ -2491,35 +2515,96 @@ class GameView @JvmOverloads constructor(
                 }
             }
             
-            // Отрисовываем снаряды босса - сине-голубые трассирующие лазеры
+            // Отрисовываем снаряды босса — огненные шары с шлейфом
             bossProjectiles.forEach { projectile ->
                 if (projectile.isActive) {
-                    // Основной лазер
-                    val laserPaint = Paint().apply {
-                        color = Color.CYAN
+                    val cx = projectile.x + BossProjectile.SIZE / 2f
+                    val cy = projectile.y + BossProjectile.SIZE / 2f
+                    val radius = BossProjectile.SIZE / 2f
+
+                    // Мягкое внешнее свечение (голубой оттенок, чуть мощнее)
+                    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(170, 80, 160, 255)
                         style = Paint.Style.FILL
-                        strokeWidth = 8f
+                        maskFilter = BlurMaskFilter(26f, BlurMaskFilter.Blur.NORMAL)
                     }
-                    
-                    // Трассирующий эффект
-                    val tracerPaint = Paint().apply {
-                        color = Color.BLUE
-                        style = Paint.Style.FILL
-                        strokeWidth = 4f
+                    canvas.drawCircle(cx, cy, radius + 10f, glowPaint)
+
+                    // Основной шар с радиальным градиентом (бело-голубое ядро → сине-голубой край)
+                    val mainPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    val mainShader = RadialGradient(
+                        cx,
+                        cy,
+                        radius,
+                        intArrayOf(
+                            Color.rgb(230, 245, 255), // бело-голубое ядро
+                            Color.rgb(120, 200, 255), // светло-голубой
+                            Color.rgb(20, 80, 210)    // насыщенный синий край
+                        ),
+                        floatArrayOf(0f, 0.6f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    mainPaint.shader = mainShader
+                    canvas.drawCircle(cx, cy, radius, mainPaint)
+
+                    // Длинный, более яркий огненный шлейф вдоль обратного направления скорости
+                    val dirX = -projectile.velocityX
+                    val dirY = -projectile.velocityY
+                    val len = kotlin.math.sqrt((dirX * dirX + dirY * dirY).toDouble()).toFloat()
+                    if (len > 0.001f) {
+                        val nx = dirX / len
+                        val ny = dirY / len
+                        // Длина хвоста зависит от скорости (но в разумных пределах)
+                        val tailLength = (50f + len * 0.15f).coerceIn(70f, 140f)
+                        val tailEndX = cx + nx * tailLength
+                        val tailEndY = cy + ny * tailLength
+
+                        // Центральная «линия-пламя» с линейным градиентом (голубая)
+                        val tailLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeCap = Paint.Cap.ROUND
+                            strokeWidth = radius * 1.35f
+                            shader = LinearGradient(
+                                cx, cy, tailEndX, tailEndY,
+                                intArrayOf(
+                                    Color.argb(235, 210, 235, 255), // почти белый-голубой у ядра
+                                    Color.argb(0, 30, 120, 255)      // прозрачный синий к концу хвоста
+                                ),
+                                floatArrayOf(0f, 1f),
+                                Shader.TileMode.CLAMP
+                            )
+                        }
+                        canvas.drawLine(cx, cy, tailEndX, tailEndY, tailLinePaint)
+
+                        // Сегменты шлейфа (голубые искры/клубы) поверх линии
+                        val tailSteps = 9
+                        for (i in 1..tailSteps) {
+                            val t = i / tailSteps.toFloat()
+                            val tx = cx + nx * tailLength * t
+                            val ty = cy + ny * tailLength * t
+                            val falloff = (1f - t)
+                            val segAlpha = (220f * falloff).toInt().coerceAtLeast(0)
+                            val segRadius = radius * (0.8f * falloff + 0.14f)
+                            val segPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = Color.argb(
+                                    segAlpha,
+                                    (60 + 40 * falloff).toInt(),
+                                    (160 + 70 * falloff).toInt().coerceAtMost(255),
+                                    255
+                                )
+                                style = Paint.Style.FILL
+                                maskFilter = BlurMaskFilter(14f * (0.6f * falloff + 0.3f), BlurMaskFilter.Blur.NORMAL)
+                            }
+                            canvas.drawCircle(tx, ty, segRadius, segPaint)
+                        }
                     }
-                    
-                    // Рисуем трассирующий след
-                    canvas.drawCircle(projectile.x + BossProjectile.SIZE / 2f, projectile.y + BossProjectile.SIZE / 2f, BossProjectile.SIZE / 2f + 4f, tracerPaint)
-                    
-                    // Рисуем основной лазер
-                    canvas.drawCircle(projectile.x + BossProjectile.SIZE / 2f, projectile.y + BossProjectile.SIZE / 2f, BossProjectile.SIZE / 2f, laserPaint)
-                    
-                    // Яркая точка в центре
-                    val corePaint = Paint().apply {
+
+                    // Яркая белая точка-ядро в центре
+                    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = Color.WHITE
                         style = Paint.Style.FILL
                     }
-                    canvas.drawCircle(projectile.x + BossProjectile.SIZE / 2f, projectile.y + BossProjectile.SIZE / 2f, 4f, corePaint)
+                    canvas.drawCircle(cx, cy, 4f, corePaint)
                 }
             }
             
@@ -2548,6 +2633,15 @@ class GameView @JvmOverloads constructor(
             }
             val currentHealthWidth = healthBarWidth * boss.getHealthPercentage()
             canvas.drawRect(healthBarX, healthBarY, healthBarX + currentHealthWidth, healthBarY + healthBarHeight, healthBarPaint)
+
+            // Черная окантовка вокруг полоски здоровья (3px)
+            val healthBarBorderPaint = Paint().apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                isAntiAlias = true
+            }
+            canvas.drawRect(healthBarX, healthBarY, healthBarX + healthBarWidth, healthBarY + healthBarHeight, healthBarBorderPaint)
             }
             
             // DEBUG: рисуем хитбокс босса
@@ -4038,7 +4132,7 @@ class GameView @JvmOverloads constructor(
          val stickerChance = 35 // 35% шанс появления стикера на платформе
          var flyGenerated = false // Флаг для отслеживания генерации FLY стикера
          var extraLifeCount = 0 // Счетчик сгенерированных стикеров EXTRA_LIFE
-         val maxExtraLifeStickers = 2 // Максимальное количество стикеров EXTRA_LIFE на уровне
+         val maxExtraLifeStickers = 1 // Максимальное количество стикеров EXTRA_LIFE на уровне
          var lastWeedRow = -10 // Последняя строка с WEED стикером (начинаем с -10 чтобы первый мог появиться)
          val minWeedDistance = 8 // Минимальное расстояние между WEED стикерами (в строках)
          var lastExtraLifeRow = -10 // Последняя строка с EXTRA_LIFE стикером
@@ -7120,20 +7214,36 @@ class GameView @JvmOverloads constructor(
      * Рисует психоделическую вуаль с красно-голубым градиентом между фоном и уровнем
      */
     private fun drawPsiloOverlay(canvas: Canvas) {
-        val alpha = (stickerSystem.getPsiloIntensity() * 120).toInt().coerceIn(0, 120) // до 120/255 прозрачности
+        val alpha = (stickerSystem.getPsiloIntensity() * 120).toInt().coerceIn(0, 120)
         val paint = Paint().apply {
             this.alpha = alpha
             isAntiAlias = true
         }
-        // Красно-голубой линейный градиент сверху вниз
+
+        // Если активен ZOOM, вычисляем прямоугольник в координатах ДО масштабирования,
+        // который полностью покрывает экран ПОСЛЕ масштабирования (центр масштабирования — середина экрана)
+        val scale = if (stickerSystem.isZoomActive()) stickerSystem.getZoomScale() else 1f
+        val (left, top, right, bottom) = if (scale < 1f) {
+            val visibleWidth = width / scale
+            val visibleHeight = height / scale
+            val l = (width - visibleWidth) / 2f
+            val t = (height - visibleHeight) / 2f
+            val r = l + visibleWidth
+            val b = t + visibleHeight
+            listOf(l, t, r, b)
+        } else {
+            listOf(0f, 0f, width.toFloat(), height.toFloat())
+        }
+
+        // Вертикальный градиент в границах рассчитанного прямоугольника
         val shader = LinearGradient(
-            0f, 0f, width.toFloat(), height.toFloat(),
+            0f, top, 0f, bottom,
             intArrayOf(Color.RED, Color.CYAN, Color.MAGENTA, Color.BLUE),
             floatArrayOf(0f, 0.4f, 0.7f, 1f),
             Shader.TileMode.CLAMP
         )
         paint.shader = shader
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        canvas.drawRect(left, top, right, bottom, paint)
     }
     
     /**
@@ -7150,16 +7260,9 @@ class GameView @JvmOverloads constructor(
         val centerX = width / 2f
         val centerY = height / 2f
         
-        // Сохраняем состояние canvas для искажений
-        canvas.save()
-        
-        // Применяем волновые искажения к canvas - эффект "покачивания" как волны
-        val waveIntensity = 40f * stickerSystem.getAlcoIntensity() // Сильно увеличена сила волн
-        val waveFrequency = 0.04f // Увеличена частота волн
-        val waveSpeed = alcoPulsePhase * 4 * kotlin.math.PI.toFloat() // Увеличена скорость волн
-        
         // Создаем эффект "жидкого стекла" с сильными волновыми искажениями
         val matrix = Matrix()
+        val waveIntensity = 40f * stickerSystem.getAlcoIntensity() // Сильно увеличена сила волн
         val distortionAmount = waveIntensity * 0.004f // Увеличена сила искажений
         
         // Применяем более сложные синусоидальные искажения по обеим осям
@@ -7171,8 +7274,6 @@ class GameView @JvmOverloads constructor(
         // Добавляем более сильное вращение для эффекта "покачивания"
         val rotationAngle = kotlin.math.sin(alcoPulsePhase * 5 * kotlin.math.PI.toFloat()) * 3f
         matrix.postRotate(rotationAngle, centerX, centerY)
-        
-        canvas.concat(matrix)
         
         // Основной золотистый оверлей с сильным размытием
         val mainPaint = Paint().apply {
@@ -7197,29 +7298,19 @@ class GameView @JvmOverloads constructor(
             Shader.TileMode.CLAMP
         )
         mainPaint.shader = mainShader
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mainPaint)
         
-        // Восстанавливаем canvas
-        canvas.restore()
+        // Применяем искажения через Paint вместо canvas.concat для избежания конфликтов с ZOOM
+        val distortedPaint = Paint().apply {
+            this.alpha = alpha
+            isAntiAlias = true
+            maskFilter = BlurMaskFilter(12f, BlurMaskFilter.Blur.NORMAL)
+            shader = mainShader
+        }
         
-        // Дополнительное искажение для виньетки - усиленное
-        canvas.save()
-        val vignetteMatrix = Matrix()
-        val vignetteDistortion = 25f * stickerSystem.getAlcoIntensity() * 0.005f // Увеличена сила искажений
+        // Рисуем основной оверлей
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), distortedPaint)
         
-        // Применяем противоположные искажения для виньетки
-        vignetteMatrix.setSkew(
-            kotlin.math.cos(alcoPulsePhase * 4 * kotlin.math.PI.toFloat()) * vignetteDistortion * 1.3f,
-            kotlin.math.sin(alcoPulsePhase * 4 * kotlin.math.PI.toFloat()) * vignetteDistortion * 1.1f
-        )
-        
-        // Добавляем более сильное вращение виньетки
-        val vignetteRotation = kotlin.math.cos(alcoPulsePhase * 3 * kotlin.math.PI.toFloat()) * 2.5f
-        vignetteMatrix.postRotate(vignetteRotation, centerX, centerY)
-        
-        canvas.concat(vignetteMatrix)
-        
-        // Сильная виньетка по краям
+        // Дополнительная виньетка без искажений canvas
         val vignettePaint = Paint().apply {
             this.alpha = (alpha * 0.8f).toInt().coerceIn(0, 100)
             isAntiAlias = true
@@ -7234,8 +7325,6 @@ class GameView @JvmOverloads constructor(
         )
         vignettePaint.shader = vignetteShader
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), vignettePaint)
-        
-        canvas.restore()
         
         // Пульсирующие светящиеся рамки
         val glowPaint = Paint().apply {
