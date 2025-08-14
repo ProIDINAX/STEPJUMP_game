@@ -29,7 +29,10 @@
         android:textSize="18sp"
         android:textColor="#FFFFFF"
         android:layout_marginStart="16dp"
-        android:fontFamily="@font/myfont" />
+        android:fontFamily="@font/myfont"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:maxLines="1" />
 
     <!-- Счет -->
     <TextView

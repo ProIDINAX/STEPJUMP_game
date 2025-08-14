@@ -37,7 +37,7 @@ class HighScoreAdapter : RecyclerView.Adapter<HighScoreAdapter.ViewHolder>() {
         
         fun bind(highScore: HighScore, position: Int) {
             positionText.text = position.toString()
-            playerNameText.text = highScore.playerName
+            playerNameText.text = highScore.playerName.take(9)
             scoreText.text = highScore.score.toString()
         }
     }

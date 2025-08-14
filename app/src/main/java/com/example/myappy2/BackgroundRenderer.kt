@@ -38,13 +38,16 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
      * Типы фонов
      */
     enum class BackgroundType {
-        EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
-        EARTH_SURFACE2, // земная поверхность 2
-        CLOUDS,         // облака
-        CLOUDS2,        // облака 2
-        SPACE,          // космос 1
-        SPACE2,         // космос 2
-        WEED            // эффект травы
+		EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
+		EARTH_SURFACE2, // земная поверхность 2
+		EARTH_SURFACE3, // земная поверхность 3
+		CLOUDS,         // облака
+		CLOUDS2,        // облака 2
+		CLOUDS3,        // облака 3
+		SPACE,          // космос 1
+		SPACE2,         // космос 2
+		SPACE3,         // космос 3
+		WEED            // эффект травы
     }
     
     override fun initialize() {
@@ -75,22 +78,28 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
      */
     fun getBackgroundForLevel(level: Int): BackgroundType {
         return when (level) {
-            1 -> BackgroundType.EARTH_SURFACE  // Уровень 1: background_earth.png
-            2 -> BackgroundType.EARTH_SURFACE2 // Уровень 2: background_earth2.png
-            3 -> BackgroundType.CLOUDS         // Уровень 3: background_clouds.png
-            4 -> BackgroundType.CLOUDS2        // Уровень 4: background_clouds2.png
-            5 -> BackgroundType.SPACE          // Уровень 5: background_space.png
-            6 -> BackgroundType.SPACE2         // Уровень 6: background_space2.png
+        1 -> BackgroundType.EARTH_SURFACE   // Уровень 1: background_earth.png
+        2 -> BackgroundType.EARTH_SURFACE2  // Уровень 2: background_earth2.png
+        3 -> BackgroundType.EARTH_SURFACE3  // Уровень 3: background_earth3.png
+        4 -> BackgroundType.CLOUDS          // Уровень 4: background_clouds.png
+        5 -> BackgroundType.CLOUDS2         // Уровень 5: background_clouds2.png
+        6 -> BackgroundType.CLOUDS3         // Уровень 6: background_clouds3.png
+        7 -> BackgroundType.SPACE           // Уровень 7: background_space.png
+        8 -> BackgroundType.SPACE2          // Уровень 8: background_space2.png
+        9 -> BackgroundType.SPACE3          // Уровень 9: background_space3.png
             else -> {
-                // Уровень 7+ - циклично чередуем все фоны
-                val backgrounds = listOf(
-                    BackgroundType.EARTH_SURFACE, 
-                    BackgroundType.EARTH_SURFACE2,
-                    BackgroundType.CLOUDS, 
-                    BackgroundType.CLOUDS2,
-                    BackgroundType.SPACE, 
-                    BackgroundType.SPACE2
-                )
+            // Уровень 10+ - циклично чередуем все фоны
+            val backgrounds = listOf(
+                BackgroundType.EARTH_SURFACE,
+                BackgroundType.EARTH_SURFACE2,
+                BackgroundType.EARTH_SURFACE3,
+                BackgroundType.CLOUDS,
+                BackgroundType.CLOUDS2,
+                BackgroundType.CLOUDS3,
+                BackgroundType.SPACE,
+                BackgroundType.SPACE2,
+                BackgroundType.SPACE3
+            )
                 backgrounds[(level - 1) % backgrounds.size]
             }
         }
@@ -257,10 +266,13 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
         val resourceId = when (type) {
             BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
             BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
+            BackgroundType.EARTH_SURFACE3 -> R.drawable.background_earth3
             BackgroundType.CLOUDS -> R.drawable.background_clouds
             BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
+            BackgroundType.CLOUDS3 -> R.drawable.background_clouds3
             BackgroundType.SPACE -> R.drawable.background_space
             BackgroundType.SPACE2 -> R.drawable.background_space2
+            BackgroundType.SPACE3 -> R.drawable.background_space3
             BackgroundType.WEED -> R.drawable.background_weed
         }
         
@@ -349,10 +361,13 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
             }
             BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(screenWidth, bgHeight)
             BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(screenWidth, bgHeight)
+            BackgroundType.EARTH_SURFACE3 -> createEarthSurfaceBackground(screenWidth, bgHeight)
             BackgroundType.CLOUDS -> createCloudsBackground(screenWidth, bgHeight)
             BackgroundType.CLOUDS2 -> createCloudsBackground(screenWidth, bgHeight)
+            BackgroundType.CLOUDS3 -> createCloudsBackground(screenWidth, bgHeight)
             BackgroundType.SPACE -> createSpaceBackground(screenWidth, bgHeight)
             BackgroundType.SPACE2 -> createSpace2Background(screenWidth, bgHeight)
+            BackgroundType.SPACE3 -> createSpace2Background(screenWidth, bgHeight)
         }
     }
     

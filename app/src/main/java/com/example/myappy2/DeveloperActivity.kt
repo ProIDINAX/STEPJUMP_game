@@ -30,12 +30,19 @@ class DeveloperActivity : AppCompatActivity() {
         val textStartLevelValue = findViewById<TextView>(R.id.textStartLevelValue)
         val buttonBack = findViewById<Button>(R.id.buttonBack)
         val buttonDeleteAllScores = findViewById<Button>(R.id.buttonDeleteAllScores)
+        val seekBarScrollSpeed = findViewById<SeekBar>(R.id.seekBarScrollSpeed)
+        val textScrollValue = findViewById<TextView>(R.id.textScrollValue)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         switchJumpOverGaps.isChecked = prefs.getBoolean(KEY_JUMP_OVER_GAPS, false)
         val startLevel = prefs.getInt(KEY_DEBUG_START_LEVEL, 1)
         seekBarStartLevel.progress = startLevel - 1
         textStartLevelValue.text = "$startLevel"
+
+        // Скорость скролла (0-200%)
+        val scrollSpeed = prefs.getInt(SettingsActivity.KEY_SCROLL_SPEED, 100)
+        seekBarScrollSpeed.progress = scrollSpeed
+        textScrollValue.text = "${scrollSpeed}%"
 
         switchJumpOverGaps.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(KEY_JUMP_OVER_GAPS, isChecked).apply()
@@ -49,6 +56,16 @@ class DeveloperActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 val level = (seekBar?.progress ?: 0) + 1
                 prefs.edit().putInt(KEY_DEBUG_START_LEVEL, level).apply()
+            }
+        })
+
+        seekBarScrollSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                textScrollValue.text = "${progress}%"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                prefs.edit().putInt(SettingsActivity.KEY_SCROLL_SPEED, seekBar?.progress ?: 100).apply()
             }
         })
         buttonBack.setOnClickListener { finish() }

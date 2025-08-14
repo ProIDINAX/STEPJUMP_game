@@ -106,6 +106,44 @@
                     android:layout_marginTop="4dp"/>
             </LinearLayout>
 
+            <!-- Скорость скролла (перенесено из обычных настроек) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="24dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Скорость скролла"
+                    android:textColor="@android:color/white"
+                    android:textSize="18sp"
+                    android:layout_marginBottom="12dp"
+                    android:padding="16dp"/>
+
+                <SeekBar
+                    android:id="@+id/seekBarScrollSpeed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
+                    android:max="200"
+                    android:progress="100"
+                    android:progressTint="@android:color/white"
+                    android:thumbTint="@android:color/white"/>
+
+                <TextView
+                    android:id="@+id/textScrollValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="100%"
+                    android:textColor="#AAAAAA"
+                    android:textSize="14sp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="8dp"/>
+            </LinearLayout>
+
         </LinearLayout>
     </ScrollView>
 

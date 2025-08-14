@@ -696,16 +696,16 @@ class GameView @JvmOverloads constructor(
     private var transitionAlpha = 0f // 0..1, прозрачность нового фона
     
     enum class BackgroundType {
-		EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
-		EARTH_SURFACE2, // земная поверхность 2
+        EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
+        EARTH_SURFACE2, // земная поверхность 2
 		EARTH_SURFACE3, // земная поверхность 3
-		CLOUDS,         // облака
-		CLOUDS2,        // облака 2
+        CLOUDS,         // облака
+        CLOUDS2,        // облака 2
 		CLOUDS3,        // облака 3
-		SPACE,          // космос 1
-		SPACE2,         // космос 2
+        SPACE,          // космос 1
+        SPACE2,         // космос 2
 		SPACE3,         // космос 3
-		WEED            // эффект травы
+        WEED            // эффект травы
     }
     
     // Логика определения фона по уровню
@@ -722,18 +722,18 @@ class GameView @JvmOverloads constructor(
 			9 -> BackgroundType.SPACE3          // Уровень 9: background_space3.png
             else -> {
 				// Уровень 10+ - циклично чередуем все фоны
-				val backgrounds = listOf(
-					BackgroundType.EARTH_SURFACE,
-					BackgroundType.EARTH_SURFACE2,
+                val backgrounds = listOf(
+                    BackgroundType.EARTH_SURFACE, 
+                    BackgroundType.EARTH_SURFACE2,
 					BackgroundType.EARTH_SURFACE3,
-					BackgroundType.CLOUDS,
-					BackgroundType.CLOUDS2,
+                    BackgroundType.CLOUDS, 
+                    BackgroundType.CLOUDS2,
 					BackgroundType.CLOUDS3,
-					BackgroundType.SPACE,
+                    BackgroundType.SPACE, 
 					BackgroundType.SPACE2,
 					BackgroundType.SPACE3
-				)
-				backgrounds[(level - 1) % backgrounds.size]
+                )
+                backgrounds[(level - 1) % backgrounds.size]
             }
         }
     }
@@ -764,18 +764,18 @@ class GameView @JvmOverloads constructor(
                 else -> {
                     // Для остальных фонов - обычная логика скроллинга
                     val bgHeight = height * 2 // Высота фона для зацикливания
-					when (type) {
-						BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
-						BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
+                    when (type) {
+                        BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(width, bgHeight)
+                        BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(width, bgHeight)
 						BackgroundType.EARTH_SURFACE3 -> createEarthSurfaceBackground(width, bgHeight)
-						BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
-						BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
+                        BackgroundType.CLOUDS -> createCloudsBackground(width, bgHeight)
+                        BackgroundType.CLOUDS2 -> createCloudsBackground(width, bgHeight)
 						BackgroundType.CLOUDS3 -> createCloudsBackground(width, bgHeight)
-						BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
-						BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
+                        BackgroundType.SPACE -> createSpaceBackground(width, bgHeight)
+                        BackgroundType.SPACE2 -> createSpace2Background(width, bgHeight)
 						BackgroundType.SPACE3 -> createSpace2Background(width, bgHeight)
-						else -> createEarthSurfaceBackground(width, bgHeight) // Fallback
-					}
+                        else -> createEarthSurfaceBackground(width, bgHeight) // Fallback
+                    }
                 }
             }
         }
@@ -785,18 +785,18 @@ class GameView @JvmOverloads constructor(
      * Загружает статический фон из ресурсов PNG
      */
     private fun loadStaticBackground(type: BackgroundType): Bitmap {
-		val resourceId = when (type) {
-			BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
-			BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
+        val resourceId = when (type) {
+            BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
+            BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
 			BackgroundType.EARTH_SURFACE3 -> R.drawable.background_earth3
-			BackgroundType.CLOUDS -> R.drawable.background_clouds
-			BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
+            BackgroundType.CLOUDS -> R.drawable.background_clouds
+            BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
 			BackgroundType.CLOUDS3 -> R.drawable.background_clouds3
-			BackgroundType.SPACE -> R.drawable.background_space
-			BackgroundType.SPACE2 -> R.drawable.background_space2
+            BackgroundType.SPACE -> R.drawable.background_space
+            BackgroundType.SPACE2 -> R.drawable.background_space2
 			BackgroundType.SPACE3 -> R.drawable.background_space3
-			BackgroundType.WEED -> R.drawable.background_weed
-		}
+            BackgroundType.WEED -> R.drawable.background_weed
+        }
         
 
         
