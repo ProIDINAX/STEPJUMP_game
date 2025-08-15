@@ -41,12 +41,15 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
 		EARTH_SURFACE,  // земная поверхность с высоты птичьего полета
 		EARTH_SURFACE2, // земная поверхность 2
 		EARTH_SURFACE3, // земная поверхность 3
+		EARTH_SURFACE4, // земная поверхность 4
 		CLOUDS,         // облака
 		CLOUDS2,        // облака 2
 		CLOUDS3,        // облака 3
+		CLOUDS4,        // облака 4
 		SPACE,          // космос 1
 		SPACE2,         // космос 2
 		SPACE3,         // космос 3
+		SPACE4,         // космос 4
 		WEED            // эффект травы
     }
     
@@ -81,24 +84,30 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
         1 -> BackgroundType.EARTH_SURFACE   // Уровень 1: background_earth.png
         2 -> BackgroundType.EARTH_SURFACE2  // Уровень 2: background_earth2.png
         3 -> BackgroundType.EARTH_SURFACE3  // Уровень 3: background_earth3.png
-        4 -> BackgroundType.CLOUDS          // Уровень 4: background_clouds.png
-        5 -> BackgroundType.CLOUDS2         // Уровень 5: background_clouds2.png
-        6 -> BackgroundType.CLOUDS3         // Уровень 6: background_clouds3.png
-        7 -> BackgroundType.SPACE           // Уровень 7: background_space.png
-        8 -> BackgroundType.SPACE2          // Уровень 8: background_space2.png
-        9 -> BackgroundType.SPACE3          // Уровень 9: background_space3.png
+        4 -> BackgroundType.EARTH_SURFACE4  // Уровень 4: background_earth4.png
+        5 -> BackgroundType.CLOUDS          // Уровень 5: background_clouds.png
+        6 -> BackgroundType.CLOUDS2         // Уровень 6: background_clouds2.png
+        7 -> BackgroundType.CLOUDS3         // Уровень 7: background_clouds3.png
+        8 -> BackgroundType.CLOUDS4         // Уровень 8: background_clouds4.png
+        9 -> BackgroundType.SPACE           // Уровень 9: background_space.png
+        10 -> BackgroundType.SPACE2         // Уровень 10: background_space2.png
+        11 -> BackgroundType.SPACE3         // Уровень 11: background_space3.png
+        12 -> BackgroundType.SPACE4         // Уровень 12: background_space4.png
             else -> {
-            // Уровень 10+ - циклично чередуем все фоны
+            // Уровень 13+ - циклично чередуем все фоны
             val backgrounds = listOf(
                 BackgroundType.EARTH_SURFACE,
                 BackgroundType.EARTH_SURFACE2,
                 BackgroundType.EARTH_SURFACE3,
+                BackgroundType.EARTH_SURFACE4,
                 BackgroundType.CLOUDS,
                 BackgroundType.CLOUDS2,
                 BackgroundType.CLOUDS3,
+                BackgroundType.CLOUDS4,
                 BackgroundType.SPACE,
                 BackgroundType.SPACE2,
-                BackgroundType.SPACE3
+                BackgroundType.SPACE3,
+                BackgroundType.SPACE4
             )
                 backgrounds[(level - 1) % backgrounds.size]
             }
@@ -267,12 +276,15 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
             BackgroundType.EARTH_SURFACE -> R.drawable.background_earth
             BackgroundType.EARTH_SURFACE2 -> R.drawable.background_earth2
             BackgroundType.EARTH_SURFACE3 -> R.drawable.background_earth3
+            BackgroundType.EARTH_SURFACE4 -> R.drawable.background_earth4
             BackgroundType.CLOUDS -> R.drawable.background_clouds
             BackgroundType.CLOUDS2 -> R.drawable.background_clouds2
             BackgroundType.CLOUDS3 -> R.drawable.background_clouds3
+            BackgroundType.CLOUDS4 -> R.drawable.background_clouds4
             BackgroundType.SPACE -> R.drawable.background_space
             BackgroundType.SPACE2 -> R.drawable.background_space2
             BackgroundType.SPACE3 -> R.drawable.background_space3
+            BackgroundType.SPACE4 -> R.drawable.background_space4
             BackgroundType.WEED -> R.drawable.background_weed
         }
         
@@ -362,12 +374,15 @@ class BackgroundRenderer(context: Context) : SystemManager(context) {
             BackgroundType.EARTH_SURFACE -> createEarthSurfaceBackground(screenWidth, bgHeight)
             BackgroundType.EARTH_SURFACE2 -> createEarthSurfaceBackground(screenWidth, bgHeight)
             BackgroundType.EARTH_SURFACE3 -> createEarthSurfaceBackground(screenWidth, bgHeight)
+            BackgroundType.EARTH_SURFACE4 -> createEarthSurfaceBackground(screenWidth, bgHeight)
             BackgroundType.CLOUDS -> createCloudsBackground(screenWidth, bgHeight)
             BackgroundType.CLOUDS2 -> createCloudsBackground(screenWidth, bgHeight)
             BackgroundType.CLOUDS3 -> createCloudsBackground(screenWidth, bgHeight)
+            BackgroundType.CLOUDS4 -> createCloudsBackground(screenWidth, bgHeight)
             BackgroundType.SPACE -> createSpaceBackground(screenWidth, bgHeight)
             BackgroundType.SPACE2 -> createSpace2Background(screenWidth, bgHeight)
             BackgroundType.SPACE3 -> createSpace2Background(screenWidth, bgHeight)
+            BackgroundType.SPACE4 -> createSpace2Background(screenWidth, bgHeight)
         }
     }
     
