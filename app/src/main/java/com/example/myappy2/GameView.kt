@@ -114,6 +114,7 @@ class GameView @JvmOverloads constructor(
 
     private var canJumpOverGaps = false // Флаг для режима прыжков через пустоты
     private var useSwipeControls = false // Флаг для свайп управления
+    private var isInvulnerabilityEnabled = false // Флаг неуязвимости (враги и instant death)
     private var hasJumpSticker = false // Флаг для одноразового стикера прыжка
     private var jumpStickerMessageStartTime = 0L // Время активации стикера для мигания
     private val jumpStickerMessageBlinkInterval = 500L // Интервал мигания в мс
@@ -506,6 +507,9 @@ class GameView @JvmOverloads constructor(
     private var curtainProgress = 0f // 0..1
     private var isCurtainActive = false
     private val curtainDuration = 1000L // 1 секунда
+    private var isCurtainScheduled = false // Шторка запланирована к запуску
+    private var isLevelTransitionStarted = false // Переход на следующий уровень уже начался
+    // Убрали оверрайд длительности шторки — шторка всегда идёт стандартное время
     private var curtainStartTime = 0L
     private val curtainPaint = Paint().apply {
         color = Color.BLACK
@@ -566,6 +570,7 @@ class GameView @JvmOverloads constructor(
     private var enemySoundId: Int = 0 // ID звука врага
     private var deadSoundId: Int = 0 // ID звука смерти
     private var bossBoomSoundId: Int = 0 // ID звука взрыва босса
+    private var deadBossSoundId: Int = 0 // ID звука смерти босса (длинный)
     private var hitBossSoundId: Int = 0 // ID звука попадания по боссу
     private var bossShootSoundId: Int = 0 // ID звука стрельбы босса
     private var isBossBoomSoundPlayed = false // Флаг для однократного воспроизведения звука взрыва босса
@@ -573,6 +578,10 @@ class GameView @JvmOverloads constructor(
     private var pauseOutSoundId: Int = 0 // ID звука выхода из паузы
     private var bombActiveSoundId: Int = 0 // ID звука активации бомбы
     private var bombExplosionSoundId: Int = 0 // ID звука взрыва бомбы
+    private var victorySoundId: Int = 0 // ID звука прохождения уровня
+    private var victoryStreamId: Int = 0 // Текущий streamId victory для остановки
+    private var victorySoundDurationMs: Long = 1000L // Длительность victory по умолчанию (для расчёта момента старта)
+    private var victoryPlayer: MediaPlayer? = null // Проигрыватель VICTORY для точного завершения
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -643,7 +652,6 @@ class GameView @JvmOverloads constructor(
         val speedMultiplier: Float,
         val endTime: Long
     )
-
     // --- Переменные для эффекта WEED (новый overlay-подход) ---
     private var isWeedModeActive = false // Флаг активного эффекта травы
     private var isLandingFromFly = false // Флаг приземления из FLY режима
@@ -1255,7 +1263,6 @@ class GameView @JvmOverloads constructor(
             playTripleScoreSound()
         }
     }
-
     /**
      * Воспроизводит тройной звук score.wav для бонуса жизни
      */
@@ -1308,6 +1315,9 @@ class GameView @JvmOverloads constructor(
         canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
         useSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, true) // По умолчанию включены свайпы
         useStaticBackgrounds = prefs.getBoolean(SettingsActivity.KEY_BACKGROUND_TYPE, true) // По умолчанию используем PNG фоны
+        
+        // Неуязвимость (секретные настройки)
+        isInvulnerabilityEnabled = prefs.getBoolean(DeveloperActivity.KEY_INVULNERABILITY, false)
         
         android.util.Log.d("GameView", "🔧 НАСТРОЙКИ ЗАГРУЖЕНЫ: useSwipeControls=$useSwipeControls")
         
@@ -1509,7 +1519,6 @@ class GameView @JvmOverloads constructor(
             android.util.Log.e("GameView", "❌ Ошибка инициализации новых систем: ${e.message}")
         }
     }
-    
     /**
      * Загружает иконки стикеров из ресурсов или создает заглушки
      */
@@ -1645,7 +1654,6 @@ class GameView @JvmOverloads constructor(
         // Инициализируем фон после определения размеров
         initializeBackground()
     }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         
@@ -2086,7 +2094,6 @@ class GameView @JvmOverloads constructor(
             postDelayed(this, 16)
         }
     }
-
     private fun update() {
         // Во время анимации смерти freeze всего, кроме вращения игрока
         if (isDeathAnimationActive) {
@@ -2190,7 +2197,7 @@ class GameView @JvmOverloads constructor(
             enemyManager.update(deltaTime, width.toFloat(), currentTime, visibleAreaTop, visibleAreaBottom)
             // Проверка столкновения с врагами (только в обычном режиме)
             if (enemyManager.checkCollisionWithPlayer(player.x, player.y, player.size, offsetY)) {
-                if (!isLevelComplete && !stickerSystem.isAlcoActive() && !stickerSystem.isPsiloInvulnerabilityActive()) {
+                if (!isLevelComplete && !stickerSystem.isAlcoActive() && !stickerSystem.isPsiloInvulnerabilityActive() && !isInvulnerabilityEnabled) {
                     activeBombs.clear()
                     gameOver()
                     return
@@ -2220,12 +2227,36 @@ class GameView @JvmOverloads constructor(
             return
         }
 
-        // Проверяем завершение уровня - НО НЕ БЛОКИРУЕМ если шторка активна!
-        if (isLevelComplete && !isCurtainActive) {
-            if (System.currentTimeMillis() - levelCompleteTime >= levelTransitionDelay) {
-                startNextLevel()
+        // Проверяем завершение уровня
+        if (isLevelComplete) {
+            // Продолжаем обновлять анимацию смерти босса, чтобы надпись ПОБЕДА показывалась
+            if (isBossDeathActive) {
+                updateBossDeathAnimation(deltaTime, currentTime)
             }
-            return
+            // Если шторка не активна и не запланирована — запускаем
+            if (!isCurtainActive && !isCurtainScheduled) {
+                startCurtainWithVictorySync()
+            }
+            // Обновляем анимацию шторки через updateCurtainAnimation() - НЕ ДУБЛИРУЕМ КОД!
+            // УБИРАЕМ ранний выход: ниже находится блок обновления анимации шторки
+            // ГАРАНТИЯ: обновим прогресс шторки прямо здесь, если она активна
+            if (isCurtainActive) {
+                val elapsed = System.currentTimeMillis() - curtainStartTime
+                curtainProgress = min(1f, elapsed.toFloat() / curtainDuration)
+                android.util.Log.d("GameView", "🎭 АНИМАЦИЯ ШТОРКИ (в isLevelComplete): elapsed=${elapsed}ms, progress=$curtainProgress")
+                invalidate()
+                if (curtainProgress >= 1f) {
+                    android.util.Log.d("GameView", "🎭 ШТОРКА ЗАВЕРШЕНА (в isLevelComplete)! Отключаем автозавершение и запускаем следующий уровень")
+                    isCurtainActive = false
+                    stopVictorySound()
+                    isAutoCompleteActive = false
+                    isCurtainScheduled = false
+                    isLevelTransitionStarted = true
+                    android.util.Log.d("GameView", "🚀 ВЫЗЫВАЕМ startNextLevel()")
+                    startNextLevel()
+                    android.util.Log.d("GameView", "✅ startNextLevel() завершен")
+                }
+            }
         }
 
         // Проверяем, не достигли ли мы финальной области (кроме режима левитации)
@@ -2382,6 +2413,7 @@ class GameView @JvmOverloads constructor(
                 android.util.Log.d("GameView", "✅ Переходим к анимации очков. FLY=${stickerSystem.isFlyActive()}, playerRow=$playerRow, playerCol=$playerCol")
                 isPlayerTransferActive = false
                 isPlayerTransferCompleted = true // УСТАНАВЛИВАЕМ ФЛАГ ЗАВЕРШЕНИЯ
+                isPlayerVisible = false // После ухода за границу скрываем игрока до следующего уровня
                 player.isWalking = false
                 player.isMoving = false
                 // НЕ вызываем completeLevel() - переходим к фазе анимации очков
@@ -2489,14 +2521,16 @@ class GameView @JvmOverloads constructor(
             if (curtainProgress >= 1f) {
                 android.util.Log.d("GameView", "🎭 ШТОРКА ЗАВЕРШЕНА! Отключаем автозавершение и запускаем следующий уровень")
                 isCurtainActive = false
+                stopVictorySound()
                 isAutoCompleteActive = false // ОТКЛЮЧАЕМ АВТОЗАВЕРШЕНИЕ ТОЛЬКО ЗДЕСЬ!
+                isCurtainScheduled = false
+                isLevelTransitionStarted = true // ПОМЕЧАЕМ ЧТО ПЕРЕХОД НАЧАЛСЯ
+                android.util.Log.d("GameView", "🚀 ВЫЗЫВАЕМ startNextLevel()")
                 startNextLevel()
+                android.util.Log.d("GameView", "✅ startNextLevel() завершен")
             }
         }
     }
-
-
-
     /**
      * Отрисовывает босса и его снаряды
      */
@@ -2635,6 +2669,7 @@ class GameView @JvmOverloads constructor(
                     // Яркая белая точка-ядро в центре
                     val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = Color.WHITE
+                        alpha = 200
                         style = Paint.Style.FILL
                     }
                     canvas.drawCircle(cx, cy, 4f, corePaint)
@@ -2836,10 +2871,8 @@ class GameView @JvmOverloads constructor(
             }
         }
     }
-
     // Методы drawBioParticles и drawBombExplosionParticles удалены -
     // теперь используется stickerSystem.render()
-
     // Кэш битмапов для надписей STAGE / GOOD LUCK
     private var stageBitmap: Bitmap? = null
     private var luckBitmap: Bitmap? = null
@@ -3053,7 +3086,6 @@ class GameView @JvmOverloads constructor(
             isDeadSoundPlayed = false // сбрасываем для следующей смерти
         }
     }
-
     // 🎮 НОВАЯ ФУНКЦИЯ: Мини-интро при респауне
     private fun startRespawnIntro() {
         stickerSystem.reset() // Централизованный сброс всех эффектов
@@ -3217,6 +3249,8 @@ class GameView @JvmOverloads constructor(
         val prefs = context.getSharedPreferences(SettingsActivity.PREFS_NAME, Context.MODE_PRIVATE)
         canJumpOverGaps = prefs.getBoolean(SettingsActivity.KEY_JUMP_OVER_GAPS, false)
         val newUseSwipeControls = prefs.getBoolean(SettingsActivity.KEY_SWIPE_CONTROLS, true) // По умолчанию включены свайпы
+        // Неуязвимость (секретные настройки)
+        isInvulnerabilityEnabled = prefs.getBoolean(DeveloperActivity.KEY_INVULNERABILITY, false)
         
         if (newUseSwipeControls != useSwipeControls) {
             useSwipeControls = newUseSwipeControls
@@ -3554,7 +3588,6 @@ class GameView @JvmOverloads constructor(
             jumpAnimationStartTime = System.currentTimeMillis()
         )
     }
-
     fun handleJumpButton() {
         if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
 
@@ -4063,7 +4096,7 @@ class GameView @JvmOverloads constructor(
      * 1. Проходим по каждой строке уровня снизу вверх (игрок движется вверх)
      * 2. Для каждой строки ищем хотя бы одну платформу
      * 3. Для каждой найденной платформы проверяем возможность прыжка на предыдущую строку (вверх)
-     * 4. Прыжок возможен, если в предыдущей строке есть платформа на расстоянии ≤ 2 клеток
+     * 4. Прыжок возможен, если в предыдущей строке есть платформа на расстоянии ≤ 2 клетки
      * 5. Если хотя бы одна платформа в строке позволяет прыжок - строка проходима
      * 6. Если ни одна платформа в строке не позволяет прыжок - уровень непроходим
      * 
@@ -4164,7 +4197,6 @@ class GameView @JvmOverloads constructor(
         
         android.util.Log.d("GameView", "✅ Базовый проходимый уровень создан (лестница)")
     }
-
     /**
      * Генерирует стикеры на случайных платформах
      */
@@ -4565,8 +4597,8 @@ class GameView @JvmOverloads constructor(
          
          // Мгновенная смерть
          if (effect.instantDeath) {
-             if (stickerSystem.isAlcoActive()) {
-                 android.util.Log.d("GameView", "🍺 ALCO активен — мгновенная смерть проигнорирована!")
+             if (stickerSystem.isAlcoActive() || isInvulnerabilityEnabled) {
+                 android.util.Log.d("GameView", "🛡 Неуязвимость активна — мгновенная смерть проигнорирована!")
                  return
              } else if (stickerSystem.isPsiloInvulnerabilityActive()) {
                  android.util.Log.d("GameView", "🍄 PSILO неуязвимость активна — мгновенная смерть проигнорирована!")
@@ -4799,7 +4831,6 @@ class GameView @JvmOverloads constructor(
     /**
      * Активирует режим ALCO (неуязвимость)
      */
-    
     /**
      * Активирует режим DICE (случайный эффект)
      */
@@ -4941,11 +4972,6 @@ class GameView @JvmOverloads constructor(
          
 
      }
-
-
-     
-     
-    
     /**
      * Запускает музыку ALCO
      */
@@ -4967,7 +4993,6 @@ class GameView @JvmOverloads constructor(
             android.util.Log.e("GameView", "Ошибка запуска музыки ALCO: ${e.message}")
         }
     }
-    
     /**
      * Останавливает музыку ALCO
      */
@@ -5060,8 +5085,8 @@ class GameView @JvmOverloads constructor(
      */
     private fun playBossDeadSound() {
         try {
-            if (gameSoundPool != null && bossBoomSoundId > 0) {
-                gameSoundPool?.play(bossBoomSoundId, 1f, 1f, 1, 0, 1f)
+            if (gameSoundPool != null && deadBossSoundId > 0) {
+                gameSoundPool?.play(deadBossSoundId, 1f, 1f, 1, 0, 1f)
             }
         } catch (_: Exception) { }
     }
@@ -5075,6 +5100,137 @@ class GameView @JvmOverloads constructor(
                 gameSoundPool?.play(bossShootSoundId, 1f, 1f, 1, 0, 1f)
             }
         } catch (_: Exception) { }
+     }
+     
+     /**
+      * Воспроизводит звук прохождения уровня
+      */
+     private fun playVictorySound() {
+         try {
+             // Используем MediaPlayer, чтобы дождаться точного окончания по onCompletion
+             try { victoryPlayer?.release() } catch (_: Exception) {}
+             victoryPlayer = MediaPlayer.create(context, R.raw.victory).apply {
+                 setOnCompletionListener {
+                     try { it.release() } catch (_: Exception) {}
+                     victoryPlayer = null
+                     if (!isCurtainActive) {
+                         android.util.Log.d("GameView", "🏁 VICTORY завершён — запускаем шторку")
+                         startCurtainWithVictorySync()
+                     }
+                 }
+                 start()
+             }
+             victorySoundDurationMs = (victoryPlayer?.duration?.toLong() ?: victorySoundDurationMs).coerceAtLeast(500L)
+             android.util.Log.d("GameView", "🏆 VICTORY запущен через MediaPlayer, длительность=${victorySoundDurationMs}мс")
+         } catch (e: Exception) {
+             android.util.Log.e("GameView", "❌ ОШИБКА VICTORY (MediaPlayer): ${e.message}")
+             // Фоллбэк на SoundPool
+             try {
+                 if (gameSoundPool != null && victorySoundId > 0) {
+                     victoryStreamId = gameSoundPool?.play(victorySoundId, 1f, 1f, 1, 0, 1f) ?: 0
+                     android.util.Log.d("GameView", "🏆 VICTORY запущен через SoundPool (fallback)")
+                 }
+             } catch (_: Exception) { }
+         }
+     }
+
+     private fun stopVictorySound() {
+         try {
+             if (victoryStreamId != 0) {
+                 gameSoundPool?.stop(victoryStreamId)
+                 victoryStreamId = 0
+                 android.util.Log.d("GameView", "🏆 Victory (SoundPool) остановлен по завершению шторки")
+             }
+         } catch (_: Exception) {}
+         try {
+             victoryPlayer?.apply {
+                 if (isPlaying) stop()
+                 release()
+             }
+         } catch (_: Exception) {}
+         victoryPlayer = null
+     }
+     
+     /**
+      * Глушит музыку и эффекты, чтобы victory звучал один
+      */
+     private fun stopAllGameplaySounds() {
+         try { stopBossMusic() } catch (_: Exception) {}
+         try { stickerSystem.stopPsiloMode() } catch (_: Exception) {}
+         // Новые SFX (прыжки, враги) не запускаются во время шторки
+     }
+     
+     /**
+      * Запускает шторку и планирует проигрывание victory синхронно с её закрытием
+      */
+     private fun startCurtainWithVictorySync() {
+         if (isCurtainActive) return
+         // Запускаем шторку прямо сейчас; сбрасываем флаг запланированности
+         isCurtainScheduled = false
+         isCurtainActive = true
+         curtainStartTime = System.currentTimeMillis()
+         curtainProgress = 0f
+         isPlayerVisible = false
+         // УБИРАЕМ ДУБЛИРУЮЩИЙ FALLBACK - он уже есть в startVictoryThenCurtainSync()
+     }
+
+     /**
+      * Стартует victory СЕЙЧАС, а шторку — с такой задержкой, чтобы закрытие совпало с концом victory
+      */
+     private fun startVictoryThenCurtainSync() {
+         // Замораживаем геймплей до появления шторки
+         isAutoCompleteActive = true
+         targetScrollSpeed = 0f
+         scrollSpeed = 0f
+         isProcessingTap = true
+          stopAllGameplaySounds()
+          // Уточнить длительность, затем проиграть
+          if (victorySoundDurationMs <= 0L || victorySoundDurationMs == 1000L) {
+              try {
+                  MediaPlayer.create(context, R.raw.victory)?.let { mp ->
+                      victorySoundDurationMs = mp.duration.toLong().coerceAtLeast(300L)
+                      mp.release()
+                  }
+              } catch (_: Exception) { }
+          }
+          playVictorySound()
+          // Вычисляем задержку до старта шторки
+          val delayForCurtainStart = victorySoundDurationMs
+          // Сразу помечаем, что шторка запланирована, чтобы авто-логика её не запустила раньше времени
+          isCurtainScheduled = true
+          if (delayForCurtainStart == 0L) {
+              startCurtainWithVictorySync()
+          } else {
+              postDelayed({ startCurtainWithVictorySync() }, delayForCurtainStart)
+              android.util.Log.d("GameView", "🎭 Шторка стартует через ${delayForCurtainStart}мс после окончания victory")
+          }
+          // Жесткая страховка: если к концу мелодии шторка ещё не запущена — запускаем её принудительно
+          postDelayed({
+              if (!isCurtainActive) {
+                  android.util.Log.w("GameView", "⏱ Fallback: шторка не запущена к концу victory, запускаем принудительно")
+                  startCurtainWithVictorySync()
+              }
+          }, victorySoundDurationMs + 300L)
+     }
+     
+     /**
+      * Запускает victory с такой задержкой, чтобы он закончился вместе с закрытием шторок
+      */
+     private fun scheduleVictoryToEndWithCurtain() {
+         try {
+             // Уточняем длительность victory один раз
+             if (victorySoundDurationMs <= 0L || victorySoundDurationMs == 1000L) {
+                 try {
+                     MediaPlayer.create(context, R.raw.victory)?.let { mp ->
+                         victorySoundDurationMs = mp.duration.toLong().coerceAtLeast(300L)
+                         mp.release()
+                     }
+                 } catch (_: Exception) { }
+             }
+             val delay = (curtainDuration - victorySoundDurationMs).coerceAtLeast(0L)
+             postDelayed({ playVictorySound() }, delay)
+             android.util.Log.d("GameView", "🏆 Victory будет запущен через ${delay}мс, чтобы закончиться с шторкой")
+         } catch (_: Exception) { }
      }
      
      /**
@@ -5363,7 +5519,6 @@ class GameView @JvmOverloads constructor(
         
         android.util.Log.d("GameView", "💥 Создан эффект взрыва бомбы на позиции [$row, $col] с ${particleCount} частицами")
     }
-
      // Старые Dissolve функции удалены - теперь используется overlay-подход
 
      /**
@@ -5546,7 +5701,6 @@ class GameView @JvmOverloads constructor(
             initGameSoundPool()
         }
     }
-    
     /**
      * Инициализирует SoundPool для игровых звуков
      */
@@ -5580,12 +5734,14 @@ class GameView @JvmOverloads constructor(
             enemySoundId = gameSoundPool?.load(context, R.raw.enemy, 1) ?: 0
             deadSoundId = gameSoundPool?.load(context, R.raw.dead, 1) ?: 0
             bossBoomSoundId = gameSoundPool?.load(context, R.raw.boom_boss, 1) ?: 0
+            deadBossSoundId = gameSoundPool?.load(context, R.raw.dead_boss, 1) ?: 0
             hitBossSoundId = gameSoundPool?.load(context, R.raw.hit_boss, 1) ?: 0
             bossShootSoundId = gameSoundPool?.load(context, R.raw.shoot_boss, 1) ?: 0
                     pauseInSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_in, 1) ?: 0
         pauseOutSoundId = gameSoundPool?.load(context, R.raw.sounds_pause_out, 1) ?: 0
         bombActiveSoundId = gameSoundPool?.load(context, R.raw.bomb_active, 1) ?: 0
         bombExplosionSoundId = gameSoundPool?.load(context, R.raw.bomb, 1) ?: 0
+        victorySoundId = gameSoundPool?.load(context, R.raw.victory, 1) ?: 0
             
             // Проверяем успешность загрузки каждого звука
             val soundStatus = mapOf(
@@ -5607,11 +5763,13 @@ class GameView @JvmOverloads constructor(
                 "enemy" to enemySoundId,
                 "dead" to deadSoundId,
                 "bossBoom" to bossBoomSoundId,
+                "deadBoss" to deadBossSoundId,
                 "pauseIn" to pauseInSoundId,
-                "pauseOut" to pauseOutSoundId
+                "pauseOut" to pauseOutSoundId,
+                "victory" to victorySoundId
             )
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, diceId=$diceStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, diceId=$diceStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, deadBossId=$deadBossSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId, victoryId=$victorySoundId")
             
             // Логируем статус каждого звука
             soundStatus.forEach { (name, id) ->
@@ -5986,7 +6144,6 @@ class GameView @JvmOverloads constructor(
             updatePlayerPosition()
         }
     }
-
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
         event?.let { 
             // Проверяем паузу ПЕРЕД всем остальным
@@ -6063,8 +6220,6 @@ class GameView @JvmOverloads constructor(
         try {
             if (!isGameActive || isPaused || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
             
-
-            
             // Преобразуем направление свайпа в направление игрока
             val swipeDirection = when (direction) {
                 SwipeDetector.SwipeDirection.UP -> Player.Direction.UP
@@ -6088,63 +6243,20 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "🏁 Завершаем уровень $currentLevel")
             isLevelComplete = true
             levelCompleteTime = System.currentTimeMillis()
-            isProcessingTap = true
-            score += 250 // Было 450, стало 250
-            
-            // ОСТАНАВЛИВАЕМ анимацию смерти босса при завершении уровня
-            if (isBossDeathActive) {
-                isBossDeathActive = false
-                bossDeathParticles.clear()
-                bossVictoryTextAlpha = 0f
-                bossDeathShake = 0f
-                android.util.Log.d("GameView", "💀 Анимация смерти босса остановлена при завершении уровня")
-            }
-            
-            // Ранее освобождали MediaPlayer звука смерти босса. Сейчас SFX через SoundPool — ничего не требуется
-            
-            // ПОЛНАЯ ОЧИСТКА режима левитации
-            if (stickerSystem.isFlyActive()) {
-                stickerSystem.stopFlyMode()
-                // Музыка FLY останавливается автоматически в stopFlyMode()
-                // НЕ ВОЗВРАЩАЕМ управление принудительно - будет восстановлено в startNextLevel
-                // Возвращаем нормальную скорость
-                targetScrollSpeed = baseScrollSpeed
-                scrollSpeed = baseScrollSpeed // Принудительно сбрасываем текущую скорость
-                android.util.Log.d("GameView", "Режим левитации отключен - уровень завершен")
-            }
-            shouldActivateFly = false
-            
-            // Останавливаем музыку босса при завершении уровня
-            if (isBossLevel) {
-                stopBossMusic()
-            }
-            
-            // Останавливаем музыку PSILO при завершении уровня
-        stickerSystem.stopPsiloMode()
-            
-            // Останавливаем скроллинг для стабильности
-            scrollSpeed = 0f
-            targetScrollSpeed = 0f
-            
-            // Запускаем анимацию шторки
-            android.util.Log.d("GameView", "🎭 ЗАПУСКАЕМ АНИМАЦИЮ ШТОРКИ: isCurtainActive=true, curtainProgress=0f")
-            isCurtainActive = true
-            curtainStartTime = System.currentTimeMillis()
-            curtainProgress = 0f
-            isPlayerVisible = false // Скрываем игрока во время шторки
-            
-            android.util.Log.d("GameView", "Уровень $currentLevel завершен, запущена анимация шторки: isLevelComplete=$isLevelComplete")
-            android.util.Log.d("GameView", "🎭 СОСТОЯНИЕ ШТОРКИ: isCurtainActive=$isCurtainActive, curtainStartTime=$curtainStartTime, curtainDuration=$curtainDuration")
+            // Стартуем победную мелодию сейчас, шторку — так, чтобы закрылась ровно к её окончанию
+            startVictoryThenCurtainSync()
         }
     }
 
     private fun startNextLevel() {
-        Sticker.resetRareStickerCounters() // Сброс счетчиков редких стикеров
-        // Сброс счетчиков иконок стикеров
-        fruitIconIndex = 0
-        deathIconIndex = 0
-        luckIconIndex = 0
-        android.util.Log.d("GameView", "🆕 START NEXT LEVEL вызван! Переходим на уровень ${currentLevel + 1}")
+        android.util.Log.d("GameView", "🚀 === НАЧАЛО startNextLevel() ===")
+        try {
+            Sticker.resetRareStickerCounters() // Сброс счетчиков редких стикеров
+            // Сброс счетчиков иконок стикеров
+            fruitIconIndex = 0
+            deathIconIndex = 0
+            luckIconIndex = 0
+            android.util.Log.d("GameView", "🆕 START NEXT LEVEL вызван! Переходим на уровень ${currentLevel + 1}")
         currentLevel++
         
         // Обновляем номер для отображения (только для обычных уровней)
@@ -6154,6 +6266,7 @@ class GameView @JvmOverloads constructor(
         
         isLevelComplete = false
         isProcessingTap = false
+        isLevelTransitionStarted = false // Сбрасываем флаг перехода для нового уровня
         
         // Устанавливаем фон для нового уровня сразу (без перехода)
         val newBackgroundType = getBackgroundForLevel(currentLevel)
@@ -6291,8 +6404,12 @@ class GameView @JvmOverloads constructor(
         }
         
         android.util.Log.d("GameView", "Новый уровень $currentLevel запущен, игрок на позиции ($playerCol, $playerRow)")
+        android.util.Log.d("GameView", "✅ === КОНЕЦ startNextLevel() ===")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "❌ ОШИБКА в startNextLevel(): ${e.message}")
+            e.printStackTrace()
+        }
     }
-
     fun pauseGame() {
         // Разрешаем паузу в любом состоянии игры, кроме уже поставленной на паузу
         if (!isPaused) {
@@ -6362,7 +6479,6 @@ class GameView @JvmOverloads constructor(
             invalidate()
         }
     }
-
     fun resumeGame() {
         if (isPaused) {
             isPaused = false
@@ -6592,7 +6708,6 @@ class GameView @JvmOverloads constructor(
             }
         }
     }
-    
     /**
      * Обновляет босса и его снаряды
      */
@@ -6659,7 +6774,7 @@ class GameView @JvmOverloads constructor(
                 bossProjectiles.forEach { projectile ->
                     if (projectile.isActive && checkCollision(player.x, player.y, player.size, projectile.x, projectile.y, BossProjectile.SIZE)) {
                         android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С СНАРЯДОМ БОССА!")
-                        if (!isLevelComplete) {
+                        if (!isLevelComplete && !isInvulnerabilityEnabled) {
                             activeBombs.clear() // Очищаем активные бомбы при столкновении с снарядом босса
                             bombExplosionParticles.clear() // Очищаем частицы взрыва
                             isBombExplosionActive = false
@@ -6684,7 +6799,7 @@ class GameView @JvmOverloads constructor(
                 
                 if (checkCollision(player.x, player.y, player.size, bossHitboxX, bossHitboxY, bossHitboxWidth)) {
                     android.util.Log.d("GameView", "💀 СТОЛКНОВЕНИЕ С БОССОМ!")
-                    if (!isLevelComplete) {
+                    if (!isLevelComplete && !isInvulnerabilityEnabled) {
                         activeBombs.clear() // Очищаем активные бомбы при столкновении с боссом
                         bombExplosionParticles.clear() // Очищаем частицы взрыва
                         isBombExplosionActive = false
@@ -6780,6 +6895,17 @@ class GameView @JvmOverloads constructor(
                 if (progress >= 0.5f) {
                     bossDeathPhase = BossDeathPhase.VICTORY
                     android.util.Log.d("GameView", "💀 Фаза VICTORY началась")
+                    // Как только появилась надпись ПОБЕДА — запускаем мелодию победы и синхронизацию со шторкой
+                    if (!isLevelComplete) {
+                        // Замораживаем геймплей до шторок
+                        isAutoCompleteActive = true
+                        targetScrollSpeed = 0f
+                        scrollSpeed = 0f
+                        isProcessingTap = true
+                         isLevelComplete = true
+                         levelCompleteTime = System.currentTimeMillis()
+                         startVictoryThenCurtainSync()
+                    }
                 }
             }
             BossDeathPhase.VICTORY -> {
@@ -6800,13 +6926,7 @@ class GameView @JvmOverloads constructor(
                     boss = null
                     bossProjectiles.clear()
                     android.util.Log.d("GameView", "💀 Анимация смерти босса завершена, бонус: +$bossDeathBonus, босс удален")
-                    // Запускаем завершение уровня с небольшой задержкой
-                    postDelayed({
-                        if (!isLevelComplete) {
-                            android.util.Log.d("GameView", "🏁 Запускаем completeLevel() после смерти босса")
-                            completeLevel()
-                        }
-                    }, 1000) // Задержка 1 секунда для наслаждения победой
+                    // На этой фазе больше ничего не запускаем — переход к шторке уже инициирован в начале VICTORY
                 }
             }
         }
@@ -7076,7 +7196,6 @@ class GameView @JvmOverloads constructor(
         
         android.util.Log.d("GameView", "✅ Фон создан: ${currentBackgroundBitmap != null}")
     }
-    
     /**
      * Запускает плавный переход на новый фон
      */
@@ -7092,7 +7211,6 @@ class GameView @JvmOverloads constructor(
         
         android.util.Log.d("GameView", "Начат переход фона на: $newType")
     }
-    
     /**
      * Обновляет анимацию перехода фонов
      */
@@ -7140,7 +7258,6 @@ class GameView @JvmOverloads constructor(
             }
         }
     }
-    
     /**
      * Отрисовывает фон с поддержкой WEED overlay и параллакс-скроллинга
      */
@@ -7233,7 +7350,6 @@ class GameView @JvmOverloads constructor(
         paint.shader = shader
         canvas.drawRect(left, top, right, bottom, paint)
     }
-    
     /**
      * Рисует ALCO эффект с волновыми искажениями и сильной пульсацией
      */

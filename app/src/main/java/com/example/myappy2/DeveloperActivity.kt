@@ -17,6 +17,7 @@ class DeveloperActivity : AppCompatActivity() {
         const val PREFS_NAME = "GameSettings"
         const val KEY_JUMP_OVER_GAPS = "jump_over_gaps"
         const val KEY_DEBUG_START_LEVEL = "debug_start_level"
+        const val KEY_INVULNERABILITY = "invulnerability"
     }
 
     private val firebaseManager = FirebaseManager()
@@ -32,6 +33,7 @@ class DeveloperActivity : AppCompatActivity() {
         val buttonDeleteAllScores = findViewById<Button>(R.id.buttonDeleteAllScores)
         val seekBarScrollSpeed = findViewById<SeekBar>(R.id.seekBarScrollSpeed)
         val textScrollValue = findViewById<TextView>(R.id.textScrollValue)
+        val switchInvulnerability = findViewById<Switch>(R.id.switchInvulnerability)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         switchJumpOverGaps.isChecked = prefs.getBoolean(KEY_JUMP_OVER_GAPS, false)
@@ -44,8 +46,14 @@ class DeveloperActivity : AppCompatActivity() {
         seekBarScrollSpeed.progress = scrollSpeed
         textScrollValue.text = "${scrollSpeed}%"
 
+        // Неуязвимость (враги и instant death)
+        switchInvulnerability.isChecked = prefs.getBoolean(KEY_INVULNERABILITY, false)
+
         switchJumpOverGaps.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(KEY_JUMP_OVER_GAPS, isChecked).apply()
+        }
+        switchInvulnerability.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(KEY_INVULNERABILITY, isChecked).apply()
         }
         seekBarStartLevel.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {

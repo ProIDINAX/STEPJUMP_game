@@ -39,6 +39,7 @@ class SoundManager(context: Context) : SystemManager(context) {
     private var pauseOutSoundId: Int = 0
     private var bombActiveSoundId: Int = 0
     private var bombExplosionSoundId: Int = 0
+    private var victorySoundId: Int = 0
     
     // === MEDIA PLAYERS ===
     private var jumpPlayer: MediaPlayer? = null
@@ -124,6 +125,7 @@ class SoundManager(context: Context) : SystemManager(context) {
                 pauseOutSoundId = pool.load(context, R.raw.sounds_pause_out, 1)
                 bombActiveSoundId = pool.load(context, R.raw.bomb_active, 1)
                 bombExplosionSoundId = pool.load(context, R.raw.bomb, 1)
+                victorySoundId = pool.load(context, R.raw.victory, 1)
                 
                 Log.d("SoundManager", "Все звуки загружены в SoundPool")
             } catch (e: Exception) {
@@ -199,6 +201,10 @@ class SoundManager(context: Context) : SystemManager(context) {
     
     fun playBombExplosionSound() {
         playSound(bombExplosionSoundId)
+    }
+    
+    fun playVictorySound() {
+        playSound(victorySoundId)
     }
     
     // === МЕТОДЫ МЕДИАПЛЕЙЕРОВ ===

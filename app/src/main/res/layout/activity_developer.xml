@@ -58,6 +58,34 @@
                     android:layout_marginTop="4dp"/>
             </LinearLayout>
 
+            <!-- Неуязвимость к врагам и смертельным стикерам -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="24dp">
+
+                <Switch
+                    android:id="@+id/switchInvulnerability"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Неуязвимость (враги и смертельные стикеры)"
+                    android:textColor="@android:color/white"
+                    android:textSize="18sp"
+                    android:padding="16dp"
+                    android:background="@android:color/transparent"/>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Отключает смерть от столкновений с врагами и эффекта 'мгновенная смерть'."
+                    android:textColor="#AAAAAA"
+                    android:textSize="14sp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
+                    android:layout_marginTop="4dp"/>
+            </LinearLayout>
+
             <!-- Отладочный стартовый уровень -->
             <LinearLayout
                 android:layout_width="match_parent"
