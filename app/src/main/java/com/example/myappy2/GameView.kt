@@ -582,6 +582,133 @@ class GameView @JvmOverloads constructor(
     private var victoryStreamId: Int = 0 // Текущий streamId victory для остановки
     private var victorySoundDurationMs: Long = 1000L // Длительность victory по умолчанию (для расчёта момента старта)
     private var victoryPlayer: MediaPlayer? = null // Проигрыватель VICTORY для точного завершения
+    private var fireworkSoundId: Int = 0 // ID звука залпа салюта
+
+    // --- Переменные для салюта при победе ---
+    private var isVictoryFireworksActive = false
+    private var fireworksEndTime = 0L
+    private var fireworksNextSpawnTime = 0L
+    private var fireworksLastUpdateTime = 0L
+    private var fireworksBurstsPerSecond = 0f
+    private var fireworksParticlesPerBurst = 0
+    private val fireworksParticles = mutableListOf<FireworkParticle>()
+
+    // Частица салюта
+    private data class FireworkParticle(
+        var x: Float,
+        var y: Float,
+        var vx: Float,
+        var vy: Float,
+        var life: Float,
+        var maxLife: Float,
+        var size: Float,
+        var color: Int
+    ) {
+        fun update(dtSec: Float) {
+            x += vx * dtSec
+            y += vy * dtSec
+            // Легкая гравитация вниз
+            vy += 100f * dtSec
+            life = (life + dtSec * 1000f).coerceAtMost(maxLife)
+        }
+        fun alpha(): Int {
+            val t = (life / maxLife).coerceIn(0f, 1f)
+            val a = (255f * (1f - t)).toInt().coerceIn(0, 255)
+            return a
+        }
+        fun isAlive(): Boolean = life < maxLife
+    }
+
+    private fun startVictoryFireworks() {
+        val now = System.currentTimeMillis()
+        // Количество ЗАЛПОВ зависит от счёта; плотность залпа фиксирована
+        val factor = (score.coerceIn(0, 5000) / 5000f).coerceIn(0f, 1f)
+        fireworksBurstsPerSecond = (1.5f + 4.5f * factor) // 1.5..6.0 залпов/с
+        fireworksParticlesPerBurst = 60 // фиксированная плотность частиц в залпе
+        isVictoryFireworksActive = true
+        fireworksEndTime = now + victorySoundDurationMs
+        fireworksNextSpawnTime = now
+        fireworksLastUpdateTime = now
+        fireworksParticles.clear()
+    }
+
+    private fun stopVictoryFireworks() {
+        isVictoryFireworksActive = false
+        fireworksParticles.clear()
+    }
+
+    private fun spawnFireworkBurst() {
+        try {
+            if (gameSoundPool == null || fireworkSoundId <= 0) {
+                initGameSoundPool()
+            }
+            if (fireworkSoundId > 0) {
+                gameSoundPool?.play(fireworkSoundId, 0.9f, 0.9f, 1, 0, 1f)
+            }
+        } catch (_: Exception) { }
+        val cx = (leftOffset + cellSize / 2f) + Random.nextFloat() * (cols * cellSize - cellSize)
+        val cy = (height * 0.2f + Random.nextFloat() * (height * 0.6f)).toFloat()
+        val baseSpeed = 200f + Random.nextFloat() * 200f
+        val hueBase = Random.nextInt(0, 360)
+        repeat(fireworksParticlesPerBurst) {
+            val angle = Random.nextFloat() * (Math.PI * 2).toFloat()
+            val speed = baseSpeed * (0.6f + Random.nextFloat() * 0.8f)
+            val vx = cos(angle) * speed
+            val vy = sin(angle) * speed
+            val maxLife = 700f + Random.nextFloat() * 800f // 0.7..1.5с
+            val size = 6f + Random.nextFloat() * 5f // Увеличили размер частиц
+            val hue = (hueBase + Random.nextInt(-15, 16)).coerceIn(0, 360)
+            val color = Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.9f, 1.0f))
+            fireworksParticles.add(
+                FireworkParticle(
+                    x = cx,
+                    y = cy,
+                    vx = vx,
+                    vy = vy,
+                    life = 0f,
+                    maxLife = maxLife,
+                    size = size,
+                    color = color
+                )
+            )
+        }
+        // Ограничим общий пул частиц для производительности
+        if (fireworksParticles.size > 900) {
+            fireworksParticles.subList(0, fireworksParticles.size - 900).clear()
+        }
+    }
+
+    private fun updateVictoryFireworks() {
+        if (!isVictoryFireworksActive) return
+        val now = System.currentTimeMillis()
+        val dtSec = ((now - fireworksLastUpdateTime).coerceAtMost(100L)).toFloat() / 1000f
+        fireworksLastUpdateTime = now
+        // Спавним залпы до конца проигрывания VICTORY
+        if (now <= fireworksEndTime) {
+            val intervalMs = (1000f / fireworksBurstsPerSecond).toLong().coerceAtLeast(80L)
+            while (now >= fireworksNextSpawnTime) {
+                spawnFireworkBurst()
+                fireworksNextSpawnTime += intervalMs + Random.nextInt(0, 61).toLong()
+            }
+        }
+        // Обновляем частицы
+        fireworksParticles.forEach { it.update(dtSec) }
+        fireworksParticles.removeAll { !it.isAlive() }
+        // Если звук закончился и частиц больше нет — завершаем эффект
+        if (now > fireworksEndTime && fireworksParticles.isEmpty()) {
+            isVictoryFireworksActive = false
+        }
+    }
+
+    private fun drawVictoryFireworks(canvas: Canvas) {
+        if (!isVictoryFireworksActive && fireworksParticles.isEmpty()) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        fireworksParticles.forEach { fp ->
+            p.color = fp.color
+            p.alpha = fp.alpha()
+            canvas.drawCircle(fp.x, fp.y, fp.size, p)
+        }
+    }
 
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
@@ -667,7 +794,6 @@ class GameView @JvmOverloads constructor(
     private val weedFadeOutDuration = 3000L // Длительность fade-out (3 секунды)
     private val weedRotationDuration = 13000L // Длительность вращения (12 секунд)
     private var weedSoundPlayer: MediaPlayer? = null // Плеер для звука травы
-    
     // --- Переменные для эффекта BIO стикера ---
     private var isBioEffectActive = false // Флаг активного эффекта BIO
     private var bioEffectStartTime = 0L // Время начала эффекта
@@ -675,7 +801,6 @@ class GameView @JvmOverloads constructor(
     private var bioParticles = mutableListOf<BioParticle>() // Список частиц зеленого пара
     private val maxBioParticles = 50 // Максимальное количество частиц
     private var bioParticleSpawnTimer = 0L // Таймер для создания новых частиц
-    
     // Класс для частиц зеленого пара
     private data class BioParticle(
         var x: Float,
@@ -1448,7 +1573,6 @@ class GameView @JvmOverloads constructor(
         // === ИНИЦИАЛИЗИРУЕМ НОВЫЕ СИСТЕМЫ ===
         initializeSystems()
     }
-    
     /**
      * Инициализирует новые модульные системы
      */
@@ -1915,6 +2039,9 @@ class GameView @JvmOverloads constructor(
         // --- 🎮 ЭКРАН GAME OVER ---
         gameRenderer.drawGameOverScreen(canvas, isGameOverScreenActive, score, width, height)
 
+        // --- 🎆 САЛЮТ ПОБЕДЫ (поверх игрового мира, под шторкой) ---
+        drawVictoryFireworks(canvas)
+
         // 🎭 ОТРИСОВКА ШТОРКИ ЗАВЕРШЕНИЯ УРОВНЯ - В САМОМ КОНЦЕ, ПОВЕРХ ВСЕГО!
         if (isLevelComplete) {
             if (isCurtainActive || curtainProgress > 0f) {
@@ -2217,6 +2344,8 @@ class GameView @JvmOverloads constructor(
         
         // Обновляем частицы реактивной струи
         updateJetParticles(deltaTime)
+        // Обновляем салют победы, если активен
+        updateVictoryFireworks()
         
         // Запрашиваем перерисовку, если игрок вращается, двигается или мертв
         if (player.isRotating || player.isMoving || player.isDead) {
@@ -5171,6 +5300,8 @@ class GameView @JvmOverloads constructor(
          curtainStartTime = System.currentTimeMillis()
          curtainProgress = 0f
          isPlayerVisible = false
+         // Останавливаем салют при начале шторки
+         stopVictoryFireworks()
          // УБИРАЕМ ДУБЛИРУЮЩИЙ FALLBACK - он уже есть в startVictoryThenCurtainSync()
      }
 
@@ -5193,6 +5324,8 @@ class GameView @JvmOverloads constructor(
                   }
               } catch (_: Exception) { }
           }
+          // Запускаем салют с учётом актуальной длительности VICTORY
+          startVictoryFireworks()
           playVictorySound()
           // Вычисляем задержку до старта шторки
           val delayForCurtainStart = victorySoundDurationMs
@@ -5465,7 +5598,6 @@ class GameView @JvmOverloads constructor(
      */
     // Методы updateBioParticles, createRandomBioParticle и updateBombExplosionParticles удалены -
     // теперь используется stickerSystem.update()
-    
     /**
      * Создает эффект взрыва бомбы
      */
@@ -5742,6 +5874,7 @@ class GameView @JvmOverloads constructor(
         bombActiveSoundId = gameSoundPool?.load(context, R.raw.bomb_active, 1) ?: 0
         bombExplosionSoundId = gameSoundPool?.load(context, R.raw.bomb, 1) ?: 0
         victorySoundId = gameSoundPool?.load(context, R.raw.victory, 1) ?: 0
+        fireworkSoundId = gameSoundPool?.load(context, R.raw.firework, 1) ?: 0
             
             // Проверяем успешность загрузки каждого звука
             val soundStatus = mapOf(
@@ -5766,10 +5899,11 @@ class GameView @JvmOverloads constructor(
                 "deadBoss" to deadBossSoundId,
                 "pauseIn" to pauseInSoundId,
                 "pauseOut" to pauseOutSoundId,
-                "victory" to victorySoundId
+                "victory" to victorySoundId,
+                "firework" to fireworkSoundId
             )
             
-            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, diceId=$diceStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, deadBossId=$deadBossSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId, victoryId=$victorySoundId")
+            android.util.Log.d("GameView", "SoundPool инициализирован: stickerId=$stickerSoundId, bioId=$bioStickerSoundId, bonusId=$bonusStickerSoundId, fruitId=$fruitStickerSoundId, weedId=$weedStickerSoundId, flyId=$flyStickerSoundId, speedId=$speedStickerSoundId, lifeId=$lifeStickerSoundId, catId=$catStickerSoundId, cashId=$cashStickerSoundId, luckId=$luckStickerSoundId, diceId=$diceStickerSoundId, jumpId=$jumpSoundId, scoreId=$scoreSoundId, enemyId=$enemySoundId, deadId=$deadSoundId, bossBoomId=$bossBoomSoundId, deadBossId=$deadBossSoundId, pauseInId=$pauseInSoundId, pauseOutId=$pauseOutSoundId, victoryId=$victorySoundId, fireworkId=$fireworkSoundId")
             
             // Логируем статус каждого звука
             soundStatus.forEach { (name, id) ->
@@ -6112,7 +6246,6 @@ class GameView @JvmOverloads constructor(
         updatePlayerPosition()
         player.direction = Player.Direction.UP
     }
-
     private fun moveLeft() {
         if (playerCol > 0) {
             playerCol--
@@ -6483,6 +6616,8 @@ class GameView @JvmOverloads constructor(
         if (isPaused) {
             isPaused = false
             android.util.Log.d("GameView", "Игра возобновлена: isGameActive=$isGameActive, isGameOver=$isGameOver, isStartIntroActive=$isStartIntroActive, isDeathAnimationActive=$isDeathAnimationActive")
+            // Сбрасываем таймер кадра, чтобы исключить время паузы из deltaTime
+            lastUpdateTime = System.currentTimeMillis()
             
             // Воспроизводим звук выхода из паузы
             if (pauseOutSoundId > 0) {
