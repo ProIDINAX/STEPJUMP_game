@@ -4,4 +4,9 @@
     <style name="Theme.MyAppy2" parent="Theme.AppCompat.Light.NoActionBar">
         <!-- Customize your theme here. -->
     </style>
+
+    <!-- Лаунчер-тема с чёрным фоном окна для быстрого старта -->
+    <style name="Theme.MyAppy2.Launcher" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/black</item>
+    </style>
 </resources>

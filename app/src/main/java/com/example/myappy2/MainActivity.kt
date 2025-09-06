@@ -97,6 +97,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Применяем основную тему после лаунчер-темы с чёрным фоном
+        setTheme(R.style.Theme_MyAppy2)
         super.onCreate(savedInstanceState)
         
         // Инициализируем Firebase
