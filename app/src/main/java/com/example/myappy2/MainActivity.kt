@@ -112,6 +112,11 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        // Сбрасываем флаг активной игры при холодном старте процесса
+        if (savedInstanceState == null) {
+            clearGameState()
+        }
+
         // Включаем immersive fullscreen режим
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
