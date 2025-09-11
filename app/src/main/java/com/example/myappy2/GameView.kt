@@ -3181,6 +3181,11 @@ class GameView @JvmOverloads constructor(
             
             // Быстрый возврат ZOOM при смерти
             stickerSystem.stopZoomMode()
+
+            // Останавливаем музыку ALCO при смерти
+            try { stopAlcoMusic() } catch (_: Exception) {}
+            // На всякий случай глушим всю музыку стикеров
+            try { stickerSystem.fadeOutAllStickerMusics(200) } catch (_: Exception) {}
             
             // Останавливаем музыку босса при смерти
             if (isBossLevel) {
@@ -3705,7 +3710,7 @@ class GameView @JvmOverloads constructor(
         }, startIntroDuration)
     }
     fun handleDirectionButton(direction: Player.Direction) {
-        if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+        if (isProcessingTap || isGameOver || isDeathAnimationActive || isDeathCurtainActive || isBlackScreenActive || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета, автозавершения и смерти
 
         
         val currentTime = System.currentTimeMillis()
@@ -3818,7 +3823,7 @@ class GameView @JvmOverloads constructor(
         )
     }
     fun handleJumpButton() {
-        if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+        if (isProcessingTap || isGameOver || isDeathAnimationActive || isDeathCurtainActive || isBlackScreenActive || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета, автозавершения и смерти
 
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastTapTime < tapTimeout) return
@@ -6385,6 +6390,10 @@ class GameView @JvmOverloads constructor(
     }
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
         event?.let { 
+            // Блокируем ввод во время смерти/шторки/черного экрана
+            if (isDeathAnimationActive || isDeathCurtainActive || isBlackScreenActive) {
+                return true
+            }
             // Проверяем паузу ПЕРЕД всем остальным
             if (event.action == MotionEvent.ACTION_DOWN && isPaused) {
                 resumeGame()
@@ -6457,7 +6466,7 @@ class GameView @JvmOverloads constructor(
      */
     private fun handleSwipe(direction: SwipeDetector.SwipeDirection, length: SwipeDetector.SwipeLength) {
         try {
-            if (!isGameActive || isPaused || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
+            if (!isGameActive || isPaused || isDeathAnimationActive || isDeathCurtainActive || isBlackScreenActive || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета, автозавершения и смерти
             
             // Преобразуем направление свайпа в направление игрока
             val swipeDirection = when (direction) {
