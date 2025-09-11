@@ -493,14 +493,10 @@ class GameView @JvmOverloads constructor(
         
         fun isActive(): Boolean = alpha > 0f && scale > 0f && lifeTime < maxLifeTime
     }
-
-
-
     // Добавляем переменные для интро уровня
     private var showLevelIntro = false
     private var levelIntroTime = 0L
     private val levelIntroDuration = 2000L // 2 секунды
-
     private val showDebugHitboxes = false // Отключить отображение хитбоксов
 
     // 1. Переменные для анимации шторки
@@ -594,37 +590,52 @@ class GameView @JvmOverloads constructor(
     private val fireworksParticles = mutableListOf<FireworkParticle>()
 
     // Частица салюта
-    private data class FireworkParticle(
+    private data class TrailPoint(
         var x: Float,
-        var y: Float,
-        var vx: Float,
-        var vy: Float,
-        var life: Float,
-        var maxLife: Float,
-        var size: Float,
-        var color: Int
-    ) {
-        fun update(dtSec: Float) {
-            x += vx * dtSec
-            y += vy * dtSec
-            // Легкая гравитация вниз
-            vy += 100f * dtSec
-            life = (life + dtSec * 1000f).coerceAtMost(maxLife)
-        }
-        fun alpha(): Int {
-            val t = (life / maxLife).coerceIn(0f, 1f)
-            val a = (255f * (1f - t)).toInt().coerceIn(0, 255)
-            return a
-        }
-        fun isAlive(): Boolean = life < maxLife
-    }
+        var y: Float
+    )
+     private data class FireworkParticle(
+         var x: Float,
+         var y: Float,
+         var vx: Float,
+         var vy: Float,
+         var life: Float,
+         var maxLife: Float,
+         var size: Float,
+         var color: Int,
+         var lastTrailLifeMs: Float = 0f,
+         var trail: MutableList<TrailPoint> = mutableListOf()
+     ) {
+         fun update(dtSec: Float) {
+             x += vx * dtSec
+             y += vy * dtSec
+             // Легкая гравитация вниз
+             vy += 100f * dtSec
+             val newLife = (life + dtSec * 1000f).coerceAtMost(maxLife)
+             // Записываем точку шлейфа примерно каждые 30мс
+             if (newLife - lastTrailLifeMs >= 30f) {
+                 trail.add(TrailPoint(x, y))
+                 lastTrailLifeMs = newLife
+                 if (trail.size > 10) trail.removeAt(0)
+             }
+             life = newLife
+         }
+         fun alpha(): Int {
+             val t = (life / maxLife).coerceIn(0f, 1f)
+             // Ярче дольше: используем 1 - t^2 вместо линейного затухания
+             val aFactor = (1f - t * t).coerceIn(0f, 1f)
+             val a = (255f * aFactor).toInt().coerceIn(0, 255)
+             return a
+         }
+         fun isAlive(): Boolean = life < maxLife
+     }
 
     private fun startVictoryFireworks() {
         val now = System.currentTimeMillis()
-        // Количество ЗАЛПОВ зависит от счёта; плотность залпа фиксирована
+        // Количество ЗАЛПОВ зависит от счёта; плотность залпа фиксирована (слегка ниже частота)
         val factor = (score.coerceIn(0, 5000) / 5000f).coerceIn(0f, 1f)
-        fireworksBurstsPerSecond = (1.5f + 4.5f * factor) // 1.5..6.0 залпов/с
-        fireworksParticlesPerBurst = 60 // фиксированная плотность частиц в залпе
+        fireworksBurstsPerSecond = (1.2f + 3.8f * factor) // 1.2..5.0 залпов/с (чуть ниже исходной 1.5..6.0)
+        fireworksParticlesPerBurst = 60 // прежняя плотность частиц
         isVictoryFireworksActive = true
         fireworksEndTime = now + victorySoundDurationMs
         fireworksNextSpawnTime = now
@@ -636,29 +647,35 @@ class GameView @JvmOverloads constructor(
         isVictoryFireworksActive = false
         fireworksParticles.clear()
     }
-
-    private fun spawnFireworkBurst() {
+    private fun playFireworkSound(playbackRate: Float = 0.8f, volume: Float = 0.8f) {
         try {
             if (gameSoundPool == null || fireworkSoundId <= 0) {
                 initGameSoundPool()
             }
             if (fireworkSoundId > 0) {
-                gameSoundPool?.play(fireworkSoundId, 0.9f, 0.9f, 1, 0, 1f)
+                gameSoundPool?.play(fireworkSoundId, volume, volume, 1, 0, playbackRate)
             }
         } catch (_: Exception) { }
-        val cx = (leftOffset + cellSize / 2f) + Random.nextFloat() * (cols * cellSize - cellSize)
-        val cy = (height * 0.2f + Random.nextFloat() * (height * 0.6f)).toFloat()
+    }
+
+    private fun spawnFireworkBurstAt(cx: Float, cy: Float) {
         val baseSpeed = 200f + Random.nextFloat() * 200f
-        val hueBase = Random.nextInt(0, 360)
+        // Огненная палитра: красный -> оранжевый -> жёлтый
+        val hueBase = when (Random.nextInt(4)) {
+            0 -> Random.nextInt(0, 16)       // красные 0..15
+            1 -> Random.nextInt(350, 361)    // красные 350..360
+            2 -> Random.nextInt(16, 36)      // оранжевые 16..35
+            else -> Random.nextInt(36, 61)   // жёлтые 36..60
+        }
         repeat(fireworksParticlesPerBurst) {
             val angle = Random.nextFloat() * (Math.PI * 2).toFloat()
             val speed = baseSpeed * (0.6f + Random.nextFloat() * 0.8f)
             val vx = cos(angle) * speed
             val vy = sin(angle) * speed
             val maxLife = 700f + Random.nextFloat() * 800f // 0.7..1.5с
-            val size = 6f + Random.nextFloat() * 5f // Увеличили размер частиц
-            val hue = (hueBase + Random.nextInt(-15, 16)).coerceIn(0, 360)
-            val color = Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.9f, 1.0f))
+            val size = 6f + Random.nextFloat() * 5f // крупнее частицы
+            val hue = (hueBase + Random.nextInt(-8, 9)).let { if (it < 0) it + 360 else if (it > 360) it - 360 else it }
+            val color = Color.HSVToColor(floatArrayOf(hue.toFloat(), 1.0f, 1.0f)) // максимально яркие, насыщенные
             fireworksParticles.add(
                 FireworkParticle(
                     x = cx,
@@ -678,6 +695,24 @@ class GameView @JvmOverloads constructor(
         }
     }
 
+    private fun spawnFireworkBurst() {
+        // Играем звук залпа с пониженной громкостью и тоном
+        playFireworkSound(playbackRate = 0.8f, volume = 0.8f)
+        // Позиция залпа
+        val cx = (leftOffset + cellSize / 2f) + Random.nextFloat() * (cols * cellSize - cellSize)
+        val cy = (height * 0.2f + Random.nextFloat() * (height * 0.6f)).toFloat()
+        // Основной залп
+        spawnFireworkBurstAt(cx, cy)
+        // Вероятность двойного залпа (в том же месте) через короткую задержку
+        if (Random.nextFloat() < 0.3f) {
+            val secondDelay = Random.nextInt(60, 141).toLong() // 60..140 мс
+            postDelayed({
+                playFireworkSound(playbackRate = 0.78f, volume = 0.8f)
+                spawnFireworkBurstAt(cx, cy)
+            }, secondDelay)
+        }
+    }
+
     private fun updateVictoryFireworks() {
         if (!isVictoryFireworksActive) return
         val now = System.currentTimeMillis()
@@ -688,7 +723,10 @@ class GameView @JvmOverloads constructor(
             val intervalMs = (1000f / fireworksBurstsPerSecond).toLong().coerceAtLeast(80L)
             while (now >= fireworksNextSpawnTime) {
                 spawnFireworkBurst()
-                fireworksNextSpawnTime += intervalMs + Random.nextInt(0, 61).toLong()
+                // Небольшой естественный джиттер интервалов (±20% от базового интервала, минимум ±10мс)
+                val jitter = (intervalMs * 0.2f).toLong().coerceAtLeast(10L)
+                val offset = Random.nextInt((-jitter).toInt(), (jitter + 1).toInt()).toLong()
+                fireworksNextSpawnTime += intervalMs + offset
             }
         }
         // Обновляем частицы
@@ -702,22 +740,56 @@ class GameView @JvmOverloads constructor(
 
     private fun drawVictoryFireworks(canvas: Canvas) {
         if (!isVictoryFireworksActive && fireworksParticles.isEmpty()) return
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+        }
         fireworksParticles.forEach { fp ->
-            p.color = fp.color
-            p.alpha = fp.alpha()
-            canvas.drawCircle(fp.x, fp.y, fp.size, p)
+            val a = fp.alpha()
+            // Шлейф: рисуем от старых к новым точкам с уменьшением размера и альфы
+            if (fp.trail.isNotEmpty()) {
+                val n = fp.trail.size
+                fp.trail.forEachIndexed { index, tp ->
+                    val k = (index + 1f) / n
+                    val trailAlpha = (a * k * 0.5f).toInt().coerceIn(0, 255)
+                    // Мягкий шлейф со свечением
+                    glowPaint.color = fp.color
+                    glowPaint.alpha = trailAlpha
+                    glowPaint.maskFilter = BlurMaskFilter(fp.size * (1.1f + 0.6f * k), BlurMaskFilter.Blur.NORMAL)
+                    canvas.drawCircle(tp.x, tp.y, fp.size * (1.0f + 0.6f * k), glowPaint)
+
+                    corePaint.color = fp.color
+                    corePaint.alpha = (trailAlpha * 0.9f).toInt().coerceIn(0, 255)
+                    corePaint.maskFilter = null
+                    canvas.drawCircle(tp.x, tp.y, fp.size * (0.6f * k), corePaint)
+                }
+            }
+            // Мягкое внешнее свечение тёплого оттенка
+            glowPaint.color = fp.color
+            glowPaint.alpha = (a * 0.5f).toInt().coerceIn(0, 255)
+            glowPaint.maskFilter = BlurMaskFilter(fp.size * 1.4f, BlurMaskFilter.Blur.NORMAL)
+            canvas.drawCircle(fp.x, fp.y, fp.size * 1.8f, glowPaint)
+
+            // Основной яркий цветной диск
+            corePaint.color = fp.color
+            corePaint.alpha = a
+            corePaint.maskFilter = null
+            canvas.drawCircle(fp.x, fp.y, fp.size, corePaint)
+
+            // Сверхяркое белое ядро
+            centerPaint.alpha = (a * 0.9f).toInt().coerceIn(0, 255)
+            canvas.drawCircle(fp.x, fp.y, fp.size * 0.45f, centerPaint)
         }
     }
-
     private var justRespawned = false // Флаг для контроля применения замедления после респауна
     private var respawnProtectionFrames = 0 // Защита от мгновенной смерти после респауна
     private val respawnProtectionDuration = 30 // 30 кадров защиты (0.5 секунды при 60 FPS)
-
     private var customTypeface: Typeface? = null // Русский шрифт
     private var customTypefaceEn: Typeface? = null // Английский шрифт
     private lateinit var localizationManager: LocalizationManager
-
     // --- Переменные для иконок стикеров ---
     private lateinit var stickerScoreIcon: Bitmap
     private lateinit var stickerLifeIcon: Bitmap  
@@ -738,7 +810,6 @@ class GameView @JvmOverloads constructor(
     private lateinit var stickerPsiloIcon: Bitmap
     private lateinit var stickerAlcoIcon: Bitmap
     private lateinit var stickerDiceIcon: Bitmap
-
     // Кешируем часто используемые объекты для отрисовки
     private val tmpRect = RectF()
     private val stageEndPaint: Paint by lazy {
@@ -1254,7 +1325,6 @@ class GameView @JvmOverloads constructor(
         
         return bitmap
     }
-
     /**
      * Создает фон "эффект травы" (зеленоватый психоделический)
      */
@@ -1430,7 +1500,6 @@ class GameView @JvmOverloads constructor(
             android.util.Log.e("GameView", "Ошибка воспроизведения тройного звука score.wav: ${e.message}")
         }
     }
-
     init {
         // Устанавливаем флаг чтобы экран не гас во время игры
         keepScreenOn = true
@@ -1750,7 +1819,6 @@ class GameView @JvmOverloads constructor(
             }
         }
     }
-
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         width = w
@@ -3142,7 +3210,6 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "Игрок уже мертв, анимация смерти активна или уровень завершен, gameOver() пропущен")
         }
     }
-
     private fun respawnPlayer() {
         if (lives > 0) {
             // 🎮 НОВАЯ ЛОГИКА: Мини-интро при респауне как в начале уровня
@@ -3229,6 +3296,40 @@ class GameView @JvmOverloads constructor(
             safeCol = cols / 2 // По центру
         }
         
+        // На босс-уровнях НЕ создаем безопасную зону из 3 рядов
+        if (isBossLevel) {
+            // Ищем ближайшую существующую платформу вокруг места смерти
+            var targetRow = minOf(rows - 1, maxOf(0, safeRow))
+            var targetCol = minOf(cols - 1, maxOf(0, safeCol))
+            var found = board[targetRow][targetCol].isPlatform
+            if (!found) {
+                val searchRadius = 8
+                outer@ for (rowOffset in -searchRadius..searchRadius) {
+                    for (colOffset in -searchRadius..searchRadius) {
+                        val testRow = targetRow + rowOffset
+                        val testCol = targetCol + colOffset
+                        if (testRow in 0 until rows && testCol in 0 until cols && board[testRow][testCol].isPlatform) {
+                            targetRow = testRow
+                            targetCol = testCol
+                            found = true
+                            break@outer
+                        }
+                    }
+                }
+            }
+            // Резервный вариант — ищем вверх по тому же столбцу
+            if (!found) {
+                for (testRow in targetRow downTo 0) {
+                    if (board[testRow][targetCol].isPlatform) {
+                        targetRow = testRow
+                        found = true
+                        break
+                    }
+                }
+            }
+            playerRow = targetRow
+            playerCol = targetCol
+        } else {
         // 🏗️ Создаем 3 безопасных платформ ДО места смерти (новая схема)
         val safeStartRow = maxOf(0, safeRow - 3) // 3 строки безопасности перед местом смерти
         
@@ -3250,6 +3351,7 @@ class GameView @JvmOverloads constructor(
         // 📍 Устанавливаем игрока на последней из 3 безопасных платформ
         playerRow = safeRow - 1 // На последней безопасной строке перед местом смерти
         playerCol = cols / 2
+        }
         offsetY = (height / 2f) - (playerRow * cellSize) // Центрируем на игроке
         
         // 🎯 СРАЗУ перемещаем игрока на новое место!
@@ -3602,10 +3704,8 @@ class GameView @JvmOverloads constructor(
             controlsListener?.onControlsEnableChanged(!useSwipeControls)
         }, startIntroDuration)
     }
-
     fun handleDirectionButton(direction: Player.Direction) {
         if (isProcessingTap || isGameOver || player.isMoving || stickerSystem.isFlyActive() || isAutoCompleteActive) return // Блокируем в режиме полета и автозавершения
-        
 
         
         val currentTime = System.currentTimeMillis()
@@ -4043,7 +4143,6 @@ class GameView @JvmOverloads constructor(
 
 
     }
-
     private fun initializeBoard(cellSize: Float) {
         this.cellSize = cellSize
         
@@ -4502,7 +4601,6 @@ class GameView @JvmOverloads constructor(
              }
          }
      }
-
      /**
       * Отрисовывает стикер на платформе
       */
@@ -4981,9 +5079,7 @@ class GameView @JvmOverloads constructor(
         
         // Звук DICE будет проигран в playStickerSound, а эффект применен с задержкой
     }
-     
     // updateZoomMode() перенесен в StickerSystem
-    
     // Метод updatePsiloMode удален - теперь используется stickerSystem.update()
     
 
@@ -5239,6 +5335,8 @@ class GameView @JvmOverloads constructor(
              // Используем MediaPlayer, чтобы дождаться точного окончания по onCompletion
              try { victoryPlayer?.release() } catch (_: Exception) {}
              victoryPlayer = MediaPlayer.create(context, R.raw.victory).apply {
+                 // Немного увеличиваем громкость победного трека (до максимума дорожки)
+                 try { setVolume(1.0f, 1.0f) } catch (_: Exception) {}
                  setOnCompletionListener {
                      try { it.release() } catch (_: Exception) {}
                      victoryPlayer = null
@@ -5285,6 +5383,7 @@ class GameView @JvmOverloads constructor(
       */
      private fun stopAllGameplaySounds() {
          try { stopBossMusic() } catch (_: Exception) {}
+         try { stickerSystem.fadeOutAllStickerMusics(300) } catch (_: Exception) {}
          try { stickerSystem.stopPsiloMode() } catch (_: Exception) {}
          // Новые SFX (прыжки, враги) не запускаются во время шторки
      }
@@ -5478,7 +5577,6 @@ class GameView @JvmOverloads constructor(
              }
          }
      }
-     
      /**
       * Воспроизводит звук травы ОДИН РАЗ
       */
@@ -5738,6 +5836,14 @@ class GameView @JvmOverloads constructor(
              isScoreAnimationStarted = false
              isAutoCompleteActive = false // ОТКЛЮЧАЕМ updateAutoComplete - шторка будет управляться отдельно
              isAutoCompleteFinished = true // НА ВСЯКИЙ СЛУЧАЙ
+
+             // Фикс: закрепляем реальные очки после визуальной анимации
+             if (score < visualScore) {
+                 score = visualScore
+                 checkScoreLifeBonus() // Проверяем бонус жизни за тысячи очков
+                 android.util.Log.d("GameView", "✅ Закрепили очки после анимации: score=$score")
+             }
+
              completeLevel()
              invalidate() // Принудительная перерисовка после завершения анимаций
              return
@@ -6688,6 +6794,46 @@ class GameView @JvmOverloads constructor(
                 }
             }
             
+            // Если пауза была во время стартового интро (start.wav), дозавершаем интро и стартуем уровень
+            if (isStartIntroActive && !isGameOver && !isGameActive) {
+                val now = System.currentTimeMillis()
+                val elapsed = now - startIntroTime
+                val remaining = if (elapsed >= startIntroDuration) 0L else (startIntroDuration - elapsed)
+                android.util.Log.d("GameView", "Возобновление во время интро: elapsed=${elapsed}мс, remaining=${remaining}мс")
+
+                handler.postDelayed({
+                    if (isStartIntroActive && !isGameActive) {
+                        isStartIntroActive = false
+                        isGameActive = true
+                        scrollSpeed = baseScrollSpeed
+                        targetScrollSpeed = baseScrollSpeed
+                        justRespawned = true
+
+                        val startX = leftOffset + playerCol * cellSize + (cellSize - player.size) / 2
+                        val startY = playerRow * cellSize + offsetY + (cellSize - player.size) / 2
+                        player = Player(startX, startY)
+                        player.turnUp()
+                        isPlayerVisible = true
+
+                        if (isBossLevel && boss == null) {
+                            createBoss()
+                        }
+
+                        try {
+                            if (board[playerRow][playerCol].isPlatform) {
+                                updatePlayerPosition()
+                            }
+                        } catch (_: Exception) {}
+
+                        startGameLoop()
+                        controlsListener?.onControlsEnableChanged(!useSwipeControls)
+                        invalidate()
+                        android.util.Log.d("GameView", "Интро завершено после паузы, уровень запущен")
+                    }
+                }, remaining)
+                return
+            }
+            
             // Специальная обработка для паузы во время анимации смерти
             if (isDeathAnimationActive) {
                 android.util.Log.d("GameView", "Пауза во время анимации смерти - продолжаем анимацию")
@@ -6709,7 +6855,6 @@ class GameView @JvmOverloads constructor(
             invalidate()
         }
     }
-
     fun exitToMenu() {
         android.util.Log.d("GameView", "Выход в меню: очищаем все состояния")
         
@@ -6768,7 +6913,6 @@ class GameView @JvmOverloads constructor(
         
         invalidate()
     }
-    
     /**
      * Обрабатывает нажатие кнопки "Назад" во время игры
      * @param onExitToMenu callback для выхода в главное меню
@@ -7204,7 +7348,6 @@ class GameView @JvmOverloads constructor(
     private fun checkCollision(x1: Float, y1: Float, size1: Float, x2: Float, y2: Float, size2: Float): Boolean {
         return x1 < x2 + size2 && x1 + size1 > x2 && y1 < y2 + size2 && y1 + size1 > y2
     }
-
     /**
      * Останавливает все звуки игры
      */
@@ -7366,7 +7509,6 @@ class GameView @JvmOverloads constructor(
             android.util.Log.d("GameView", "Переход фона завершен")
         }
     }
-    
     /**
      * Обновляет скроллинг фона
      */
@@ -7692,7 +7834,6 @@ class GameView @JvmOverloads constructor(
         // Удаляем все pending callbacks
         handler.removeCallbacksAndMessages(null)
     }
-
     /**
      * Генерирует BIO-стикеры на случайных платформах для уровня с боссом
      */
