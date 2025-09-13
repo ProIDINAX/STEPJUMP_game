@@ -2323,8 +2323,17 @@ class GameView @JvmOverloads constructor(
             val elapsed = System.currentTimeMillis() - blackScreenStartTime
             if (elapsed >= blackScreenDuration) {
                 isBlackScreenActive = false
-                // Запускаем респаун после черного экрана
-                respawnPlayer()
+                // На босс-уровне: при нуле жизней — GAME OVER, иначе — полный рестарт; на обычном — респаун
+                if (isBossLevel) {
+                    if (lives <= 0) {
+                        respawnPlayer()
+                    } else {
+                        restartCurrentLevel()
+                    }
+                } else {
+                    // Запускаем респаун после черного экрана
+                    respawnPlayer()
+                }
             }
             return
         }
@@ -2345,8 +2354,13 @@ class GameView @JvmOverloads constructor(
                 val elapsed = System.currentTimeMillis() - blackScreenStartTime
                 if (elapsed >= blackScreenDuration) {
                     isBlackScreenActive = false
-                    respawnPlayer()
-                    android.util.Log.d("GameView", "Черный экран завершен, запускаем респаун")
+                    if (isBossLevel) {
+                        restartCurrentLevel()
+                        android.util.Log.d("GameView", "Черный экран завершен, рестарт уровня (босс)")
+                    } else {
+                        respawnPlayer()
+                        android.util.Log.d("GameView", "Черный экран завершен, запускаем респаун")
+                    }
                 }
             }
             return
@@ -3192,8 +3206,8 @@ class GameView @JvmOverloads constructor(
                 stopBossMusic()
             }
             
-            // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь только один раз!
-            lives--
+            // 🔧 ИСПРАВЛЕНИЕ БАГА: Списываем жизнь только один раз и не уходим ниже 0
+            lives = maxOf(0, lives - 1)
             android.util.Log.d("GameView", "💔 Жизнь списана, осталось: $lives")
             
             player.isDead = true
@@ -3216,6 +3230,14 @@ class GameView @JvmOverloads constructor(
         }
     }
     private fun respawnPlayer() {
+        // На босс-уровнях: при наличии жизней — полный рестарт, при нуле — экран GAME OVER
+        if (isBossLevel) {
+            if (lives > 0) {
+                restartCurrentLevel()
+                return
+            }
+            // если жизней нет, продолжаем в ветку GAME OVER ниже
+        }
         if (lives > 0) {
             // 🎮 НОВАЯ ЛОГИКА: Мини-интро при респауне как в начале уровня
             startRespawnIntro()
@@ -6655,6 +6677,142 @@ class GameView @JvmOverloads constructor(
         android.util.Log.d("GameView", "✅ === КОНЕЦ startNextLevel() ===")
         } catch (e: Exception) {
             android.util.Log.e("GameView", "❌ ОШИБКА в startNextLevel(): ${e.message}")
+            e.printStackTrace()
+        }
+    }
+    
+    // Полный рестарт текущего уровня (без увеличения currentLevel)
+    private fun restartCurrentLevel() {
+        try {
+            android.util.Log.d("GameView", "🔁 РЕСТАРТ ТЕКУЩЕГО УРОВНЯ: $currentLevel (босс=${isBossLevel(currentLevel)})")
+            // Сбрасываем счетчики редких стикеров и иконок
+            Sticker.resetRareStickerCounters()
+            fruitIconIndex = 0
+            deathIconIndex = 0
+            luckIconIndex = 0
+            
+            // Снимаем флаги
+            isLevelComplete = false
+            isProcessingTap = false
+            isLevelTransitionStarted = false
+            isGameOver = false
+            isGameOverScreenActive = false
+            isDeathAnimationActive = false
+            isDeadSoundPlayed = false
+            // Сбрасываем шторку и черный экран
+            isDeathCurtainActive = false
+            deathCurtainProgress = 0f
+            isBlackScreenActive = false
+            gameOverSoundPlayed = false
+            
+            // Музыка и звуки
+            try { mediaPlayer?.release(); mediaPlayer = null } catch (_: Exception) {}
+            stopBossMusic()
+            stopAllGameplaySounds()
+            
+            // Очистка эффектов
+            hasJumpSticker = false
+            jumpStickerMessageStartTime = 0L
+            if (stickerSystem.isFlyActive()) {
+                stickerSystem.stopFlyMode()
+            }
+            hasFlyGenerated = false
+            shouldActivateFly = false
+            activeStickerEffects.clear()
+            activeBombs.clear()
+            bombExplosionParticles.clear()
+            isBombExplosionActive = false
+            stickerSystem.reset()
+            
+            // Сбрасываем анимации/флаги
+            isPlayerTransferActive = false
+            isCurtainActive = false
+            curtainProgress = 0f
+            isAutoCompleteActive = false
+            isPlayerTransferCompleted = false
+            isScoreAnimationStarted = false
+            isAutoCompleteFinished = false
+            scoreAnimationActive = false
+            visualScore = score
+            try { scorePlayer?.release() } catch (_: Exception) {}
+            scorePlayer = null
+            
+            // Сброс визуальных эффектов босса
+            isBossDeathActive = false
+            bossDeathParticles.clear()
+            bossVictoryTextAlpha = 0f
+            bossDeathShake = 0f
+            
+            // Позиция игрока в старт
+            playerRow = rows - 1
+            playerCol = cols / 2
+            isFirstTap = true
+            lastTappedDirection = null
+            scrollSpeed = baseScrollSpeed
+            targetScrollSpeed = baseScrollSpeed
+            
+            // Флаг босса на основании текущего номера
+            isBossLevel = isBossLevel(currentLevel)
+            boss = null
+            bossProjectiles.clear()
+            
+            // Фон текущего уровня
+            val bgType = getBackgroundForLevel(currentLevel)
+            currentBackgroundBitmap?.recycle()
+            currentBackgroundBitmap = createBackground(bgType)
+            backgroundOffsetY = 0f
+            isBackgroundTransition = false
+            transitionAlpha = 0f
+            
+            // Генерация поля
+            initializeBoard(cellSize)
+            offsetY = (height / 2f) - (playerRow * cellSize)
+            
+            // Пересоздаем игрока
+            val startX = leftOffset + playerCol * cellSize + (cellSize - 48f) / 2
+            val startY = playerRow * cellSize + offsetY + (cellSize - 48f) / 2
+            player = Player(startX, startY)
+            player.turnUp()
+            player.isDead = false
+            player.deathRotation = 0f
+            player.isMoving = false
+            player.isWalking = false
+            player.walkFrame = 0
+            isPlayerVisible = true
+            
+            // Если это босс-уровень — создаем босса ПОСЛЕ создания игрока
+            if (isBossLevel) {
+                android.util.Log.d("GameView", "🎮 Создаем босса при рестарте уровня $currentLevel")
+                createBoss()
+            }
+
+            // Управление
+            controlsListener?.onControlsEnableChanged(!useSwipeControls)
+            
+            // Музыка старта
+            if (isBossLevel) {
+                bossMusicPosition = 0
+                startBossMusic()
+            } else {
+                try {
+                    mediaPlayer?.release()
+                    mediaPlayer = MediaPlayer.create(context, R.raw.start).apply {
+                        setOnCompletionListener { 
+                            try { it.release() } catch (_: Exception) {}
+                        }
+                        start()
+                    }
+                } catch (_: Exception) {}
+            }
+            
+            // Активируем игру и цикл
+            isGameActive = true
+            startGameLoop()
+            
+            invalidate()
+            android.util.Log.d("GameView", "✅ Рестарт уровня завершен: $currentLevel")
+        } catch (e: Exception) {
+            android.util.Log.e("GameView", "❌ ОШИБКА в restartCurrentLevel(): ${e.message}")
             e.printStackTrace()
         }
     }
